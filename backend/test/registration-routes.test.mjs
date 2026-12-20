@@ -18,9 +18,9 @@ test('registration endpoints use CSRF, a restricted HttpOnly cookie and strict b
     const csrfToken = (await csrf.json()).data.csrfToken;
     const headers = { Origin: origin, Cookie: csrfCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken };
     const post = (path, body, h = headers) => fetch(`${root}/${path}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
-    const body = { fullName: 'Test', phone: '09121234567', password: 'long password phrase', termsAccepted: true, privacyAccepted: true, termsVersion: 'v1', privacyVersion: 'v1' };
+    const body = { fullName: 'Test', phone: '09121234567', password: 'long password phrase', termsAccepted: true, termsVersion: 'v1' };
     assert.equal((await post('register', { ...body, role: 'owner' })).status, 400);
-    assert.equal((await post('register', { ...body, privacyAccepted: false })).status, 400);
+    assert.equal((await post('register', { ...body, termsAccepted: false })).status, 400);
     const response = await post('register', body);
     assert.equal(response.status, 202);
     const cookie = response.headers.get('set-cookie');

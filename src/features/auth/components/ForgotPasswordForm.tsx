@@ -20,7 +20,6 @@ export function ForgotPasswordForm() {
   const { language } = useLocale();
   const { clearAuthenticatedUser } = useAuthUI();
   const [method, setMethod] = useState<Channel>('phone');
-  const [channel, setChannel] = useState<Channel>('phone');
   const [step, setStep] = useState<Step>('request');
   const [identifier, setIdentifier] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -32,7 +31,7 @@ export function ForgotPasswordForm() {
   const validIdentifier = method === 'phone' ? isValidPhone(identifier) : isValidEmail(identifier);
   const unavailable = language === 'fa' ? 'سرویس بازیابی در دسترس نیست؛ دوباره تلاش کنید.' : 'Recovery is unavailable. Please try again.';
 
-  async function requestCode() { await authPost('recovery/request', { identifier: normalized, channel }); }
+  async function requestCode() { await authPost('recovery/request', { identifier: normalized, channel: method }); }
   async function handleRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !validIdentifier) return;
     setBusy(true); setError('');
@@ -47,7 +46,7 @@ export function ForgotPasswordForm() {
     catch { setError(unavailable); }
     finally { setBusy(false); }
   }
-  function selectMethod(next: Channel) { if (busy) return; setMethod(next); setChannel(next); setIdentifier(''); setError(''); }
+  function selectMethod(next: Channel) { if (busy) return; setMethod(next); setIdentifier(''); setError(''); }
 
   if (step === 'done') return (
     <div className="auth-form"><header className="auth-header"><h1 className="auth-title">{AUTH_TEXT.forgot.doneTitle[language]}</h1><p className="auth-subtitle">{AUTH_TEXT.forgot.doneBody[language]}</p></header><Link className="auth-submit" href="/login">{AUTH_TEXT.forgot.backToLogin[language]}</Link></div>
@@ -66,17 +65,11 @@ export function ForgotPasswordForm() {
           </div>
           <form className="auth-form" onSubmit={handleRequest} noValidate>
             <AuthField id="recovery-identifier" name="identifier" type={method === 'email' ? 'email' : 'tel'} inputMode={method === 'email' ? 'email' : 'tel'} dir="ltr" label={method === 'email' ? AUTH_TEXT.fields.email[language] : AUTH_TEXT.fields.phone[language]} value={identifier} onChange={value => { setIdentifier(value); setError(''); }} icon={method === 'email' ? 'mail' : 'phone'} required error={error} disabled={busy} />
-            <label className="auth-hint" htmlFor="recovery-channel">{language === 'fa' ? 'روش دریافت کد' : 'Code delivery method'}</label>
-            <select id="recovery-channel" className="auth-secondary" value={channel} onChange={event => setChannel(event.target.value as Channel)} disabled={busy}>
-              <option value="phone">{AUTH_TEXT.forgot.tabPhone[language]}</option>
-              <option value="email">{AUTH_TEXT.forgot.tabEmail[language]}</option>
-            </select>
-            <p className="auth-hint">{language === 'fa' ? 'اگر حساب و روش انتخاب‌شده واجد شرایط باشند، کد ارسال می‌شود.' : 'If the account and selected method are eligible, a code will be sent.'}</p>
             <button className="auth-submit" type="submit" disabled={!validIdentifier || busy} aria-busy={busy}>{busy ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendCode[language]}</button>
           </form>
         </>
       ) : step === 'code' ? (
-        <PhoneOtpStep phone={normalized} onVerified={() => setStep('password')} onVerifyCode={async code => { await authPost('recovery/verify', { code }); }} onResendCode={requestCode} onChangePhone={() => setStep('request')} />
+        <PhoneOtpStep phone={normalized} contactType={method} onVerified={() => setStep('password')} onVerifyCode={async code => { await authPost('recovery/verify', { code }); }} onResendCode={requestCode} onChangePhone={() => setStep('request')} />
       ) : (
         <form className="auth-form" onSubmit={handleReset} noValidate>
           <AuthField id="recovery-password" name="newPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.newPassword[language]} value={newPassword} onChange={value => { setNewPassword(value); setError(''); }} icon="lock" required autoComplete="new-password" disabled={busy} />

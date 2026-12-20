@@ -38,3 +38,14 @@ test('rejects provider failures without leaking response content', async () => {
   const provider = createFarazSmsProvider(env, async () => { throw new Error('network secret'); });
   await assert.rejects(provider.sendVerificationCode(phone, '123456'), error => error instanceof SmsDeliveryError && !error.message.includes('network secret'));
 });
+
+test('reports safe failure categories without including provider or network details', async () => {
+  const http = createFarazSmsProvider(env, async () => new Response('sensitive', { status: 401 }));
+  await assert.rejects(http.sendVerificationCode(phone, '123456'), error => error.kind === 'http' && error.httpStatus === 401 && !JSON.stringify(error).includes('sensitive'));
+  const invalid = createFarazSmsProvider(env, async () => new Response('sensitive', { status: 200 }));
+  await assert.rejects(invalid.sendVerificationCode(phone, '123456'), error => error.kind === 'response' && error.httpStatus === undefined);
+  const network = createFarazSmsProvider(env, async () => { throw new Error('secret'); });
+  await assert.rejects(network.sendVerificationCode(phone, '123456'), error => error.kind === 'network' && !JSON.stringify(error).includes('secret'));
+  const timeout = createFarazSmsProvider(env, async () => { throw new DOMException('secret', 'TimeoutError'); });
+  await assert.rejects(timeout.sendVerificationCode(phone, '123456'), error => error.kind === 'timeout' && !JSON.stringify(error).includes('secret'));
+});

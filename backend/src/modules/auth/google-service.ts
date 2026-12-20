@@ -9,6 +9,7 @@ const hash = (value: string) => createHash('sha256').update(value, 'ascii').dige
 const validToken = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
 interface FlowRow extends RowDataPacket { nonce: string; code_verifier: string; }
 interface IdentityRow extends RowDataPacket { user_id: string; }
+interface PendingRow extends RowDataPacket { subject: Buffer; display_name: string; email: string | null; email_verified: boolean | null; }
 export interface GoogleClaims { sub: string; name?: string; email?: string; email_verified?: boolean; }
 export interface GoogleProvider {
   authorization(state: string, nonce: string, verifier: string): Promise<string>;
@@ -16,7 +17,8 @@ export interface GoogleProvider {
 }
 export interface GoogleService {
   start(ip: string): Promise<{ token: string; url: string } | null>;
-  callback(token: string, state: string, query: URLSearchParams): Promise<NewSession | null>;
+  callback(token: string, state: string, query: URLSearchParams): Promise<NewSession | { pendingToken: string } | null>;
+  complete(token: string, termsAccepted: boolean, termsVersion: string): Promise<NewSession | null>;
 }
 
 /** Only the fixed Google issuer is discovered; user input cannot select the issuer or callback. */
@@ -38,7 +40,69 @@ export async function createGoogleProvider(clientId: string, clientSecret: strin
   };
 }
 
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string): GoogleService {
+/** Only classify allowlisted error codes. Never log raw errors, provider bodies or token responses. */
+export function classifyGoogleExchangeError(error: unknown): string {
+  if (error instanceof oidc.ResponseBodyError) {
+    const allowed = new Set(['invalid_client', 'invalid_grant', 'invalid_request', 'unauthorized_client', 'access_denied']);
+    return allowed.has(error.error) ? `oauth_${error.error}` : 'oauth_response_error';
+  }
+  const codes: Record<string, string> = {
+    OAUTH_TIMEOUT: 'timeout', OAUTH_ABORT: 'aborted',
+    OAUTH_JWT_TIMESTAMP_CHECK_FAILED: 'token_time_invalid',
+    OAUTH_JWT_CLAIM_COMPARISON_FAILED: 'token_claim_mismatch',
+    OAUTH_KEY_SELECTION_FAILED: 'signing_key_unavailable',
+    OAUTH_INVALID_RESPONSE: 'invalid_provider_response',
+    OAUTH_RESPONSE_IS_NOT_JSON: 'invalid_provider_response',
+    OAUTH_RESPONSE_IS_NOT_CONFORM: 'unexpected_http_response',
+    OAUTH_PARSE_ERROR: 'invalid_provider_response',
+    UND_ERR_CONNECT_TIMEOUT: 'network_timeout', ETIMEDOUT: 'network_timeout',
+    ENOTFOUND: 'network_dns', EAI_AGAIN: 'network_dns',
+    ECONNREFUSED: 'network_connection', ECONNRESET: 'network_connection',
+    UND_ERR_SOCKET: 'network_connection'
+  };
+  let current = error;
+  for (let i = 0; i < 4 && current !== null && typeof current === 'object'; i += 1) {
+    const item = current as { code?: unknown; cause?: unknown };
+    if (typeof item.code === 'string' && Object.hasOwn(codes, item.code)) return codes[item.code];
+    current = item.cause;
+  }
+  return 'unclassified';
+}
+
+/** Extract only an HTTP status from a nested response; never expose its URL, headers or body. */
+export function googleExchangeHttpStatus(error: unknown): number | undefined {
+  let current = error;
+  for (let i = 0; i < 4 && current !== null && typeof current === 'object'; i += 1) {
+    if (current instanceof Response) return current.status >= 100 && current.status <= 599 ? current.status : undefined;
+    const item = current as { cause?: unknown; response?: unknown };
+    if (item.response instanceof Response && item.response.status >= 100 && item.response.status <= 599) return item.response.status;
+    current = item.cause;
+  }
+  return undefined;
+}
+
+/** Classify only known public Google endpoints; do not log raw URLs or response details. */
+export function googleExchangeEndpoint(error: unknown): 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint' {
+  let current = error;
+  for (let i = 0; i < 4 && current !== null && typeof current === 'object'; i += 1) {
+    const item = current as { cause?: unknown; response?: unknown };
+    const response = current instanceof Response ? current : item.response instanceof Response ? item.response : undefined;
+    if (response) {
+      if (!response.url) return 'unknown_endpoint';
+      try {
+        const url = new URL(response.url);
+        if (url.origin === 'https://www.googleapis.com' && ['/oauth2/v3/certs', '/oauth2/v1/certs'].includes(url.pathname)) return 'google_keys';
+        if (url.origin === 'https://oauth2.googleapis.com' && url.pathname === '/token') return 'google_token';
+        return 'other_endpoint';
+      } catch { return 'unknown_endpoint'; }
+    }
+    current = item.cause;
+  }
+  return 'unknown_endpoint';
+}
+
+export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, termsVersion = ''): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -52,46 +116,64 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
       return { token, url };
     },
     async callback(token, state, query) {
-      if (!validToken(token) || !validToken(state) || query.getAll('state').length !== 1 || query.get('state') !== state || query.getAll('code').length !== 1 || !query.get('code')) return null;
-      const now = new Date(), connection = await pool.getConnection();
-      let flow: FlowRow | undefined;
+      if (!validToken(token)) { diagnostic?.('missing_flow_cookie'); return null; }
+      if (query.has('error')) { diagnostic?.('provider_denied'); return null; }
+      if (!validToken(state) || query.getAll('state').length !== 1 || query.get('state') !== state || query.getAll('code').length !== 1 || !query.get('code')) { diagnostic?.('invalid_callback'); return null; }
+      let stage: GoogleDiagnostic = 'flow_database';
       try {
-        await connection.beginTransaction();
+        const now = new Date(), connection = await pool.getConnection();
+        let flow: FlowRow | undefined;
         try {
-          const [rows] = await connection.execute<FlowRow[]>('SELECT nonce, code_verifier FROM google_oauth_flows WHERE token_hash = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ? FOR UPDATE', [hash(token), hash(state), now]);
-          flow = rows[0];
-          if (!flow) { await connection.rollback(); return null; }
-          await connection.execute("UPDATE google_oauth_flows SET consumed_at = ?, nonce = '', code_verifier = '' WHERE token_hash = ?", [now, hash(token)]);
-          await connection.commit();
-        } catch (error) { try { await connection.rollback(); } catch { /* Preserve failure. */ } throw error; }
-      } finally { connection.release(); }
-      const callback = new URL(fixedCallback); callback.search = query.toString();
-      const claims = await provider.exchange(callback, state, flow.nonce, flow.code_verifier);
-      if (!claims.sub || Buffer.byteLength(claims.sub) > 255) return null;
-      const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
-      let userId = existing[0]?.user_id;
-      if (!userId) {
-        const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
-        const email = claims.email && !Joi.string().email({ tlds: { allow: false } }).max(254).validate(claims.email).error ? claims.email : null;
-        const db = await pool.getConnection();
-        try {
-          await db.beginTransaction();
+          await connection.beginTransaction();
           try {
-            const candidate = randomUUID();
-            await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [candidate, displayName]);
-            await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), candidate, Buffer.from(claims.sub), email, claims.email_verified ?? null]);
-            await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [candidate]);
-            await db.commit(); userId = candidate;
-          } catch (error) { try { await db.rollback(); } catch { /* Preserve failure. */ } throw error; }
-        } catch (error) {
-          if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
-          const [retry] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
-          userId = retry[0]?.user_id;
-        } finally { db.release(); }
-      }
-      if (!userId) return null;
-      // No email-based auto-linking, invented consent or automatic contact verification.
-      return issueGoogleSession(pool, userId, claims.sub, new Date());
+            const [rows] = await connection.execute<FlowRow[]>('SELECT nonce, code_verifier FROM google_oauth_flows WHERE token_hash = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ? FOR UPDATE', [hash(token), hash(state), now]);
+            flow = rows[0];
+            if (!flow) { await connection.rollback(); diagnostic?.('flow_missing_or_expired'); return null; }
+            await connection.execute("UPDATE google_oauth_flows SET consumed_at = ?, nonce = '', code_verifier = '' WHERE token_hash = ?", [now, hash(token)]);
+            await connection.commit();
+          } catch (error) { try { await connection.rollback(); } catch { /* Preserve failure. */ } throw error; }
+        } finally { connection.release(); }
+        const callback = new URL(fixedCallback); callback.search = query.toString();
+        stage = 'token_exchange';
+        const claims = await provider.exchange(callback, state, flow.nonce, flow.code_verifier);
+        if (!claims.sub || Buffer.byteLength(claims.sub) > 255) { diagnostic?.('invalid_identity'); return null; }
+        stage = 'identity_lookup';
+        const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
+        let userId = existing[0]?.user_id;
+        if (!userId) {
+          const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
+          const email = claims.email && !Joi.string().email({ tlds: { allow: false } }).max(254).validate(claims.email).error ? claims.email : null;
+          const pendingToken = randomBytes(32).toString('base64url');
+          await pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]);
+          await pool.execute('INSERT INTO google_pending_registrations (token_hash, subject, display_name, email, email_verified, expires_at) VALUES (?, ?, ?, ?, ?, ?)', [hash(pendingToken), Buffer.from(claims.sub), displayName, email, claims.email_verified ?? null, new Date(now.getTime() + 600000)]);
+          return { pendingToken };
+        }
+        // No email-based auto-linking, invented consent or automatic contact verification.
+        stage = 'session_issue';
+        return await issueGoogleSession(pool, userId, claims.sub, new Date());
+      } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined, stage === 'token_exchange' ? googleExchangeHttpStatus(error) : undefined, stage === 'token_exchange' ? googleExchangeEndpoint(error) : undefined); throw error; }
+    },
+    async complete(token, accepted, submittedVersion) {
+      if (!validToken(token) || accepted !== true || !/^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) || submittedVersion !== termsVersion) return null;
+      const now = new Date();
+      const db = await pool.getConnection();
+      let userId: string | undefined, subject: string | undefined;
+      try {
+        await db.beginTransaction();
+        try {
+          const [rows] = await db.execute<PendingRow[]>('SELECT subject, display_name, email, email_verified FROM google_pending_registrations WHERE token_hash = ? AND expires_at > ? FOR UPDATE', [hash(token), now]);
+          const pending = rows[0];
+          if (!pending) { await db.rollback(); return null; }
+          subject = pending.subject.toString(); userId = randomUUID();
+          await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
+          await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), userId, pending.subject, pending.email, pending.email_verified]);
+          await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
+          await db.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?)", [randomUUID(), userId, termsVersion, now]);
+          await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
+          await db.commit();
+        } catch (error) { try { await db.rollback(); } catch {} throw error; }
+      } finally { db.release(); }
+      return issueGoogleSession(pool, userId, subject, new Date());
     }
   };
 }

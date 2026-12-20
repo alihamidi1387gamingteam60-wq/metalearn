@@ -6,8 +6,8 @@ const registration = Joi.object({
   fullName: Joi.string().max(120).required(), phone: Joi.string().max(32).required(),
   email: Joi.string().email({ tlds: { allow: false } }).max(254).optional(),
   password: Joi.string().min(15).max(512).required(),
-  termsAccepted: Joi.boolean().valid(true).required(), privacyAccepted: Joi.boolean().valid(true).required(),
-  termsVersion: Joi.string().max(64).required(), privacyVersion: Joi.string().max(64).required()
+  termsAccepted: Joi.boolean().valid(true).required(),
+  termsVersion: Joi.string().max(64).required()
 }).unknown(false);
 const codeSchema = Joi.object({ code: Joi.string().pattern(/^\d{6}$/).required() }).unknown(false);
 const empty = Joi.object({}).unknown(false);

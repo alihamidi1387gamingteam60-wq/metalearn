@@ -40,13 +40,20 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const callback = new URL('/api/v1/auth/google/callback', backend).href;
     if (process.env.GOOGLE_CALLBACK_URL !== callback) throw new Error('GOOGLE_CALLBACK_URL must match BACKEND_URL and the fixed callback path.');
     const provider = await createGoogleProvider(process.env.GOOGLE_CLIENT_ID ?? '', process.env.GOOGLE_CLIENT_SECRET ?? '', callback);
-    google = { service: createGoogleService(pool, key, provider, callback), frontendOrigin: frontend };
+    // Opt-in local diagnostics contain only a fixed stage name, never provider data or URLs.
+    const diagnostic = config.nodeEnv !== 'production' && process.env.AUTH_GOOGLE_DEBUG === 'true'
+      ? (stage: string, detail?: string, status?: number, endpoint?: string) => console.warn(`Google login diagnostic: ${stage}${detail ? ` / ${detail}` : ''}${status === undefined ? '' : ` / HTTP ${status}`}${endpoint ? ` / ${endpoint}` : ''}`) : undefined;
+    google = { service: createGoogleService(pool, key, provider, callback, diagnostic, process.env.TERMS_VERSION ?? ''), frontendOrigin: frontend };
+    // Expired, unused onboarding data is purged even when no new user signs up.
+    const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
+    purgePending();
+    setInterval(purgePending, 10 * 60_000).unref();
   }
   if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
     if (registrationEnabled) registration = createRegistrationService(pool, createFarazSmsProvider(), otpKey, key, {
-      termsVersion: process.env.TERMS_VERSION ?? '', privacyVersion: process.env.PRIVACY_VERSION ?? ''
+      termsVersion: process.env.TERMS_VERSION ?? ''
     });
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
     if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);

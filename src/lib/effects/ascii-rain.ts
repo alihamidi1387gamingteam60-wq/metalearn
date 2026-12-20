@@ -24,7 +24,7 @@ interface RainStream {
 /**
  * ASCII rain on a canvas fixed behind the whole page, so it keeps falling down
  * to the last section. It draws only the viewport (never the full page height),
- * at 25 frames per second, and stops while the tab is in the background.
+ * at up to 20 frames per second, and pauses while scrolling or the tab is in the background.
  * Once the opening header has been scrolled past, the canvas is marked `data-dimmed`.
  */
 export function initAsciiRain(): Cleanup {
@@ -37,7 +37,7 @@ export function initAsciiRain(): Cleanup {
   const controller = new AbortController();
   const { signal } = controller;
   const glyphs = 'ｱｲｳｴｵｶｷｸ0123456789ABCDEFｸｿﾝ';
-  const settings: RainSettings = { glyphSize: 22, trail: 18, density: 34, speed: 5, angle: 0, shuffle: true, head: '#9DEBFF', tail: '#367BFF' };
+  const settings: RainSettings = { glyphSize: 22, trail: 14, density: 28, speed: 5, angle: 0, shuffle: true, head: '#9DEBFF', tail: '#367BFF' };
   const streamLength = settings.trail + 1;
   const radians = (settings.angle * Math.PI) / 180;
   const directionX = Math.sin(radians);
@@ -66,6 +66,8 @@ export function initAsciiRain(): Cleanup {
   let idleHandle = 0;
   let startTimer = 0;
   let disposed = false;
+  let scrolling = false;
+  let scrollTimer = 0;
 
   const randomGlyph = (): string => glyphs[Math.floor(Math.random() * glyphs.length)];
 
@@ -110,13 +112,13 @@ export function initAsciiRain(): Cleanup {
   }
 
   function start(): void {
-    if (disposed || running || startPending || !visible) return;
+    if (disposed || running || startPending || !visible || scrolling) return;
     startPending = true;
     const begin = (): void => {
       idleHandle = 0;
       startTimer = 0;
       startPending = false;
-      if (disposed || !visible) return;
+      if (disposed || !visible || scrolling) return;
       running = true;
       lastFrame = 0;
       lastDraw = 0;
@@ -132,11 +134,11 @@ export function initAsciiRain(): Cleanup {
 
   function draw(now: number): void {
     raf = 0;
-    if (disposed || !visible || !context) {
+    if (disposed || !visible || scrolling || !context) {
       running = false;
       return;
     }
-    if (now - lastDraw < 40) {
+    if (now - lastDraw < 50) {
       raf = requestAnimationFrame(draw);
       return;
     }
@@ -178,7 +180,7 @@ export function initAsciiRain(): Cleanup {
     context.globalAlpha = 0.98;
     context.fillStyle = settings.head;
     context.shadowColor = settings.head;
-    context.shadowBlur = 8;
+    context.shadowBlur = 0;
     for (let s = 0; s < streams.length; s++) {
       const stream = streams[s];
       if (stream.x >= minBound && stream.x <= maxX && stream.y >= minBound && stream.y <= maxY) {
@@ -201,6 +203,15 @@ export function initAsciiRain(): Cleanup {
     resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; reset(); });
   };
   window.addEventListener('resize', scheduleReset, { passive: true, signal });
+  // Leave the most recent frame in place while the browser is busy scrolling.
+  window.addEventListener('scroll', () => {
+    scrolling = true;
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => { scrolling = false; start(); }, 180);
+  }, { passive: true, signal });
 
   // Dimmed once the header has left all but the top third of the window (the sections' text takes over).
   const headerObserver = header
@@ -235,6 +246,7 @@ export function initAsciiRain(): Cleanup {
     const cancelIdle: Window['cancelIdleCallback'] | undefined = window.cancelIdleCallback;
     if (idleHandle && cancelIdle) cancelIdle.call(window, idleHandle);
     if (startTimer) window.clearTimeout(startTimer);
+    window.clearTimeout(scrollTimer);
     raf = 0;
     resizeFrame = 0;
     idleHandle = 0;

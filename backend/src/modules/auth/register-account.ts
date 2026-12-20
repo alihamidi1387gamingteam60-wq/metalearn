@@ -8,9 +8,9 @@ import { hashPassword, isValidPassword } from './password.js';
 
 export interface RegistrationInput {
   fullName: string; phone: string; email?: string; password: string;
-  termsAccepted: boolean; privacyAccepted: boolean; termsVersion: string; privacyVersion: string;
+  termsAccepted: boolean; termsVersion: string;
 }
-export interface RegistrationPolicy { termsVersion: string; privacyVersion: string; }
+export interface RegistrationPolicy { termsVersion: string; }
 export class InvalidRegistrationError extends Error { constructor() { super('Invalid registration.'); this.name = 'InvalidRegistrationError'; } }
 
 const emailSchema = Joi.string().email({ tlds: { allow: false } }).max(254).required();
@@ -23,9 +23,9 @@ export async function registerAccount(options: {
   const { pool, sms, key, input, policy, now, flowTokenHash } = options;
   if (!input || typeof input.fullName !== 'string' || typeof input.phone !== 'string' || typeof input.password !== 'string' ||
       (input.email !== undefined && typeof input.email !== 'string') ||
-      input.termsAccepted !== true || input.privacyAccepted !== true ||
-      versionSchema.validate(policy.termsVersion).error || versionSchema.validate(policy.privacyVersion).error ||
-      input.termsVersion !== policy.termsVersion || input.privacyVersion !== policy.privacyVersion ||
+      input.termsAccepted !== true ||
+      versionSchema.validate(policy.termsVersion).error ||
+      input.termsVersion !== policy.termsVersion ||
       !Number.isFinite(now.getTime()) || key.length < 32 || (flowTokenHash !== undefined && flowTokenHash.length !== 32)) throw new InvalidRegistrationError();
   const fullName = input.fullName.trim();
   if (Array.from(fullName).length < 1 || Array.from(fullName).length > 120 || !isValidPassword(input.password)) throw new InvalidRegistrationError();
@@ -48,7 +48,7 @@ export async function registerAccount(options: {
       if (email) await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, is_primary) VALUES (?, ?, 'email', ?, ?, 0)", [randomUUID(), userId, email, Buffer.from(email)]);
       await connection.execute('INSERT INTO password_credentials (id, user_id, password_hash, password_changed_at) VALUES (?, ?, ?, ?)', [passwordId, userId, passwordHash, now]);
       await connection.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
-      await connection.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?), (?, ?, 'privacy', ?, ?)", [randomUUID(), userId, policy.termsVersion, now, randomUUID(), userId, policy.privacyVersion, now]);
+      await connection.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?)", [randomUUID(), userId, policy.termsVersion, now]);
       await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'phone_verification', ?, ?, 0, 5)", [challengeId, userId, phoneId, Buffer.from(digest), expires]);
       if (flowTokenHash) await connection.execute('INSERT INTO registration_flows (token_hash, user_id, contact_id, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)', [flowTokenHash, userId, phoneId, challengeId, new Date(now.getTime() + 30 * 60_000)]);
       await connection.commit();

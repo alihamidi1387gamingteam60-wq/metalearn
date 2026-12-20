@@ -87,7 +87,7 @@ export function CourseShowcase({
     return () => window.clearTimeout(timer);
   }, [courses, reveal]);
 
-  // The showcase may mount after the page-wide reveal pass: register its own elements and clean up on unmount.
+  // Register the showcase even when it mounts after the page-wide reveal pass.
   useEffect(() => {
     if (!rootRef.current) return;
     return initScrollReveal(rootRef.current);
@@ -106,7 +106,7 @@ export function CourseShowcase({
         />
       </div>
 
-      {/* Scroll reveal: this wrapper stays mounted across categories, the cards inside come in one after another. */}
+      {/* This wrapper stays mounted across category changes. */}
       <div className="course-showcase__stage" data-reveal="fade" data-reveal-group>
         {/* Keyed by category: each category gets its own carousel, starting from its first course. */}
         <div

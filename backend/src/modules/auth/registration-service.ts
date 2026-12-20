@@ -18,7 +18,7 @@ export interface RegistrationService {
 
 /** This is experimental until real policy versions, MariaDB concurrency and delivery are tested. */
 export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, policy: RegistrationPolicy): RegistrationService {
-  if (otpKey.length < 32 || rateKey.length < 32 || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.termsVersion) || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.privacyVersion)) throw new Error('Invalid registration configuration.');
+  if (otpKey.length < 32 || rateKey.length < 32 || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.termsVersion)) throw new Error('Invalid registration configuration.');
   async function findFlow(token: string, now: Date): Promise<Flow | undefined> {
     const [rows] = await pool.execute<Flow[]>("SELECT f.user_id, f.contact_id, f.challenge_id, c.value AS phone FROM registration_flows f JOIN user_contacts c ON c.id = f.contact_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.consumed_at IS NULL AND f.expires_at > ? AND c.type = 'phone' AND u.account_status = 'pending' LIMIT 1", [hashToken(token), now]);
     return rows[0];

@@ -5,15 +5,12 @@ const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const BAND = '-10% 0px -10% 0px';
 /** How far an element travels sideways, in px. */
 const DISTANCE = 56;
-/** Soft focus of the hidden state, in px — only on larger screens: phones repaint a blurred layer every frame. */
-const BLUR = 5;
-const BLUR_QUERY = '(min-width: 681px)';
 /** Delay between two elements that arrive together, in ms, and how many steps it may add up to. */
-const STAGGER = 90;
-const LEAVE_STAGGER = 35;
-const MAX_STEPS = 7;
-const ENTER: KeyframeAnimationOptions = { duration: 780, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
-const LEAVE: KeyframeAnimationOptions = { duration: 380, easing: 'cubic-bezier(0.4, 0, 1, 1)' };
+const STAGGER = 45;
+const LEAVE_STAGGER = 20;
+const MAX_STEPS = 5;
+const ENTER: KeyframeAnimationOptions = { duration: 550, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+const LEAVE: KeyframeAnimationOptions = { duration: 280, easing: 'cubic-bezier(0.4, 0, 1, 1)' };
 
 type RevealMove = readonly [element: HTMLElement, from: Keyframe, delay: number];
 
@@ -21,7 +18,6 @@ const started = new WeakSet<HTMLElement>();
 const running = new WeakMap<HTMLElement, Animation>();
 let observer: IntersectionObserver | null = null;
 let reducedMotion: MediaQueryList | null = null;
-let blurAllowed: MediaQueryList | null = null;
 let observedCount = 0;
 
 /** Sideways offset of the hidden state: `start` is the side the text starts on (right in Persian). */
@@ -36,8 +32,6 @@ function offsetOf(element: HTMLElement): number {
 function hiddenFrame(element: HTMLElement): Keyframe {
   const offset = offsetOf(element);
   const frame: Keyframe = { opacity: 0, translate: `${offset}px 0` };
-  // Only what travels is blurred; a plain fade (often a large wrapper) stays a cheap opacity change.
-  if (offset !== 0 && blurAllowed?.matches) frame.filter = `blur(${BLUR}px)`;
   return frame;
 }
 
@@ -50,7 +44,6 @@ function startFrame(element: HTMLElement, show: boolean): Keyframe {
   if (show && !running.has(element)) return hiddenFrame(element);
   const style = getComputedStyle(element);
   const frame: Keyframe = { opacity: style.opacity, translate: style.translate };
-  if (offsetOf(element) !== 0 && blurAllowed?.matches) frame.filter = style.filter;
   return frame;
 }
 
@@ -134,7 +127,11 @@ function onIntersect(entries: IntersectionObserverEntry[]): void {
  */
 export function initScrollReveal(root: ParentNode = document): Cleanup {
   reducedMotion ??= window.matchMedia(REDUCED_MOTION_QUERY);
-  blurAllowed ??= window.matchMedia(BLUR_QUERY);
+  if (!('IntersectionObserver' in window) || typeof Element.prototype.animate !== 'function') {
+    // Unsupported browsers must never leave content hidden.
+    for (const trigger of root.querySelectorAll<HTMLElement>('[data-reveal], [data-reveal-group]')) trigger.dataset.revealState = 'in';
+    return () => {};
+  }
   observer ??= new IntersectionObserver(onIntersect, { rootMargin: BAND });
 
   const registered: HTMLElement[] = [];
@@ -151,6 +148,9 @@ export function initScrollReveal(root: ParentNode = document): Cleanup {
       observer?.unobserve(trigger);
       started.delete(trigger);
       running.get(trigger)?.cancel();
+      for (const item of trigger.querySelectorAll<HTMLElement>('[data-reveal-item]')) running.get(item)?.cancel();
+      // Remove state when the element can be registered again (e.g. React Strict Mode).
+      delete trigger.dataset.revealState;
       observedCount -= 1;
     }
     if (observedCount <= 0) {

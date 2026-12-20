@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createGoogleService } from '../dist/modules/auth/google-service.js';
+import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
 
 test('Google routes use fixed return targets, host-only cookies and generic failures', async () => {
   const calls = [];
@@ -27,12 +27,14 @@ test('Google routes use fixed return targets, host-only cookies and generic fail
 });
 
 test('Google service binds one-use state and does not link equal email or fabricate consent', async () => {
-  let flow, consumed = false, id, startedState; const calls = [];
+  let flow, pending, consumed = false, id, startedState; const calls = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, args) {
       calls.push([sql, args]);
       if (sql.startsWith('SELECT attempts')) return [[{ attempts: 1 }], []];
+      if (sql.startsWith('SELECT subject')) return [pending && pending.tokenHash.equals(args[0]) ? [pending] : [], []];
+      if (sql.startsWith('DELETE FROM google_pending_registrations')) pending = null;
       if (sql.startsWith('SELECT nonce')) return [!consumed && flow?.tokenHash.equals(args[0]) && flow?.stateHash.equals(args[1]) ? [{ nonce: flow.nonce, code_verifier: flow.verifier }] : [], []];
       if (sql.startsWith('UPDATE google_oauth_flows')) consumed = true;
       if (sql.startsWith('INSERT INTO users')) id = args[0];
@@ -44,20 +46,96 @@ test('Google service binds one-use state and does not link equal email or fabric
     calls.push([sql, args]);
     if (sql.startsWith('INSERT INTO google_oauth_flows')) { flow = { tokenHash: args[0], stateHash: args[1], nonce: args[2], verifier: args[3] }; return [{ affectedRows: 1 }, []]; }
     if (sql.startsWith('SELECT user_id FROM external_identities')) return [[], []];
+    if (sql.startsWith('DELETE FROM google_pending_registrations')) return [{ affectedRows: 0 }, []];
+    if (sql.startsWith('INSERT INTO google_pending_registrations')) { pending = { tokenHash: args[0], subject: args[1], display_name: args[2], email: args[3], email_verified: args[4] }; return [{ affectedRows: 1 }, []]; }
     throw new Error('Unexpected pool query');
   } };
   const provider = {
     async authorization(state) { startedState = state; return 'https://accounts.google.com/auth'; },
     async exchange(url, state, nonce, verifier) { assert.equal(url.origin, 'http://localhost:4000'); assert.equal(state, startedState); assert.equal(nonce, flow.nonce); assert.equal(verifier, flow.verifier); return { sub: 'google-subject', name: 'Test', email: 'person@example.test', email_verified: true }; }
   };
-  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback');
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', undefined, 'v1');
   const started = await service.start('127.0.0.1');
   const bad = new URLSearchParams({ state: 'A'.repeat(43), code: 'code' });
   assert.equal(await service.callback(started.token, bad.get('state'), bad), null);
   const query = new URLSearchParams({ state: startedState, code: 'code' });
-  const session = await service.callback(started.token, startedState, query);
+  const result = await service.callback(started.token, startedState, query);
+  assert.ok(result.pendingToken);
+  assert.equal(calls.some(([sql]) => sql.startsWith('INSERT INTO users')), false);
+  assert.equal(await service.complete(result.pendingToken, false, 'v1'), null);
+  assert.equal(await service.complete(result.pendingToken, true, 'old'), null);
+  const session = await service.complete(result.pendingToken, true, 'v1');
+  assert.equal(await service.complete(result.pendingToken, true, 'v1'), null);
   assert.equal(session.userId, id); assert.match(session.token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.callback(started.token, startedState, query), null);
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_contacts')), false);
-  assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_consents')), false);
+  assert.equal(calls.filter(([sql]) => sql.includes('INSERT INTO user_consents')).length, 1);
+});
+
+test('Google diagnostics expose only fixed stages and never callback secrets', async () => {
+  const diagnostics = [];
+  const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async execute(sql) { if (sql.startsWith('SELECT nonce')) return [[{ nonce: 'private nonce', code_verifier: 'private verifier' }], []]; return [{ affectedRows: 1 }, []]; } };
+  const pool = { async getConnection() { return connection; } };
+  const provider = { async exchange() { throw new Error('private provider response'); } };
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', reason => diagnostics.push(reason));
+  const state = 'S'.repeat(43), token = 'T'.repeat(43), query = new URLSearchParams({ state, code: 'private-code' });
+  assert.equal(await service.callback('', state, query), null);
+  await assert.rejects(service.callback(token, state, query));
+  assert.deepEqual(diagnostics, ['missing_flow_cookie', 'token_exchange']);
+  assert.equal(JSON.stringify(diagnostics).includes('private'), false);
+});
+
+test('Google exchange classifier uses only allowlisted safe codes', () => {
+  assert.equal(classifyGoogleExchangeError({ code: 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', message: 'private' }), 'token_time_invalid');
+  assert.equal(classifyGoogleExchangeError({ cause: { code: 'ENOTFOUND', message: 'private' } }), 'network_dns');
+  assert.equal(classifyGoogleExchangeError({ code: 'user-provided-secret', message: 'private' }), 'unclassified');
+});
+
+test('Google exchange diagnostic extracts only HTTP status, never response contents', () => {
+  const response = new Response('private body', { status: 403, headers: { 'X-Private': 'secret' } });
+  assert.equal(googleExchangeHttpStatus(new Error('private', { cause: response })), 403);
+  assert.equal(googleExchangeHttpStatus({ cause: { response } }), 403);
+  assert.equal(googleExchangeHttpStatus({ status: 999, message: 'private' }), undefined);
+});
+
+test('Google diagnostic labels only fixed endpoints without leaking URLs', () => {
+  const keys = new Response('', { status: 403 });
+  Object.defineProperty(keys, 'url', { value: 'https://www.googleapis.com/oauth2/v3/certs?private=secret' });
+  assert.equal(googleExchangeEndpoint({ cause: keys }), 'google_keys');
+  const token = new Response('', { status: 403 });
+  Object.defineProperty(token, 'url', { value: 'https://oauth2.googleapis.com/token' });
+  assert.equal(googleExchangeEndpoint({ response: token }), 'google_token');
+  const other = new Response('', { status: 403 });
+  Object.defineProperty(other, 'url', { value: 'https://private.example/path?token=secret' });
+  assert.equal(googleExchangeEndpoint({ cause: other }), 'other_endpoint');
+  assert.equal(googleExchangeEndpoint({}), 'unknown_endpoint');
+});
+
+test('Google new account requires pending cookie, CSRF, explicit consent and sets session only after completion', async () => {
+  let completions = 0;
+  const service = {
+    async start() { return null; },
+    async callback() { return { pendingToken: 'P'.repeat(43) }; },
+    async complete(token, accepted, version) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); assert.equal(version, 'v1'); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
+  };
+  const origin = 'http://localhost:3000';
+  const server = createApp([origin], { google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
+  try {
+    await new Promise(resolve => server.once('listening', resolve));
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const cb = await fetch(`${root}/google/callback?state=x&code=y`, { redirect: 'manual' });
+    assert.equal(cb.headers.get('location'), `${origin}/google-complete`);
+    const pending = cb.headers.getSetCookie().find(value => value.startsWith('metalearn-google-pending='));
+    assert.ok(pending); assert.match(pending, /HttpOnly/);
+    assert.equal(cb.headers.getSetCookie().some(value => value.startsWith('metalearn-session=')), false);
+    const csrf = await fetch(`${root}/csrf`, { headers: { Origin: origin } });
+    const csrfCookie = csrf.headers.get('set-cookie').split(';')[0];
+    const csrfToken = (await csrf.json()).data.csrfToken;
+    const headers = { Origin: origin, 'Content-Type': 'application/json', Cookie: `${pending.split(';')[0]}; ${csrfCookie}`, 'X-CSRF-Token': csrfToken };
+    const denied = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: false, termsVersion: 'v1' }) });
+    assert.equal(denied.status, 400); assert.equal(completions, 0);
+    const ok = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: true, termsVersion: 'v1' }) });
+    assert.equal(ok.status, 200); assert.match(ok.headers.get('set-cookie'), /metalearn-session=/); assert.equal(completions, 1);
+  } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });

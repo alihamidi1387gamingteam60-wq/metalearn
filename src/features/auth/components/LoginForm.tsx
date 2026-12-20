@@ -11,6 +11,7 @@ import { authPost, AuthApiError, type AuthUser } from '@/features/auth/auth-api'
 import { isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
+import { GoogleButton } from './GoogleButton';
 
 type LoginMethod = 'phone' | 'email';
 
@@ -134,6 +135,7 @@ export function LoginForm() {
         <p className="auth-subtitle">{AUTH_TEXT.login.subtitle[language]}</p>
       </header>
 
+      <GoogleButton />
       <div className="auth-tabs" role="tablist" aria-label={AUTH_TEXT.login.title[language]}>
         <button
           className="auth-tab"
@@ -234,11 +236,6 @@ export function LoginForm() {
         </form>
       )}
 
-      <div className="auth-actions">
-        {/* OAuth requires a full browser navigation to the identity provider. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a className="auth-secondary" href="/api/v1/auth/google">{language === 'fa' ? 'ورود با گوگل' : 'Continue with Google'}</a>
-      </div>
       <footer className="auth-footer">
         <span>{AUTH_TEXT.login.noAccount[language]}</span>
         <AuthNavigationLink href="/register">

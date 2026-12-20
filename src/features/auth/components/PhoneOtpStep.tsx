@@ -9,6 +9,7 @@ import { useLocale } from '@/hooks/use-locale';
 
 export interface PhoneOtpStepProps {
   phone: string;
+  contactType?: 'phone' | 'email';
   submitLabel?: string;
   onVerified: () => void;
   onVerifyCode?: (code: string) => Promise<void>;
@@ -22,7 +23,7 @@ export interface PhoneOtpStepProps {
  * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
  * resend countdown, loading, invalid, and success states.
  */
-export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
+export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -138,7 +139,7 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone, on
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="auth-header" style={{ marginBottom: 8 }}>
         <span className="auth-otp__phone-chip" dir="ltr">
-          <Icon name="phone" />
+          <Icon name={contactType === 'email' ? 'mail' : 'phone'} />
           <span>{phone}</span>
         </span>
       </div>
@@ -208,7 +209,7 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone, on
         )}
         {onChangePhone ? (
           <button className="auth-link" type="button" onClick={onChangePhone} disabled={submitting || verified}>
-            {AUTH_TEXT.otp.changePhone[language]}
+            {contactType === 'email' ? (language === 'fa' ? 'تغییر ایمیل' : 'Change email') : AUTH_TEXT.otp.changePhone[language]}
           </button>
         ) : null}
       </div>

@@ -5,7 +5,7 @@ import { registerAccount, InvalidRegistrationError } from '../dist/modules/auth/
 function fixture() {
   const calls = [], sent = [];
   const connection = { async beginTransaction() { calls.push('begin'); }, async execute(sql, args) { calls.push([sql, args]); return [{ affectedRows: 1 }, []]; }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); } };
-  const options = { pool: { async getConnection() { return connection; } }, sms: { async sendVerificationCode(...args) { sent.push(args); } }, key: Buffer.alloc(32, 1), now: new Date('2026-01-01Z'), policy: { termsVersion: 'v1', privacyVersion: 'v2' }, input: { fullName: 'Test Person', phone: '09121234567', email: 'Person@example.test', password: 'a long test passphrase', termsAccepted: true, privacyAccepted: true, termsVersion: 'v1', privacyVersion: 'v2' } };
+  const options = { pool: { async getConnection() { return connection; } }, sms: { async sendVerificationCode(...args) { sent.push(args); } }, key: Buffer.alloc(32, 1), now: new Date('2026-01-01Z'), policy: { termsVersion: 'v1' }, input: { fullName: 'Test Person', phone: '09121234567', email: 'Person@example.test', password: 'a long test passphrase', termsAccepted: true, termsVersion: 'v1' } };
   return { calls, sent, options, connection };
 }
 test('registration inserts pending user, explicit consent, role and hashed credential before sending', async () => {
@@ -14,12 +14,13 @@ test('registration inserts pending user, explicit consent, role and hashed crede
   assert.match(result.userId, /^[0-9a-f-]{36}$/);
   assert.equal(calls[0], 'begin'); assert.deepEqual(calls.slice(-2), ['commit', 'release']);
   assert.ok(calls.some(call => Array.isArray(call) && call[0].includes('password_credentials') && call[1][2].startsWith('$argon2id$')));
-  assert.ok(calls.some(call => Array.isArray(call) && call[0].includes('user_consents')));
+  const consent = calls.find(call => Array.isArray(call) && call[0].includes('user_consents'));
+  assert.ok(consent); assert.match(consent[0], /'terms'/); assert.doesNotMatch(consent[0], /'privacy'/);
   assert.equal(sent[0][0], '+989121234567'); assert.match(sent[0][1], /^\d{6}$/);
   assert.equal(calls.flat(3).includes(sent[0][1]), false);
 });
 test('registration refuses implicit or outdated policy consent', async () => {
-  const { options, calls, sent } = fixture(); options.input.privacyAccepted = false;
+  const { options, calls, sent } = fixture(); options.input.termsAccepted = false;
   await assert.rejects(registerAccount(options), InvalidRegistrationError);
   assert.equal(calls.length, 0); assert.equal(sent.length, 0);
 });

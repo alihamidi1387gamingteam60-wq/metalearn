@@ -39,10 +39,12 @@
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:seed": "tsx src/database/seed/roles.ts",
-    "db:migrate": "drizzle-kit migrate --config=drizzle.migrate.config.ts",
+    "db:migrate": "tsx src/database/migrate.ts",
     "test": "npm run build && node --test test/*.test.mjs",
     "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts",
     "test:integration": "npm run build && node --test test/integration-mariadb.mjs",
-    "notifications:work": "tsx src/scripts/process-security-notifications.ts"
+    "notifications:work": "tsx src/scripts/process-security-notifications.ts",
+    "sms:test-live": "tsx src/scripts/test-sms.ts",
+    "email:test-live": "tsx src/scripts/test-email.ts"
   }
 }

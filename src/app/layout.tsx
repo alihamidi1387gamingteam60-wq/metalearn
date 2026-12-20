@@ -1,8 +1,8 @@
+import '@/components/ui/reveal/reveal.css';
 import type { CSSProperties, ReactNode } from 'react';
 import { preload } from 'react-dom';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
-import '@/components/ui/reveal/reveal.css';
 import '@/features/auth/components/auth.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteSettings } from '@/components/layout/SiteSettings';
@@ -51,9 +51,8 @@ export default function RootLayout({
   preload('/fonts/NotoKufiArabic-Variable.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
 
   return (
-    <html lang="fa" dir="rtl" data-theme={DEFAULT_THEME.id} style={rootThemeStyle}>
+    <html lang="fa" dir="rtl" data-scroll-behavior="smooth" data-theme={DEFAULT_THEME.id} style={rootThemeStyle}>
       <head>
-        {/* Scroll reveal hides elements until its script shows them; without scripts nothing may stay hidden. */}
         <noscript><style>{'[data-reveal],[data-reveal-item]{opacity:1!important;pointer-events:auto!important}'}</style></noscript>
       </head>
       <body>

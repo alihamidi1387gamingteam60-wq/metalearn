@@ -32,3 +32,16 @@ export function readDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
   }
   return { host: value.DB_HOST as string, port: value.DB_PORT as number, database: value.DB_NAME as string, user: value.DB_USER as string, password: value.DB_PASSWORD as string };
 }
+
+/** Migration account may have an explicitly empty password only outside production. */
+export function readMigrationDatabaseConfig(env: NodeJS.ProcessEnv = process.env) {
+  const host = env.DB_HOST, database = env.DB_NAME, user = env.DB_MIGRATION_USER, password = env.DB_MIGRATION_PASSWORD;
+  const port = Number(env.DB_PORT);
+  if (!host || !database || !user || password === undefined || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Migration database configuration is incomplete.');
+  }
+  if (env.NODE_ENV === 'production' && (user.toLowerCase() === 'root' || !password)) {
+    throw new Error('Production migrations require a dedicated account with a password.');
+  }
+  return { host, port, database, user, password };
+}
