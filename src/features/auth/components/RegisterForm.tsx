@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
+import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
@@ -267,9 +268,9 @@ export function RegisterForm() {
 
       <footer className="auth-footer">
         <span>{AUTH_TEXT.register.haveAccount[language]}</span>
-        <Link className="auth-link" href="/login" prefetch={true}>
+        <AuthNavigationLink href="/login">
           {AUTH_TEXT.register.goLogin[language]}
-        </Link>
+        </AuthNavigationLink>
       </footer>
     </>
   );
