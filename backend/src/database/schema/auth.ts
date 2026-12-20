@@ -85,3 +85,12 @@ export const passwordResetGrants = mysqlTable('password_reset_grants', {
   expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
   consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
 }, t => [index('password_reset_grants_expiry_idx').on(t.expiresAt)]);
+
+export const googleOauthFlows = mysqlTable('google_oauth_flows', {
+  tokenHash: varbinary('token_hash', { length: 32 }).notNull().primaryKey(),
+  stateHash: varbinary('state_hash', { length: 32 }).notNull(),
+  nonce: varchar('nonce', { length: 128 }).notNull(),
+  codeVerifier: varchar('code_verifier', { length: 128 }).notNull(),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
+}, t => [index('google_oauth_flows_expiry_idx').on(t.expiresAt)]);

@@ -17,6 +17,7 @@
     "joi": "^18.3.2",
     "libphonenumber-js": "^1.13.19",
     "mysql2": "^3.27.0",
+    "openid-client": "^6.9.1",
     "resend": "^6.50.0"
   },
   "devDependencies": {

@@ -9,24 +9,39 @@ import { readChallengeKey } from './modules/auth/challenge-code.js';
 import { createEmailVerification } from './modules/auth/email-verification.js';
 import { createResendEmailProvider } from './modules/email/resend-email-provider.js';
 import { createRecoveryService } from './modules/auth/recovery-service.js';
+import { createGoogleProvider, createGoogleService } from './modules/auth/google-service.js';
 
 const config = readAppConfig();
 const passwordEnabled = process.env.AUTH_PASSWORD_ENABLED === 'true';
 const registrationEnabled = process.env.AUTH_REGISTRATION_ENABLED === 'true';
 const emailEnabled = process.env.AUTH_EMAIL_ENABLED === 'true';
 const recoveryEnabled = process.env.AUTH_RECOVERY_ENABLED === 'true';
+const googleEnabled = process.env.AUTH_GOOGLE_ENABLED === 'true';
+if (googleEnabled && !passwordEnabled) throw new Error('Google login requires session routes to be enabled.');
 if (emailEnabled && !passwordEnabled) throw new Error('Email verification requires password authentication.');
 let passwordAuth;
 let registration;
 let emailVerification;
 let recovery;
-if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled) {
+let google;
+if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled || googleEnabled) {
   const encoded = process.env.RATE_LIMIT_HMAC_SECRET;
   if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
   const key = Buffer.from(encoded, 'base64');
   if (key.length < 32 || key.toString('base64') !== encoded) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
   const { pool } = createDatabase();
   if (passwordEnabled) passwordAuth = await createPasswordAuth(pool, key);
+  if (googleEnabled) {
+    const frontend = process.env.FRONTEND_URL ?? '';
+    if (!config.origins.includes(frontend)) throw new Error('FRONTEND_URL must match an allowed origin.');
+    const backend = new URL(process.env.BACKEND_URL ?? '');
+    if (backend.username || backend.password || backend.origin !== backend.href.replace(/\/$/, '') ||
+        (backend.protocol !== 'https:' && !(config.nodeEnv !== 'production' && backend.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(backend.hostname)))) throw new Error('Invalid BACKEND_URL.');
+    const callback = new URL('/api/v1/auth/google/callback', backend).href;
+    if (process.env.GOOGLE_CALLBACK_URL !== callback) throw new Error('GOOGLE_CALLBACK_URL must match BACKEND_URL and the fixed callback path.');
+    const provider = await createGoogleProvider(process.env.GOOGLE_CLIENT_ID ?? '', process.env.GOOGLE_CLIENT_SECRET ?? '', callback);
+    google = { service: createGoogleService(pool, key, provider, callback), frontendOrigin: frontend };
+  }
   if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
@@ -37,6 +52,6 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled) {
     if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);
   }
 }
-createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

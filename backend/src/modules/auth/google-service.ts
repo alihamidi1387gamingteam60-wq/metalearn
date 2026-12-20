@@ -1,0 +1,97 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import * as oidc from 'openid-client';
+import Joi from 'joi';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { consumeRateLimit } from '../security/mysql-rate-limit.js';
+import { issueGoogleSession, type NewSession } from './session-store.js';
+
+const hash = (value: string) => createHash('sha256').update(value, 'ascii').digest();
+const validToken = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
+interface FlowRow extends RowDataPacket { nonce: string; code_verifier: string; }
+interface IdentityRow extends RowDataPacket { user_id: string; }
+export interface GoogleClaims { sub: string; name?: string; email?: string; email_verified?: boolean; }
+export interface GoogleProvider {
+  authorization(state: string, nonce: string, verifier: string): Promise<string>;
+  exchange(callback: URL, state: string, nonce: string, verifier: string): Promise<GoogleClaims>;
+}
+export interface GoogleService {
+  start(ip: string): Promise<{ token: string; url: string } | null>;
+  callback(token: string, state: string, query: URLSearchParams): Promise<NewSession | null>;
+}
+
+/** Only the fixed Google issuer is discovered; user input cannot select the issuer or callback. */
+export async function createGoogleProvider(clientId: string, clientSecret: string, redirectUri: string): Promise<GoogleProvider> {
+  if (!clientId || !clientSecret) throw new Error('Google OAuth configuration missing.');
+  const config = await oidc.discovery(new URL('https://accounts.google.com'), clientId, clientSecret);
+  oidc.enableNonRepudiationChecks(config); // Validate JWS signatures against Google's JWKS.
+  return {
+    async authorization(state, nonce, verifier) {
+      const challenge = await oidc.calculatePKCECodeChallenge(verifier);
+      return oidc.buildAuthorizationUrl(config, { redirect_uri: redirectUri, scope: 'openid email profile', state, nonce, code_challenge: challenge, code_challenge_method: 'S256' }).href;
+    },
+    async exchange(callback, state, nonce, verifier) {
+      const tokens = await oidc.authorizationCodeGrant(config, callback, { expectedState: state, expectedNonce: nonce, pkceCodeVerifier: verifier, idTokenExpected: true });
+      const claims = tokens.claims();
+      if (!claims || typeof claims.sub !== 'string' || !claims.sub || Buffer.byteLength(claims.sub) > 255) throw new Error('Invalid Google identity.');
+      return { sub: claims.sub, ...(typeof claims.name === 'string' ? { name: claims.name } : {}), ...(typeof claims.email === 'string' ? { email: claims.email } : {}), ...(typeof claims.email_verified === 'boolean' ? { email_verified: claims.email_verified } : {}) };
+    }
+  };
+}
+
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string): GoogleService {
+  if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
+  const fixedCallback = new URL(callbackUrl);
+  if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
+  return {
+    async start(ip) {
+      const now = new Date();
+      if (!await consumeRateLimit({ pool, key: rateKey, scope: 'google-ip', identifier: ip, max: 30, windowMs: 900000, now })) return null;
+      const token = randomBytes(32).toString('base64url'), state = oidc.randomState(), nonce = oidc.randomNonce(), verifier = oidc.randomPKCECodeVerifier();
+      const url = await provider.authorization(state, nonce, verifier);
+      await pool.execute('INSERT INTO google_oauth_flows (token_hash, state_hash, nonce, code_verifier, expires_at) VALUES (?, ?, ?, ?, ?)', [hash(token), hash(state), nonce, verifier, new Date(now.getTime() + 600000)]);
+      return { token, url };
+    },
+    async callback(token, state, query) {
+      if (!validToken(token) || !validToken(state) || query.getAll('state').length !== 1 || query.get('state') !== state || query.getAll('code').length !== 1 || !query.get('code')) return null;
+      const now = new Date(), connection = await pool.getConnection();
+      let flow: FlowRow | undefined;
+      try {
+        await connection.beginTransaction();
+        try {
+          const [rows] = await connection.execute<FlowRow[]>('SELECT nonce, code_verifier FROM google_oauth_flows WHERE token_hash = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ? FOR UPDATE', [hash(token), hash(state), now]);
+          flow = rows[0];
+          if (!flow) { await connection.rollback(); return null; }
+          await connection.execute("UPDATE google_oauth_flows SET consumed_at = ?, nonce = '', code_verifier = '' WHERE token_hash = ?", [now, hash(token)]);
+          await connection.commit();
+        } catch (error) { try { await connection.rollback(); } catch { /* Preserve failure. */ } throw error; }
+      } finally { connection.release(); }
+      const callback = new URL(fixedCallback); callback.search = query.toString();
+      const claims = await provider.exchange(callback, state, flow.nonce, flow.code_verifier);
+      if (!claims.sub || Buffer.byteLength(claims.sub) > 255) return null;
+      const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
+      let userId = existing[0]?.user_id;
+      if (!userId) {
+        const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
+        const email = claims.email && !Joi.string().email({ tlds: { allow: false } }).max(254).validate(claims.email).error ? claims.email : null;
+        const db = await pool.getConnection();
+        try {
+          await db.beginTransaction();
+          try {
+            const candidate = randomUUID();
+            await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [candidate, displayName]);
+            await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), candidate, Buffer.from(claims.sub), email, claims.email_verified ?? null]);
+            await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [candidate]);
+            await db.commit(); userId = candidate;
+          } catch (error) { try { await db.rollback(); } catch { /* Preserve failure. */ } throw error; }
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
+          const [retry] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
+          userId = retry[0]?.user_id;
+        } finally { db.release(); }
+      }
+      if (!userId) return null;
+      // No email-based auto-linking, invented consent or automatic contact verification.
+      return issueGoogleSession(pool, userId, claims.sub, new Date());
+    }
+  };
+}
