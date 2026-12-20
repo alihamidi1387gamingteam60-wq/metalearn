@@ -1,6 +1,6 @@
 # MetaLearn backend — foundation, not a working authentication service
 
-This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **No registration, login, OAuth, recovery, CSRF, rate limiting or session management is implemented. The existing frontend auth screens remain a mock and must not be used for real accounts.**
+This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **Only the liveness and CSRF routes are exposed. Registration, rate-limit and session components exist internally but are not integrated; login, OAuth and recovery are not implemented. The existing frontend auth screens remain a mock and must not be used for real accounts.**
 
 ## Local setup
 
@@ -40,3 +40,9 @@ Password hashing uses Argon2id (19 MiB, two iterations, one lane), with 15–128
 `registerAccount` validates input and explicit accepted policy versions, creates a pending account, contacts, Argon2id credential, base role, consents and phone challenge in one transaction, then calls the SMS adapter. This is an internal service only: there is **no registration route**, registration-scoped cookie, resend, rate limiting, collision response strategy or SMS failure recovery yet. Do not wire it directly to a public endpoint until those controls and a real published terms/privacy policy are in place. Database tests use mocks; the SQL has not run against MariaDB. SMS failure after commit leaves a pending account. No live SMS was sent.
 
 The `/api/v1/auth/csrf` endpoint issues a random browser-bound double-submit token and all unsafe methods under `/api/v1/auth` require it alongside an explicitly allowed `Origin`. Cookies are host-only, HttpOnly, SameSite=Lax and Secure with the `__Host-` prefix in production. Deploy frontend and backend same-site; cross-site deployments need a separately reviewed cookie policy. This protection does not replace OAuth state, endpoint authorization, throttling, XSS defenses or TLS.
+
+## Session and rate-limit building blocks (not integrated)
+
+The mysql2 session module creates opaque random tokens, stores their hashes, rotates tokens within a database transaction and revokes a token family on reuse. It is not wired to HTTP cookies, login, refresh or logout; authentication proof and password-change races must be addressed during integration. Concurrent refreshes of the same token are deliberately treated as reuse, so a client must serialize refresh requests. The code and SQL have only been tested with mock connections, not MariaDB or concurrent requests.
+
+A shared MySQL/MariaDB fixed-window rate-limit store and draft migration have been added. It stores HMAC-derived keys rather than raw identifiers, but no routes use it yet. Set a separate random 32-byte base64 `RATE_LIMIT_HMAC_SECRET` locally when integration is built. Route-specific limits, appropriate proxy/IP configuration, expiry cleanup and uniform public responses remain to be designed and tested. Neither migration has been applied.

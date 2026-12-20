@@ -1,0 +1,24 @@
+import { createHmac } from 'node:crypto';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+interface Counter extends RowDataPacket { attempts: number; expires_at: Date; }
+export type RateLimitScope = 'register-ip' | 'register-contact' | 'login-ip' | 'login-contact' | 'recovery-ip' | 'recovery-contact' | 'verify-ip' | 'verify-contact';
+
+/** Shared fixed-window limiter. Do not expose contact-specific outcomes to public callers. */
+export async function consumeRateLimit(options: { pool: Pool; key: Buffer; scope: RateLimitScope; identifier: string; max: number; windowMs: number; now: Date }): Promise<boolean> {
+  const { pool, key, scope, identifier, max, windowMs, now } = options;
+  if (key.length < 32 || !identifier || Buffer.byteLength(identifier) > 512 || !Number.isSafeInteger(max) || max < 1 ||
+      !Number.isSafeInteger(windowMs) || windowMs < 1000 || windowMs > 86400000 || !Number.isFinite(now.getTime())) throw new Error('Invalid rate limiter configuration.');
+  const hash = createHmac('sha256', key).update(JSON.stringify(['metalearn-rate-v1', scope, identifier])).digest();
+  const expiry = new Date(now.getTime() + windowMs);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    try {
+      await connection.execute('INSERT INTO auth_rate_limits (key_hash, attempts, expires_at) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE attempts = IF(expires_at <= ?, 1, LEAST(attempts + 1, 2147483647)), expires_at = IF(expires_at <= ?, ?, expires_at)', [hash, expiry, now, now, expiry]);
+      const [rows] = await connection.execute<Counter[]>('SELECT attempts, expires_at FROM auth_rate_limits WHERE key_hash = ? FOR UPDATE', [hash]);
+      if (!rows[0]) throw new Error('Rate limit update failed.');
+      await connection.commit();
+      return rows[0].attempts <= max;
+    } catch (error) { try { await connection.rollback(); } catch { /* Preserve original failure. */ } throw error; }
+  } finally { connection.release(); }
+}

@@ -8,6 +8,13 @@
       "when": 1797767958640,
       "tag": "0000_burly_karma",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797769021355,
+      "tag": "0001_lyrical_kronos",
+      "breakpoints": true
     }
   ]
 }
