@@ -6,7 +6,7 @@ Independent Express/TypeScript backend with Drizzle schema/migrations, MariaDB/m
 
 - Always: `GET /api/v1/health` (liveness only), `GET /api/v1/auth/csrf`.
 - Password flag: login, refresh, logout, logout-all and current-user. Login requires an active account and a verified identifier; opaque session tokens are stored as hashes. Concurrent refresh of the same token can trigger family revocation; clients must serialize refreshes.
-- Registration flag: registration, phone resend and verify. Registration requires explicit acceptance of published terms, uses a browser-bound scoped cookie and activates a pending user on phone verification; it does not automatically log in.
+- Registration flag: registration, phone resend and verify. Registration requires explicit checkbox acceptance but does not record a policy version; it uses a browser-bound scoped cookie and activates a pending user on phone verification; it does not automatically log in.
 - Email flag: authenticated email code send/verify for an already attached unverified address. It does not add/change email.
 - Recovery flag: generic request with chosen verified phone/email channel, code verification and a one-use password-reset grant; reset revokes existing sessions and recovery grants. It does not automatically log in.
 - Google flag: fixed Google OIDC issuer, state, browser-bound one-use flow, nonce, PKCE and JWS validation via `openid-client`. Identity uses Google `sub`; equal emails are not merged, contacts are not auto-verified, and policy consent is not fabricated. Google-only accounts currently lack a complete contact onboarding/recovery flow.
@@ -20,7 +20,7 @@ All state-changing auth routes require an allowed `Origin` and CSRF token. Cooki
 - Password-change security notifications have an experimental SMS worker; the no-phone fallback remains undecided. A breached-password blocklist and security review are needed.
 - Email changes and secure identity linking are not implemented; initial email addition is experimental. Google-verified email eligibility for recovery remains unresolved.
 - End-to-end UI, Google signature/JWKS, delivery, browser cookies, navigation, localization/accessibility and production proxy behavior remain untested. The frontend implements the main route calls but cannot make disabled routes work. A form response is not proof of provider delivery.
-- Review applicable privacy notice and consent requirements before real use; no privacy consent is collected or recorded. Review dependency advisories, least-privilege DB accounts, transport security, logging, throttling and secrets before any production use.
+- Publish applicable terms and review consent and privacy requirements before real use; checkbox acknowledgement is not retained as a versioned consent record; no privacy consent is collected or recorded. Review dependency advisories, least-privilege DB accounts, transport security, logging, throttling and secrets before any production use.
 
 `npm run bootstrap:owner` is an interactive local CLI for an already active user with a verified contact and seeded roles. It has no hardcoded password, cannot create/verify users, and is not tested on MariaDB. Do not treat synthetic test contacts as verified real identities.
 

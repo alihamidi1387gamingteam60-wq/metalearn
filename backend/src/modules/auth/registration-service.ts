@@ -4,7 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../sms/sms-provider.js';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 import { digestChallengeCode, generateChallengeCode } from './challenge-code.js';
-import { InvalidRegistrationError, registerAccount, type RegistrationInput, type RegistrationPolicy } from './register-account.js';
+import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
 import { verifyContact } from './verify-contact.js';
 
 interface Flow extends RowDataPacket { user_id: string; contact_id: string; challenge_id: string; phone: string; }
@@ -17,8 +17,8 @@ export interface RegistrationService {
 }
 
 /** This is experimental until real policy versions, MariaDB concurrency and delivery are tested. */
-export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, policy: RegistrationPolicy, localFakeSms = false): RegistrationService {
-  if (otpKey.length < 32 || rateKey.length < 32 || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.termsVersion)) throw new Error('Invalid registration configuration.');
+export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, localFakeSms = false): RegistrationService {
+  if (otpKey.length < 32 || rateKey.length < 32) throw new Error('Invalid registration configuration.');
   async function findFlow(token: string, now: Date): Promise<Flow | undefined> {
     const [rows] = await pool.execute<Flow[]>("SELECT f.user_id, f.contact_id, f.challenge_id, c.value AS phone FROM registration_flows f JOIN user_contacts c ON c.id = f.contact_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.consumed_at IS NULL AND f.expires_at > ? AND c.type = 'phone' AND u.account_status = 'pending' LIMIT 1", [hashToken(token), now]);
     return rows[0];
@@ -32,7 +32,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
       const contactAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-contact', identifier: phone.number, max: 3, windowMs: 3600000, now });
       if (!ipAllowed || !contactAllowed) return token;
-      try { await registerAccount({ pool, sms, key: otpKey, input, policy, now, flowTokenHash: hashToken(token), ...(localFakeSms ? { codeGenerator: () => '012345' } : {}) }); }
+      try { await registerAccount({ pool, sms, key: otpKey, input, now, flowTokenHash: hashToken(token), ...(localFakeSms ? { codeGenerator: () => '012345' } : {}) }); }
       catch (error) {
         // Duplicate contact is intentionally indistinguishable at the HTTP boundary.
         if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;

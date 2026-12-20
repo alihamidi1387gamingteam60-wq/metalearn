@@ -18,7 +18,7 @@ export interface GoogleProvider {
 export interface GoogleService {
   start(ip: string): Promise<{ token: string; url: string } | null>;
   callback(token: string, state: string, query: URLSearchParams): Promise<NewSession | { pendingToken: string } | null>;
-  complete(token: string, termsAccepted: boolean, termsVersion: string): Promise<NewSession | null>;
+  complete(token: string, termsAccepted: boolean): Promise<NewSession | null>;
 }
 
 /** Only the fixed Google issuer is discovered; user input cannot select the issuer or callback. */
@@ -102,7 +102,7 @@ export function googleExchangeEndpoint(error: unknown): 'google_keys' | 'google_
 }
 
 export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, termsVersion = ''): GoogleService {
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -153,8 +153,8 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
         return await issueGoogleSession(pool, userId, claims.sub, new Date());
       } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined, stage === 'token_exchange' ? googleExchangeHttpStatus(error) : undefined, stage === 'token_exchange' ? googleExchangeEndpoint(error) : undefined); throw error; }
     },
-    async complete(token, accepted, submittedVersion) {
-      if (!validToken(token) || accepted !== true || !/^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) || submittedVersion !== termsVersion) return null;
+    async complete(token, accepted) {
+      if (!validToken(token) || accepted !== true) return null;
       const now = new Date();
       const db = await pool.getConnection();
       let userId: string | undefined, subject: string | undefined;
@@ -168,7 +168,6 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
           await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
           await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), userId, pending.subject, pending.email, pending.email_verified]);
           await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
-          await db.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?)", [randomUUID(), userId, termsVersion, now]);
           await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
           await db.commit();
         } catch (error) { try { await db.rollback(); } catch {} throw error; }

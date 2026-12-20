@@ -36,10 +36,7 @@ export function RegisterForm() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
-  const termsVersion = process.env.NEXT_PUBLIC_TERMS_VERSION ?? '';
-  const termsUrl = process.env.NEXT_PUBLIC_TERMS_URL ?? '';
-  const safePolicyUrl = (url: string) => /^\/(?!\/)/.test(url) || /^https:\/\//.test(url);
-  const policyReady = /^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) && safePolicyUrl(termsUrl);
+
 
   const checks = getPasswordChecks(password, confirmPassword);
   const hasEmail = email.trim().length > 0;
@@ -61,14 +58,13 @@ export function RegisterForm() {
     if (hasEmail && !isValidEmail(email)) nextErrors.email = AUTH_TEXT.errors.emailInvalid[language];
     if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak[language];
     if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired[language];
-    if (!policyReady) nextErrors.form = language === 'fa' ? 'ثبت‌نام تا انتشار سیاست‌های سایت در دسترس نیست.' : 'Registration is unavailable until site policies are published.';
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     setSubmitting(true);
     try {
-      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, termsAccepted: true, termsVersion });
+      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, confirmPassword, termsAccepted: acceptedTerms });
       setPassword(''); setConfirmPassword(''); setStep('otp');
     } catch { setErrors(previous => ({ ...previous, form: language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.' })); }
     finally { setSubmitting(false); }
@@ -254,7 +250,7 @@ export function RegisterForm() {
               aria-invalid={Boolean(errors.terms)}
               disabled={submitting}
             />
-            <span>{AUTH_TEXT.fields.acceptTerms[language]} {policyReady ? <a href={termsUrl} target="_blank" rel="noopener noreferrer">{language === 'fa' ? 'مشاهده' : 'View'}</a> : null}</span>
+            <span>{AUTH_TEXT.fields.acceptTerms[language]}</span>
           </label>
           {errors.terms ? (
             <p className="auth-field__error" role="alert" style={{ marginTop: 6 }}>

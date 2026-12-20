@@ -54,7 +54,7 @@ test('Google service binds one-use state and does not link equal email or fabric
     async authorization(state) { startedState = state; return 'https://accounts.google.com/auth'; },
     async exchange(url, state, nonce, verifier) { assert.equal(url.origin, 'http://localhost:4000'); assert.equal(state, startedState); assert.equal(nonce, flow.nonce); assert.equal(verifier, flow.verifier); return { sub: 'google-subject', name: 'Test', email: 'person@example.test', email_verified: true }; }
   };
-  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', undefined, 'v1');
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', undefined);
   const started = await service.start('127.0.0.1');
   const bad = new URLSearchParams({ state: 'A'.repeat(43), code: 'code' });
   assert.equal(await service.callback(started.token, bad.get('state'), bad), null);
@@ -62,14 +62,13 @@ test('Google service binds one-use state and does not link equal email or fabric
   const result = await service.callback(started.token, startedState, query);
   assert.ok(result.pendingToken);
   assert.equal(calls.some(([sql]) => sql.startsWith('INSERT INTO users')), false);
-  assert.equal(await service.complete(result.pendingToken, false, 'v1'), null);
-  assert.equal(await service.complete(result.pendingToken, true, 'old'), null);
-  const session = await service.complete(result.pendingToken, true, 'v1');
-  assert.equal(await service.complete(result.pendingToken, true, 'v1'), null);
+  assert.equal(await service.complete(result.pendingToken, false), null);
+  const session = await service.complete(result.pendingToken, true);
+  assert.equal(await service.complete(result.pendingToken, true), null);
   assert.equal(session.userId, id); assert.match(session.token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.callback(started.token, startedState, query), null);
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_contacts')), false);
-  assert.equal(calls.filter(([sql]) => sql.includes('INSERT INTO user_consents')).length, 1);
+  assert.equal(calls.filter(([sql]) => sql.includes('INSERT INTO user_consents')).length, 0);
 });
 
 test('Google diagnostics expose only fixed stages and never callback secrets', async () => {
@@ -117,7 +116,7 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
   const service = {
     async start() { return null; },
     async callback() { return { pendingToken: 'P'.repeat(43) }; },
-    async complete(token, accepted, version) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); assert.equal(version, 'v1'); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
+    async complete(token, accepted) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
   };
   const origin = 'http://localhost:3000';
   const server = createApp([origin], { google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
@@ -133,9 +132,9 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
     const csrfCookie = csrf.headers.get('set-cookie').split(';')[0];
     const csrfToken = (await csrf.json()).data.csrfToken;
     const headers = { Origin: origin, 'Content-Type': 'application/json', Cookie: `${pending.split(';')[0]}; ${csrfCookie}`, 'X-CSRF-Token': csrfToken };
-    const denied = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: false, termsVersion: 'v1' }) });
+    const denied = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: false }) });
     assert.equal(denied.status, 400); assert.equal(completions, 0);
-    const ok = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: true, termsVersion: 'v1' }) });
+    const ok = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: true }) });
     assert.equal(ok.status, 200); assert.match(ok.headers.get('set-cookie'), /metalearn-session=/); assert.equal(completions, 1);
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });

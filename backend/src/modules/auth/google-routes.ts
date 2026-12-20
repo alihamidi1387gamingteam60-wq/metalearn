@@ -39,9 +39,9 @@ export function createGoogleRoutes(service: GoogleService, secure: boolean, fron
   });
   router.post('/google/complete', async (req, res) => {
     const body = req.body;
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).sort().join(',') !== 'termsAccepted,termsVersion' || body.termsAccepted !== true || typeof body.termsVersion !== 'string') return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['termsAccepted', 'termsVersion'].includes(key)) || body.termsAccepted !== true) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
     const token = typeof req.cookies?.[pendingName] === 'string' ? req.cookies[pendingName] : '';
-    const session = await service.complete(token, body.termsAccepted, body.termsVersion);
+    const session = await service.complete(token, body.termsAccepted);
     if (!session) return res.status(400).json({ error: { code: 'INVALID_FLOW', message: 'Invalid or expired request.' } });
     res.clearCookie(pendingName, cookie);
     res.cookie(sessionName, session.token, { ...cookie, expires: session.expiresAt });

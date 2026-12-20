@@ -19,8 +19,8 @@ test('registration issues scoped flow, resends and verifies current challenge', 
     }
   };
   const pool = { async getConnection() { return connection; }, async execute(sql) { if (sql.startsWith('SELECT f.user_id')) return [[flow], []]; throw new Error('Unexpected pool query'); } };
-  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2), { termsVersion: 'v1' });
-  const token = await service.start({ fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', termsAccepted: true, termsVersion: 'v1' }, '127.0.0.1');
+  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
+  const token = await service.start({ fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true }, '127.0.0.1');
   assert.match(token, /^[A-Za-z0-9_-]{43}$/); assert.equal(sms.length, 1);
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
@@ -47,8 +47,8 @@ test('local fake phone challenge still creates and consumes a scoped flow', asyn
     }
   };
   const pool = { async getConnection() { return connection; }, async execute(sql) { if (sql.startsWith('SELECT f.user_id')) return [[flow], []]; throw new Error('Unexpected pool query'); } };
-  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2), { termsVersion: 'v1' }, true);
-  const token = await service.start({ fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', termsAccepted: true, termsVersion: 'v1' }, '127.0.0.1');
+  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2), true);
+  const token = await service.start({ fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true }, '127.0.0.1');
   assert.match(token, /^[A-Za-z0-9_-]{43}$/); assert.equal(sms.length, 1);
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
