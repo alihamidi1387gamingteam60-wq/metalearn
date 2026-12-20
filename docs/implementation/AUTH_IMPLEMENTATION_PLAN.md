@@ -71,3 +71,6 @@ Authentication, registration, Google OIDC, contact challenge lifecycle, recovery
 
 ### Additional building blocks (not yet integrated)
 Argon2id password hashing and a transaction-oriented challenge-consumption contract have unit tests. The latter uses a mock, not a real database adapter; neither implements a route. Expiry and attempt counting must execute under actual database row locks in the same transaction as the permitted action. A password blocklist and protection against concurrent expensive hash requests remain required.
+
+### MariaDB challenge store and contact verification
+A mysql2 adapter implements the transaction contract with a row lock and commit/rollback; a service binds verification to user/contact/purpose and atomically marks contact verified, activating pending accounts only on phone verification. These are not publicly exposed and require a server-bound registration or authenticated context and secure challenge issuance before use. Tests mock mysql2; SQL compatibility, locking, deadlocks and concurrency have not been verified on MariaDB. No migration was executed. This supersedes the earlier note that a store adapter does not exist; the end-to-end flow remains unimplemented.
