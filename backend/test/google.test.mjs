@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus } from '../dist/modules/auth/google-service.js';
+import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
 
 test('Google routes use fixed return targets, host-only cookies and generic failures', async () => {
   const calls = [];
@@ -87,4 +87,17 @@ test('Google exchange diagnostic extracts only HTTP status, never response conte
   assert.equal(googleExchangeHttpStatus(new Error('private', { cause: response })), 403);
   assert.equal(googleExchangeHttpStatus({ cause: { response } }), 403);
   assert.equal(googleExchangeHttpStatus({ status: 999, message: 'private' }), undefined);
+});
+
+test('Google diagnostic labels only fixed endpoints without leaking URLs', () => {
+  const keys = new Response('', { status: 403 });
+  Object.defineProperty(keys, 'url', { value: 'https://www.googleapis.com/oauth2/v3/certs?private=secret' });
+  assert.equal(googleExchangeEndpoint({ cause: keys }), 'google_keys');
+  const token = new Response('', { status: 403 });
+  Object.defineProperty(token, 'url', { value: 'https://oauth2.googleapis.com/token' });
+  assert.equal(googleExchangeEndpoint({ response: token }), 'google_token');
+  const other = new Response('', { status: 403 });
+  Object.defineProperty(other, 'url', { value: 'https://private.example/path?token=secret' });
+  assert.equal(googleExchangeEndpoint({ cause: other }), 'other_endpoint');
+  assert.equal(googleExchangeEndpoint({}), 'unknown_endpoint');
 });
