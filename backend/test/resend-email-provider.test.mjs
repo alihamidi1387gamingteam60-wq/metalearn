@@ -25,3 +25,17 @@ test('does not expose provider errors', async () => {
   const provider = createResendEmailProvider(env, async () => ({ data: null, error: { message: 'secret details' } }));
   await assert.rejects(provider.sendRecoveryCode('person@example.com', '123456'), error => error instanceof EmailDeliveryError && !error.message.includes('secret details'));
 });
+
+test('development diagnostics allow only fixed error names and status, never provider details', async () => {
+  const events = [];
+  const diag = (name, status) => events.push([name, status]);
+  const rejected = createResendEmailProvider(env, async () => ({ data: null, error: { name: 'validation_error', statusCode: 403, message: 'secret@example.test private key' } }), diag);
+  await assert.rejects(rejected.sendVerificationCode('person@example.com', '123456'), EmailDeliveryError);
+  const unknown = createResendEmailProvider(env, async () => ({ data: null, error: { name: 'secret-name', statusCode: 'private' } }), diag);
+  await assert.rejects(unknown.sendVerificationCode('person@example.com', '123456'), EmailDeliveryError);
+  const failed = createResendEmailProvider(env, async () => { throw new Error('private network details'); }, diag);
+  await assert.rejects(failed.sendVerificationCode('person@example.com', '123456'), EmailDeliveryError);
+  assert.deepEqual(events, [['validation_error', 403], ['other_error', undefined], ['request_exception', undefined]]);
+  assert.equal(JSON.stringify(events).includes('private'), false);
+  assert.equal(JSON.stringify(events).includes('secret'), false);
+});

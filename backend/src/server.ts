@@ -10,7 +10,7 @@ import { createRegistrationService } from './modules/auth/registration-service.j
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
 import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/email-verification.js';
-import { createResendEmailProvider } from './modules/email/resend-email-provider.js';
+import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
 import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/recovery-service.js';
 import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/google-service.js';
 
@@ -60,7 +60,9 @@ const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes
 const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
 const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
-const email = createResendEmailProvider();
+const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
+  ? (name, status) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}`) : undefined;
+const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);
 const registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic, lifetimes);
 const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv !== 'production'
   ? event => console.warn(`Email verification diagnostic: ${event}`) : undefined;
