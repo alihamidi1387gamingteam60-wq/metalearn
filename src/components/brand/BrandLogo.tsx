@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { BrandMark } from './BrandMark';
 import './brand.css';
 
@@ -12,12 +13,12 @@ type BrandLogoProps = {
  * sits at the start of its container, so it is on the right in Persian and on
  * the left in English without any extra rule.
  */
-export function BrandLogo({ href = '#home', className }: BrandLogoProps) {
+export function BrandLogo({ href = '/#home', className }: BrandLogoProps) {
   return (
-    <a className={className ? `brand ${className}` : 'brand'} href={href} aria-label="Ali Voryn">
+    <Link className={className ? `brand ${className}` : 'brand'} href={href} aria-label="Ali Voryn">
       <span className="brand__tile">
         <BrandMark />
       </span>
-    </a>
+    </Link>
   );
 }
