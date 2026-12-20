@@ -1,12 +1,12 @@
 # MetaLearn backend — foundation, not a working authentication service
 
-This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **Only the liveness and CSRF routes are exposed. Registration, rate-limit and session components exist internally but are not integrated; login, OAuth and recovery are not implemented. The existing frontend auth screens remain a mock and must not be used for real accounts.**
+This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **Liveness and CSRF routes are available. Experimental password-login, refresh, logout and current-user routes exist but are disabled by default and have not been tested on MariaDB. Registration, OAuth and recovery routes remain unimplemented. Frontend authentication screens remain a mock and must not be used for real accounts.**
 
 ## Local setup
 
 1. Install a supported Node.js LTS, run `npm ci` in this directory.
 2. If `.env` does not already exist, copy `.env.example` to `.env` and fill values locally. Never commit `.env` or secrets. XAMPP must be on the same machine as this backend when `DB_HOST=localhost`.
-3. `npm run dev` starts the API on the configured port. `GET /api/v1/health` is **liveness only**, not a database connection or security readiness check. `GET /api/v1/auth/csrf` issues a browser CSRF token. Nothing authenticates yet.
+3. `npm run dev` starts the API on the configured port. `GET /api/v1/health` is **liveness only**, not a database connection or security readiness check. `GET /api/v1/auth/csrf` issues a browser CSRF token. Experimental password routes are disabled by default; do not enable them for real accounts or production before MariaDB and security review.
 4. `npm test`, `npm run typecheck`, `npm run build` and `npm run db:check` are offline checks.
 
 ## Database (do not run against real data without review)
@@ -25,7 +25,7 @@ Challenge codes are six-digit values generated via a secure random source and bo
 
 ## SMS
 
-The adapter uses the FarazSMS IranPayamak HTTPS API, not the older IPPanel endpoint. Confirm the real panel/API before configuring it. Provider acceptance is not proof of delivery or contact ownership. No route exposes SMS sending, and the authentication system does not call it yet.
+The adapter uses the FarazSMS IranPayamak HTTPS API, not the older IPPanel endpoint. Confirm the real panel/API before configuring it. Provider acceptance is not proof of delivery or contact ownership. No route exposes SMS sending; the internal registration service calls it but is not exposed through an API.
 
 ## Security / dependency status
 
@@ -43,6 +43,10 @@ The `/api/v1/auth/csrf` endpoint issues a random browser-bound double-submit tok
 
 ## Session and rate-limit building blocks (not integrated)
 
-The mysql2 session module creates opaque random tokens, stores their hashes, rotates tokens within a database transaction and revokes a token family on reuse. It is not wired to HTTP cookies, login, refresh or logout; authentication proof and password-change races must be addressed during integration. Concurrent refreshes of the same token are deliberately treated as reuse, so a client must serialize refresh requests. The code and SQL have only been tested with mock connections, not MariaDB or concurrent requests.
+The mysql2 session module creates opaque random tokens, stores their hashes, rotates tokens within a database transaction and revokes a token family on reuse. It is wired to experimental password login, refresh and logout routes with HttpOnly cookies and transactional rechecking of the password proof; these routes are disabled by default and require real database and security testing. Concurrent refreshes of the same token are deliberately treated as reuse, so a client must serialize refresh requests. The code and SQL have only been tested with mock connections, not MariaDB or concurrent requests.
 
-A shared MySQL/MariaDB fixed-window rate-limit store and draft migration have been added. It stores HMAC-derived keys rather than raw identifiers, but no routes use it yet. Set a separate random 32-byte base64 `RATE_LIMIT_HMAC_SECRET` locally when integration is built. Route-specific limits, appropriate proxy/IP configuration, expiry cleanup and uniform public responses remain to be designed and tested. Neither migration has been applied.
+A shared MySQL/MariaDB fixed-window rate-limit store and draft migration have been added. It stores HMAC-derived keys rather than raw identifiers, and is used by experimental password login for IP and normalized-contact counters. Set a separate random 32-byte base64 `RATE_LIMIT_HMAC_SECRET` locally before enabling the experimental password routes. Route-specific limits, appropriate proxy/IP configuration, expiry cleanup and uniform public responses remain to be designed and tested. Neither migration has been applied.
+
+## Experimental password endpoints
+
+With `AUTH_PASSWORD_ENABLED=true`, valid database configuration and a unique canonical base64 `RATE_LIMIT_HMAC_SECRET` of at least 32 random bytes, the server exposes `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/logout-all` and `GET /api/v1/me`. The POST endpoints require the CSRF token and allowed Origin. Login accepts exactly `{identifier,password}` and requires a verified contact and active account. It returns a minimal user and an HttpOnly cookie; frontend forms do not use these routes. Invalid credentials have a generic response. Session and rate-limit SQL has only been tested with mocks; no MariaDB, parallel refresh, actual proxy, timing-enumeration or end-to-end tests were performed. Keep this disabled until those checks, remaining auth functionality and security review are complete. The default Express IP is the direct peer; deploying behind a trusted proxy requires explicit, reviewed trust-proxy configuration or IP throttling may affect all users together.

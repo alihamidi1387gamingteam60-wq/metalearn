@@ -3,10 +3,12 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createCsrfRouter } from './modules/security/csrf.js';
+import { createPasswordRoutes } from './modules/auth/routes.js';
+import type { PasswordAuth } from './modules/auth/password-login.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { secureCookies?: boolean } = {}) {
+export function createApp(origins: readonly string[], options: { secureCookies?: boolean; passwordAuth?: PasswordAuth } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -15,6 +17,11 @@ export function createApp(origins: readonly string[], options: { secureCookies?:
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.passwordAuth) {
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);
+    app.use('/api/v1/auth', auth.router);
+    app.get('/api/v1/me', auth.me);
+  }
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));

@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueSession, rotateSession, revokeSession } from '../dist/modules/auth/session-store.js';
+import { issueSession, rotateSession, revokeSession, revokeAllSessions } from '../dist/modules/auth/session-store.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const token = 'A'.repeat(43);
 function fixture(rowOverrides = {}) {
   const row = { id: 'token-id', session_id: 'session-id', family_id: 'family-id', user_id: 'user-id', consumed_at: null, revoked_at: null, token_expires_at: new Date(now.getTime() + 100000), session_status: 'active', session_expires_at: new Date(now.getTime() + 100000), account_status: 'active', ...rowOverrides };
   const calls = [];
-  const connection = { async beginTransaction() { calls.push('begin'); }, async execute(sql, params) { calls.push([sql, params]); if (sql.startsWith('SELECT r.id')) return [[row], []]; if (sql.startsWith('SELECT account_status')) return [[{ account_status: row.account_status }], []]; return [{ affectedRows: 1 }, []]; }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); } };
+  const connection = { async beginTransaction() { calls.push('begin'); }, async execute(sql, params) { calls.push([sql, params]); if (sql.startsWith('SELECT r.id')) return [[row], []]; if (sql.startsWith('SELECT account_status')) return [[{ account_status: row.account_status }], []]; if (sql.startsWith('SELECT p.password_hash')) return [[{ password_hash: 'hash' }], []]; return [{ affectedRows: 1 }, []]; }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); } };
   return { calls, pool: { async getConnection() { return connection; } } };
 }
 test('issues a random session and stores only a hash', async () => {
   const { calls, pool } = fixture();
-  const result = await issueSession(pool, 'user-id', now);
+  const result = await issueSession(pool, 'user-id', now, { contactId: 'contact-id', passwordHash: 'hash' });
   assert.match(result.token, /^[A-Za-z0-9_-]{43}$/);
   const insert = calls.find(c => Array.isArray(c) && c[0].startsWith('INSERT INTO refresh_tokens'));
   assert.equal(Buffer.isBuffer(insert[1][3]), true); assert.equal(insert[1][3].length, 32);
@@ -39,4 +39,15 @@ test('revocation is idempotent for malformed tokens', async () => {
   const { calls, pool } = fixture();
   await revokeSession(pool, 'bad', now); assert.equal(calls.length, 0);
   await revokeSession(pool, token, now); assert.deepEqual(calls.slice(-2), ['commit', 'release']);
+});
+
+test('logout-all revokes only the current valid account sessions', async () => {
+  const { calls, pool } = fixture();
+  await revokeAllSessions(pool, token, now);
+  const query = calls.find(c => Array.isArray(c) && c[0].startsWith('UPDATE refresh_tokens r JOIN'));
+  assert.equal(query[1][1], 'user-id');
+  assert.deepEqual(calls.slice(-2), ['commit', 'release']);
+  const replay = fixture({ consumed_at: now });
+  await revokeAllSessions(replay.pool, token, now);
+  assert.equal(replay.calls.some(c => Array.isArray(c) && c[0].startsWith('UPDATE')), false);
 });

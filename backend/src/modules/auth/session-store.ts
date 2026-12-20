@@ -4,6 +4,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 interface UserRow extends RowDataPacket { account_status: string; }
+interface PasswordProofRow extends RowDataPacket { password_hash: string; }
 interface TokenRow extends RowDataPacket {
   id: string; session_id: string; family_id: string; user_id: string;
   consumed_at: Date | null; revoked_at: Date | null; token_expires_at: Date;
@@ -34,13 +35,19 @@ async function revokeFamily(connection: PoolConnection, row: TokenRow, now: Date
 }
 
 /** Only call after verifying credentials. Lock and re-check the account inside the transaction. */
-export async function issueSession(pool: Pool, userId: string, now: Date): Promise<NewSession> {
+export async function issueSession(pool: Pool, userId: string, now: Date, proof: { contactId: string; passwordHash: string }): Promise<NewSession> {
   if (!Number.isFinite(now.getTime())) throw new Error('Invalid session time.');
   const token = newToken(), sessionId = randomUUID(), tokenId = randomUUID(), familyId = randomUUID();
   const expiresAt = new Date(now.getTime() + TTL_MS);
   return transaction(pool, async connection => {
     const [rows] = await connection.execute<UserRow[]>('SELECT account_status FROM users WHERE id = ? FOR UPDATE', [userId]);
     if (rows[0]?.account_status !== 'active') throw new Error('Account is not active.');
+    // Recheck the exact password hash and verified contact under lock, so a concurrent
+    // password reset or contact revocation cannot turn stale verification into a session.
+    const [credentials] = await connection.execute<PasswordProofRow[]>(
+      'SELECT p.password_hash FROM password_credentials p JOIN user_contacts c ON c.user_id = p.user_id WHERE p.user_id = ? AND c.id = ? AND c.verified_at IS NOT NULL FOR UPDATE', [userId, proof.contactId]
+    );
+    if (!credentials[0] || credentials[0].password_hash !== proof.passwordHash) throw new Error('Credential changed.');
     await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [sessionId, userId, now, expiresAt]);
     await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
     return { token, sessionId, userId, expiresAt };
@@ -69,4 +76,27 @@ export async function rotateSession(pool: Pool, token: string, now: Date): Promi
 export async function revokeSession(pool: Pool, token: string, now: Date): Promise<void> {
   if (!TOKEN_PATTERN.test(token) || !Number.isFinite(now.getTime())) return;
   await transaction(pool, async connection => { const row = await lockToken(connection, token); if (row) await revokeFamily(connection, row, now); });
+}
+
+interface SessionUserRow extends RowDataPacket { id: string; display_name: string; }
+/** A session is valid only while its current opaque token and account remain active. */
+export async function readSession(pool: Pool, token: string, now: Date): Promise<{ id: string; displayName: string } | null> {
+  if (!TOKEN_PATTERN.test(token) || !Number.isFinite(now.getTime())) return null;
+  const [rows] = await pool.execute<SessionUserRow[]>(
+    "SELECT u.id, u.display_name FROM refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id WHERE r.token_hash = ? AND r.consumed_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active' LIMIT 1",
+    [tokenHash(token), now, now]
+  );
+  return rows[0] ? { id: rows[0].id, displayName: rows[0].display_name } : null;
+}
+
+/** Revoke every session only when the supplied current token is still valid. */
+export async function revokeAllSessions(pool: Pool, token: string, now: Date): Promise<void> {
+  if (!TOKEN_PATTERN.test(token) || !Number.isFinite(now.getTime())) return;
+  await transaction(pool, async connection => {
+    const row = await lockToken(connection, token);
+    if (!row || row.consumed_at || row.revoked_at || row.session_status !== 'active' || row.account_status !== 'active' ||
+        row.token_expires_at.getTime() <= now.getTime() || row.session_expires_at.getTime() <= now.getTime()) return;
+    await connection.execute('UPDATE refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id SET r.revoked_at = COALESCE(r.revoked_at, ?) WHERE s.user_id = ?', [now, row.user_id]);
+    await connection.execute("UPDATE auth_sessions SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?) WHERE user_id = ?", [now, row.user_id]);
+  });
 }
