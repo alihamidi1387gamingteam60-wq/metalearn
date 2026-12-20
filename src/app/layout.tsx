@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { preload } from 'react-dom';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import '@/components/ui/reveal/reveal.css';
@@ -33,11 +34,12 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  preload('/fonts/Estedad-Variable.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
+  preload('/fonts/NotoKufiArabic-Variable.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
+
   return (
     <html lang="fa" dir="rtl" data-theme={DEFAULT_THEME.id} style={rootThemeStyle}>
       <head>
-        <link rel="preload" href="/fonts/Estedad-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
-        <link rel="preload" href="/fonts/NotoKufiArabic-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* Scroll reveal hides elements until its script shows them; without scripts nothing may stay hidden. */}
         <noscript><style>{'[data-reveal],[data-reveal-item]{opacity:1!important;pointer-events:auto!important}'}</style></noscript>
       </head>
