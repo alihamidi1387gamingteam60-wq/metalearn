@@ -25,6 +25,7 @@ export function ResetPasswordForm() {
   const [succeeded, setSucceeded] = useState(stateParam === 'success');
 
   const checks = getPasswordChecks(newPassword, confirmPassword);
+  const canSubmit = isPasswordChecklistComplete(checks);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,7 +127,7 @@ export function ResetPasswordForm() {
           disabled={submitting}
         />
         <PasswordChecklist checks={checks} />
-        <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+        <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.reset.submit[language]}
         </button>
       </form>

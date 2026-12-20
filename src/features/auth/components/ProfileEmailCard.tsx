@@ -19,6 +19,7 @@ export function ProfileEmailCard() {
   const [emailError, setEmailError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+  const canSubmitEmail = isValidEmail(emailInput.trim());
 
   async function handleAddEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,7 +129,7 @@ export function ProfileEmailCard() {
               disabled={submitting}
             />
             <div className="auth-actions">
-              <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+              <button className="auth-submit" type="submit" disabled={!canSubmitEmail || submitting} aria-busy={submitting}>
                 {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.profile.saveEmail[language]}
               </button>
               <button className="auth-secondary" type="button" onClick={() => setAddingEmail(false)} style={{ width: '100%' }}>

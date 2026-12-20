@@ -39,6 +39,12 @@ export function RegisterForm() {
 
   const checks = getPasswordChecks(password, confirmPassword);
   const hasEmail = email.trim().length > 0;
+  const canSubmit =
+    fullName.trim().length > 0
+    && isValidPhone(phone)
+    && (!hasEmail || isValidEmail(email))
+    && isPasswordChecklistComplete(checks)
+    && acceptedTerms;
 
   async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -254,14 +260,14 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+        <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.register.submit[language]}
         </button>
       </form>
 
       <footer className="auth-footer">
         <span>{AUTH_TEXT.register.haveAccount[language]}</span>
-        <Link className="auth-link" href="/login">
+        <Link className="auth-link" href="/login" prefetch={true}>
           {AUTH_TEXT.register.goLogin[language]}
         </Link>
       </footer>
