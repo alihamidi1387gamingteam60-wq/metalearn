@@ -3,12 +3,15 @@ import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { readMigrationDatabaseConfig } from '../config/env.js';
+import { ensureDatabase } from './ensure-database.js';
 
 // Drizzle Kit rejects empty passwords; mysql2 and the ORM migrator support them.
 // DDL on MariaDB may partially commit. Always back up and inspect failures before retrying.
 const config = readMigrationDatabaseConfig();
-const connection = await mysql.createConnection({ ...config, timezone: 'Z' });
+const { database, ...credentials } = config;
+const connection = await mysql.createConnection({ ...credentials, timezone: 'Z' });
 try {
+  await ensureDatabase(connection, database);
   const [rows] = await connection.execute<mysql.RowDataPacket[]>(
     'SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', [config.database]
   );
