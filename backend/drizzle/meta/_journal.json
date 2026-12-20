@@ -43,6 +43,13 @@
       "when": 1797771283797,
       "tag": "0005_cultured_black_bolt",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797783583146,
+      "tag": "0006_parched_skin",
+      "breakpoints": true
     }
   ]
 }

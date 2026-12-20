@@ -10,6 +10,7 @@ import { authPost } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
+import { GoogleButton } from './GoogleButton';
 import { PasswordChecklist } from './PasswordChecklist';
 import { PhoneOtpStep } from './PhoneOtpStep';
 
@@ -144,6 +145,7 @@ export function RegisterForm() {
         <p className="auth-subtitle">{AUTH_TEXT.register.subtitle[language]}</p>
       </header>
 
+      <GoogleButton />
       <form className="auth-form" onSubmit={handleFormSubmit} noValidate>
         <AuthField
           id="register-full-name"

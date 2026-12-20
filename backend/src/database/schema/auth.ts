@@ -103,3 +103,13 @@ export const securityNotifications = mysqlTable('security_notifications', {
   leaseToken: id('lease_token'), leaseUntil: datetime('lease_until', { fsp: 3 }),
   createdAt: created(), updatedAt: updated()
 }, t => [index('security_notifications_poll_idx').on(t.status, t.availableAt), index('security_notifications_user_idx').on(t.userId)]);
+
+export const googlePendingRegistrations = mysqlTable('google_pending_registrations', {
+  tokenHash: varbinary('token_hash', { length: 32 }).notNull().primaryKey(),
+  subject: varbinary('subject', { length: 255 }).notNull(),
+  displayName: varchar('display_name', { length: 120 }).notNull(),
+  email: varchar('email', { length: 254 }),
+  emailVerified: boolean('email_verified'),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  createdAt: created()
+}, t => [index('google_pending_expiry_idx').on(t.expiresAt)]);

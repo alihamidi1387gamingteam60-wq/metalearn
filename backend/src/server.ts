@@ -43,7 +43,11 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     // Opt-in local diagnostics contain only a fixed stage name, never provider data or URLs.
     const diagnostic = config.nodeEnv !== 'production' && process.env.AUTH_GOOGLE_DEBUG === 'true'
       ? (stage: string, detail?: string, status?: number, endpoint?: string) => console.warn(`Google login diagnostic: ${stage}${detail ? ` / ${detail}` : ''}${status === undefined ? '' : ` / HTTP ${status}`}${endpoint ? ` / ${endpoint}` : ''}`) : undefined;
-    google = { service: createGoogleService(pool, key, provider, callback, diagnostic), frontendOrigin: frontend };
+    google = { service: createGoogleService(pool, key, provider, callback, diagnostic, process.env.TERMS_VERSION ?? ''), frontendOrigin: frontend };
+    // Expired, unused onboarding data is purged even when no new user signs up.
+    const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
+    purgePending();
+    setInterval(purgePending, 10 * 60_000).unref();
   }
   if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
