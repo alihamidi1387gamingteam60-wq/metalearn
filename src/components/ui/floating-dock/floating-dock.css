@@ -1,4 +1,4 @@
-/* Floating corner button with a drawer (see FloatingDock.tsx). `data-open` is set by components/ui/floating-dock/floating-dock.js. */
+/* Floating corner button with a drawer (see FloatingDock.tsx). `data-open` is set by components/ui/floating-dock/floating-dock.ts. */
 
 .floating-dock {
   --floating-dock-size: 54px;

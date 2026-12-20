@@ -20,7 +20,7 @@ export type FloatingDockProps = {
  * slides a small drawer open above it. It sits on the side the text ends on:
  * bottom left in Persian, bottom right in English.
  *
- * Opening on hover is CSS; `initFloatingDocks()` (components/ui/floating-dock/floating-dock.js)
+ * Opening on hover is CSS; `initFloatingDocks()` (components/ui/floating-dock/floating-dock.ts)
  * adds tap, Escape and click-outside. A control in the drawer that carries
  * `data-dock-close` closes the drawer when it is used.
  *

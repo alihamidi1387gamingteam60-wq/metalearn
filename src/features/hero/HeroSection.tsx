@@ -21,9 +21,12 @@ function CodeSizer({ sample }: { sample: string }) {
 
 export function HeroSection() {
   return (
-    <header id="home" className="hero hero-header">
-      <section className="hero-copy">
-        <h1 className="typed-heading" data-reveal="start"><span id="typedText" aria-label="بهترین و جدید ترین دوره ها!" /></h1>
+    <section id="home" className="hero hero-header">
+      <div className="hero-copy">
+        <h1 className="typed-heading" data-reveal="start">
+          <span className="visually-hidden">بهترین و جدید ترین دوره ها!</span>
+          <span id="typedText" aria-hidden="true" />
+        </h1>
         <p className="hero-tagline" data-reveal="start" data-fa="همه در آکادمی متا لرن" data-en="All at MetaLearn Academy">همه در آکادمی متا لرن</p>
         <button className="hero-search-trigger" id="openCourseSearch" data-reveal="start" type="button" aria-haspopup="dialog" aria-controls="courseSearchDialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
@@ -46,8 +49,8 @@ export function HeroSection() {
             <span className="hero-stat-label" data-fa="ساعت آموزش" data-en="Hours of learning">ساعت آموزش</span>
           </div>
         </div>
-      </section>
-      <section className="code-stage" data-reveal="end" aria-label="نمایش زنده کد">
+      </div>
+      <div className="code-stage" data-reveal="end" role="region" aria-label="نمایش زنده کد">
         <div className="code-glow" aria-hidden="true" />
         <div className="code-panel" id="codePanel">
           <div className="editor-topbar"><div className="window-dots" aria-hidden="true"><i /><i /><i /></div></div>
@@ -58,7 +61,7 @@ export function HeroSection() {
             </pre>
           </div>
         </div>
-      </section>
-    </header>
+      </div>
+    </section>
   );
 }

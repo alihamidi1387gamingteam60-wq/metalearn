@@ -1,7 +1,7 @@
 /**
  * Colour themes, named after programming languages and taken from their logos.
  * This file is the single source: the root layout paints the default theme on
- * <html>, the theme dialog lists these entries and theme-language.js applies them.
+ * <html>, the theme dialog lists these entries and theme-language.ts applies them.
  *
  * A theme is two colours and a dark page background in the same family:
  *   primary    main colour — links, buttons, prices, the typed headline
@@ -36,6 +36,9 @@ export const DEFAULT_THEME_ID = 'js';
 export function getTheme(id: string): Theme | undefined {
   return THEMES.find(theme => theme.id === id);
 }
+
+/** Guaranteed default theme object for server rendering without non-null assertions. */
+export const DEFAULT_THEME: Theme = THEMES.find(theme => theme.id === DEFAULT_THEME_ID) ?? THEMES[0];
 
 /** Mixes two `#RRGGBB` colours; `amount` is the share of the second one (0–1). */
 function mix(first: string, second: string, amount: number): string {

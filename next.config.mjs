@@ -5,6 +5,9 @@ const nextConfig = {
   allowedDevOrigins: ['localhost', '127.0.0.1', '*.e2b.app'],
   // The development badge of Next.js sits in a bottom corner, on top of the settings gear; errors still show in the terminal and the browser console.
   devIndicators: false,
+  images: {
+    formats: ['image/avif', 'image/webp']
+  },
   async headers() {
     return [
       {

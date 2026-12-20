@@ -7,7 +7,7 @@ export type Direction = 'rtl' | 'ltr';
 export type Localized<T = string> = Record<Language, T>;
 
 /**
- * The language switch (see theme-language.js) writes `lang` and `dir` on
+ * The language switch (see theme-language.ts) writes `lang` and `dir` on
  * <html>. Observing those attributes keeps React components in sync with it
  * without coupling them to the switch's implementation.
  */

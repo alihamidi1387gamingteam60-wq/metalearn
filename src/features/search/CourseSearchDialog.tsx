@@ -13,7 +13,7 @@ export function CourseSearchDialog() {
           <input id="courseSearchInput" type="search" autoComplete="off" spellCheck={false} aria-controls="courseSearchResults" placeholder="نام دوره را بنویسید…" />
         </div>
         <div id="courseSearchResults" className="course-search-results" role="list" aria-live="polite">
-          <p id="courseSearchStatus" className="course-search-empty" data-fa="عنوان دوره‌ای برای جستجو ثبت نشده است." data-en="No course titles have been added for search yet.">عنوان دوره‌ای برای جستجو ثبت نشده است.</p>
+          <p id="courseSearchStatus" className="course-search-empty" data-fa="نام یا کلیدواژهٔ دوره را برای جستجو بنویسید." data-en="Type a course name or keyword to search.">نام یا کلیدواژهٔ دوره را برای جستجو بنویسید.</p>
         </div>
       </section>
     </>

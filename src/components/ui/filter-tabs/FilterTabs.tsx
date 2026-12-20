@@ -66,8 +66,8 @@ export function FilterTabs({ tabs, value, onChange, ariaLabel, idPrefix, panelId
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const list = listRef.current;
-    if (!list) return;
-    const current = tabs.findIndex(tab => tab.id === value);
+    if (!list || tabs.length === 0) return;
+    const current = Math.max(0, tabs.findIndex(tab => tab.id === value));
     const forwardKey = getComputedStyle(list).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
     const backwardKey = forwardKey === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
     let nextIndex: number;

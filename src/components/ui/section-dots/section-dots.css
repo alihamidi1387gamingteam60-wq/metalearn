@@ -1,4 +1,4 @@
-/* Dots navigation (see SectionDots.tsx). `data-visible` and `aria-current` are set by components/ui/section-dots/section-dots.js. */
+/* Dots navigation (see SectionDots.tsx). `data-visible` and `aria-current` are set by components/ui/section-dots/section-dots.ts. */
 
 .section-dots {
   position: fixed;
@@ -106,7 +106,7 @@
   translate: 0 -50%;
 }
 
-/* No room for it: the navigation is gone (section-dots.js stops measuring on the same query). */
+/* No room for it: the navigation is gone (section-dots.ts stops measuring on the same query). */
 @media (max-width: 1023px), (max-height: 479px) {
   .section-dots {
     display: none;

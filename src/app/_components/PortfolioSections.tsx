@@ -1,6 +1,5 @@
 import { CourseShowcase } from '@/features/courses/components/CourseShowcase';
 import { SectionTitle } from '@/components/ui/section-title/SectionTitle';
-import { COURSE_CATEGORIES, COURSES } from '@/features/courses/courses.data';
 import { sectionTitle } from '@/config/sections';
 
 function AboutSection() {
@@ -26,7 +25,7 @@ function CoursesSection() {
     <section className="mock-section" id="courses">
       <div className="section-inner">
         <SectionTitle {...sectionTitle('courses')} reveal="start" />
-        <CourseShowcase courses={COURSES} categories={COURSE_CATEGORIES} />
+        <CourseShowcase />
       </div>
     </section>
   );
@@ -73,5 +72,5 @@ function ContactSection() {
 }
 
 export function PortfolioSections() {
-  return <main className="mock-sections"><AboutSection /><CoursesSection /><CategoriesSection /><ExperienceSection /><ContactSection /></main>;
+  return <div className="mock-sections"><AboutSection /><CoursesSection /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
 }
