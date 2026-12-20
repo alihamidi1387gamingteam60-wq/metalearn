@@ -1,0 +1,22 @@
+/*
+ * Scroll reveal — resting state only; the movement is played by
+ * components/ui/reveal/scroll-reveal.ts, which sets `data-reveal-state="in"` on an
+ * element (or on its group) while it is inside the reading band of the window.
+ *
+ *   <h2 data-reveal="start">            comes in from the side the text starts on
+ *   <article data-reveal="end">         comes in from the other side
+ *   <div data-reveal="fade">            fades in place
+ *   <div data-reveal-group>             one trigger for everything inside:
+ *     <div data-reveal-item="end">      …items come in one after another (stagger)
+ *
+ * Nothing is hidden for reduced motion, in print, or without JavaScript
+ * (see the <noscript> rule in app/layout.tsx).
+ */
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-reveal]:not([data-reveal-state='in']),
+  [data-reveal-group]:not([data-reveal-state='in']) [data-reveal-item] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

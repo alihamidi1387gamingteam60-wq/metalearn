@@ -1,3 +1,4 @@
+import '@/components/ui/reveal/reveal.css';
 import type { CSSProperties, ReactNode } from 'react';
 import { preload } from 'react-dom';
 import type { Metadata, Viewport } from 'next';
@@ -51,6 +52,9 @@ export default function RootLayout({
 
   return (
     <html lang="fa" dir="rtl" data-scroll-behavior="smooth" data-theme={DEFAULT_THEME.id} style={rootThemeStyle}>
+      <head>
+        <noscript><style>{'[data-reveal],[data-reveal-item]{opacity:1!important;pointer-events:auto!important}'}</style></noscript>
+      </head>
       <body>
         <canvas id="asciiRain" aria-hidden="true" />
         <canvas id="cursorField" aria-hidden="true" />
