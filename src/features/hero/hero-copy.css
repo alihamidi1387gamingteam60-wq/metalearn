@@ -67,3 +67,21 @@
   .hero-copy .hero-stat-number { font-size: clamp(16px, 5vw, 22px); }
   .hero-copy .hero-stat-label { font-size: clamp(9px, 2.8vw, 11px); }
 }
+
+/* The same light sweep used by the site's buttons, without making statistics interactive controls. */
+.hero-copy .hero-stat::after {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  content: '';
+  opacity: 0;
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hero-copy .hero-stat:hover::after { animation: ui-button-sheen .68s ease-out; }
+}
