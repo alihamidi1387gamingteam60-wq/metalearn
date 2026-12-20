@@ -169,6 +169,15 @@ export function LoginForm() {
               label={AUTH_TEXT.fields.phone[language]}
               value={phone}
               onChange={value => {
+                // Password managers sometimes put a saved email in the phone field.
+                // Move it to the matching tab instead of treating it as a phone number.
+                if (value.includes('@')) {
+                  setEmail(value);
+                  setPhone('');
+                  setPhoneError('');
+                  setMethod('email');
+                  return;
+                }
                 setPhone(value);
                 if (phoneError) setPhoneError('');
               }}
@@ -188,6 +197,7 @@ export function LoginForm() {
           </form>
       ) : (
         <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
+          <p className="auth-hint">{language === 'fa' ? 'برای ورود با ایمیل، ابتدا باید آن را تأیید کرده باشید. برای تأیید اولیه با شماره موبایل وارد شوید.' : 'Email sign-in requires a verified email. To verify it for the first time, sign in with your phone.'}</p>
           <AuthField
             id="login-email"
             validate={value => isValidEmail(value) ? undefined : validationMessage.email(language)}
@@ -203,7 +213,7 @@ export function LoginForm() {
             }}
             icon="mail"
             required
-            autoComplete="email"
+            autoComplete="username"
             error={emailError}
             disabled={submitting}
           />

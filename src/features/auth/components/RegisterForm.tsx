@@ -115,7 +115,7 @@ export function RegisterForm() {
             </div>
             <p className="auth-banner__body">{AUTH_TEXT.register.emailPendingBody[language]}</p>
             <div className="auth-actions">
-              <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود برای تأیید ایمیل' : 'Sign in to verify email'}</Link>
+              <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود با شماره برای تأیید ایمیل' : 'Sign in with phone to verify email'}</Link>
             </div>
           </div>
         ) : (
