@@ -21,10 +21,11 @@ export class SmsConfigurationError extends Error {
   }
 }
 
+export type SmsFailureKind = 'invalid_input' | 'http' | 'response' | 'network' | 'timeout' | 'unknown';
 export class SmsDeliveryError extends Error {
-  constructor() {
+  constructor(readonly kind: SmsFailureKind = 'unknown', readonly httpStatus?: number) {
     // Never propagate provider responses: they can contain personal data or secrets.
-    super('SMS provider did not accept the request.');
+    super('SMS request could not be confirmed.');
     this.name = 'SmsDeliveryError';
   }
 }
@@ -48,7 +49,7 @@ export function createFarazSmsProvider(env: Env = process.env, fetcher: typeof f
       // The documented API accepts Iranian mobile numbers as 09xxxxxxxxx.
       if (!/^\+989\d{9}$/.test(phoneE164) || !phone || phone.country !== 'IR' ||
           !phone.isValid() || phone.getType() !== 'MOBILE' || !/^\d{6}$/.test(code)) {
-        throw new SmsDeliveryError();
+        throw new SmsDeliveryError('invalid_input');
       }
       const recipient = `0${phone.nationalNumber}`;
       try {
@@ -65,14 +66,16 @@ export function createFarazSmsProvider(env: Env = process.env, fetcher: typeof f
           redirect: 'error',
           signal: AbortSignal.timeout(TIMEOUT_MS)
         });
-        if (!response.ok) throw new SmsDeliveryError();
-        const result: unknown = await response.json();
+        if (!response.ok) throw new SmsDeliveryError('http', response.status);
+        let result: unknown;
+        try { result = await response.json(); } catch { throw new SmsDeliveryError('response'); }
         if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'success') {
-          throw new SmsDeliveryError();
+          throw new SmsDeliveryError('response');
         }
         // Acceptance is not proof of delivery or verification.
-      } catch {
-        throw new SmsDeliveryError();
+      } catch (error) {
+        if (error instanceof SmsDeliveryError) throw error;
+        throw new SmsDeliveryError(error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network');
       }
     }
   };
