@@ -7,8 +7,7 @@
   font-size: clamp(20px, 2.1vw, 28px);
   font-weight: 800;
   line-height: 1.5;
-  text-align: justify;
-  text-align-last: justify;
+  text-align: start;
 }
 
 .hero-copy .hero-stats-wrap {

@@ -27,7 +27,7 @@ export function HeroSection() {
           <span className="visually-hidden">بهترین و جدید ترین دوره ها!</span>
           <span id="typedText" aria-hidden="true" />
         </h1>
-        <p className="hero-tagline" data-reveal="start" data-fa="همه در آکادمی متا لرن" data-en="All at MetaLearn Academy">همه در آکادمی متا لرن</p>
+        <p className="hero-tagline" data-reveal="start" data-fa="همه رو در آکادمی متا لرن تجربه کنید!" data-en="Experience it all at MetaLearn Academy!">همه رو در آکادمی متا لرن تجربه کنید!</p>
         <button className="hero-search-trigger" id="openCourseSearch" data-reveal="start" type="button" aria-haspopup="dialog" aria-controls="courseSearchDialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
           <span data-fa="جستجو در دوره‌ها" data-en="Search courses">جستجو در دوره‌ها</span>

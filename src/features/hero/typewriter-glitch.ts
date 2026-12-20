@@ -8,12 +8,12 @@ import type { Cleanup } from '@/lib/events';
 const PHRASES: Record<Language, readonly string[]> = {
   fa: [
     'بهترین و جدید ترین\nدوره ها!',
-    'مجرب ترین\nاساتید!',
+    'مجرب ترین\nاساتید بازار!',
     'با کیفیت و پشتیبانی\nتضمین شده!'
   ],
   en: [
     'The best and\nnewest courses!',
-    'The most experienced\ninstructors!',
+    'Experienced instructors\nin the industry!',
     'Guaranteed quality\nand support!'
   ]
 };
