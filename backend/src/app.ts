@@ -7,6 +7,7 @@ import { createPasswordRoutes } from './modules/auth/routes.js';
 import type { PasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
 import type { RegistrationService } from './modules/auth/registration-service.js';
+import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { createEmailRoutes } from './modules/auth/email-routes.js';
 import type { EmailVerification } from './modules/auth/email-verification.js';
 import { createRecoveryRoutes } from './modules/auth/recovery-routes.js';
@@ -16,7 +17,7 @@ import type { GoogleService } from './modules/auth/google-service.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { localFakeSms?: boolean; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { registrationDiagnostic?: RegistrationDiagnostic; localFakeSms?: boolean; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -27,7 +28,7 @@ export function createApp(origins: readonly string[], options: { localFakeSms?: 
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
   if (options.google) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false, options.localFakeSms ?? false));
-  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.localFakeSms ?? false));
+  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.localFakeSms ?? false, options.registrationDiagnostic));
   if (options.passwordAuth && options.emailVerification) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false));
   if (options.passwordAuth) {
     const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);

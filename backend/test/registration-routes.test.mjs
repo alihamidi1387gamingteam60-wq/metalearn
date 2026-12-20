@@ -38,3 +38,23 @@ test('registration endpoints use CSRF, a restricted HttpOnly cookie and strict b
     assert.ok(calls.some(call => call[0] === 'verify' && call[1] === 'T'.repeat(43)));
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
+
+test('local registration diagnostics use only fixed field and error category labels', async () => {
+  const { classifyRegistrationError } = await import('../dist/modules/auth/registration-diagnostic.js');
+  assert.equal(classifyRegistrationError({ code: 'ER_NO_SUCH_TABLE', message: 'private SQL or data' }), 'database_missing_table');
+  assert.equal(classifyRegistrationError({ cause: { code: 'ECONNREFUSED' } }), 'database_connection_refused');
+  assert.equal(classifyRegistrationError({ code: 'secret-private-value' }), 'unclassified');
+  const reports = [];
+  const origin = 'http://localhost:3000';
+  const registration = { async start() { throw new Error('should not run'); } };
+  const server = createApp([origin], { registration, registrationDiagnostic: (...args) => reports.push(args) }).listen(0, '127.0.0.1');
+  try {
+    await new Promise(resolve => server.once('listening', resolve));
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const csrf = await fetch(`${root}/csrf`, { headers: { Origin: origin } });
+    const cookie = csrf.headers.get('set-cookie').split(';')[0], token = (await csrf.json()).data.csrfToken;
+    const response = await fetch(`${root}/register`, { method: 'POST', headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify({ fullName: 'private', phone: 'private', password: 'private' }) });
+    assert.equal(response.status, 400); assert.equal(reports[0][0], 'validation');
+    assert.equal(JSON.stringify(reports).includes('private'), false);
+  } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});

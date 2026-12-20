@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { authPost } from '@/features/auth/auth-api';
+import { authPost, AuthApiError } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
@@ -66,7 +66,14 @@ export function RegisterForm() {
     try {
       await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, confirmPassword, termsAccepted: acceptedTerms });
       setPassword(''); setConfirmPassword(''); setStep('otp');
-    } catch { setErrors(previous => ({ ...previous, form: language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.' })); }
+    } catch (error) {
+      const status = error instanceof AuthApiError ? error.status : 0;
+      const stage = error instanceof AuthApiError ? error.stage : 'unknown';
+      const message = process.env.NODE_ENV === 'production'
+        ? (language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.')
+        : (language === 'fa' ? `ثبت‌نام انجام نشد. مرحله: ${stage}، کد: ${status || 'ارتباط'}.` : `Registration failed. Stage: ${stage}, status: ${status || 'network'}.`);
+      setErrors(previous => ({ ...previous, form: message }));
+    }
     finally { setSubmitting(false); }
   }
 

@@ -5,6 +5,7 @@ import { localFakeSmsEnabled } from './config/local-fake-sms.js';
 import { createDatabase } from './database/connection.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
+import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { createFarazSmsProvider } from './modules/sms/faraz-sms-provider.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
 import { createEmailVerification } from './modules/auth/email-verification.js';
@@ -20,6 +21,9 @@ const registrationEnabled = process.env.AUTH_REGISTRATION_ENABLED === 'true';
 const emailEnabled = process.env.AUTH_EMAIL_ENABLED === 'true';
 const recoveryEnabled = process.env.AUTH_RECOVERY_ENABLED === 'true';
 const googleEnabled = process.env.AUTH_GOOGLE_ENABLED === 'true';
+const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production' && process.env.AUTH_REGISTRATION_DEBUG === 'true'
+  ? (stage, detail) => console.warn(`Registration diagnostic: ${stage} / ${detail}`) : undefined;
+if (registrationDiagnostic) console.warn(`Registration diagnostic: configuration / ${registrationEnabled ? 'enabled' : 'disabled'}`);
 if (googleEnabled && !passwordEnabled) throw new Error('Google login requires session routes to be enabled.');
 if (emailEnabled && !passwordEnabled) throw new Error('Email verification requires password authentication.');
 let passwordAuth;
@@ -56,11 +60,11 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
     const sms = registrationEnabled || recoveryEnabled ? (localFakeSms ? { async sendVerificationCode() { /* No SMS is sent in local test mode. */ } } : createFarazSmsProvider()) : undefined;
-    if (registrationEnabled && sms) registration = createRegistrationService(pool, sms, otpKey, key, localFakeSms);
+    if (registrationEnabled && sms) registration = createRegistrationService(pool, sms, otpKey, key, localFakeSms, registrationDiagnostic);
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
     if (recoveryEnabled && sms) recovery = createRecoveryService(pool, sms, createResendEmailProvider(), otpKey, key, localFakeSms);
   }
 }
-createApp(config.origins, { localFakeSms, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, localFakeSms ? '127.0.0.1' : '0.0.0.0', () => {
+createApp(config.origins, { registrationDiagnostic, localFakeSms, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, localFakeSms ? '127.0.0.1' : '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

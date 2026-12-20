@@ -6,6 +6,7 @@ import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 import { digestChallengeCode, generateChallengeCode } from './challenge-code.js';
 import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
 import { verifyContact } from './verify-contact.js';
+import { classifyRegistrationError, type RegistrationDiagnostic } from './registration-diagnostic.js';
 
 interface Flow extends RowDataPacket { user_id: string; contact_id: string; challenge_id: string; phone: string; }
 const validToken = (token: string) => /^[A-Za-z0-9_-]{43}$/.test(token);
@@ -17,7 +18,7 @@ export interface RegistrationService {
 }
 
 /** This is experimental until real policy versions, MariaDB concurrency and delivery are tested. */
-export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, localFakeSms = false): RegistrationService {
+export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, localFakeSms = false, diagnostic?: RegistrationDiagnostic): RegistrationService {
   if (otpKey.length < 32 || rateKey.length < 32) throw new Error('Invalid registration configuration.');
   async function findFlow(token: string, now: Date): Promise<Flow | undefined> {
     const [rows] = await pool.execute<Flow[]>("SELECT f.user_id, f.contact_id, f.challenge_id, c.value AS phone FROM registration_flows f JOIN user_contacts c ON c.id = f.contact_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.consumed_at IS NULL AND f.expires_at > ? AND c.type = 'phone' AND u.account_status = 'pending' LIMIT 1", [hashToken(token), now]);
@@ -25,19 +26,24 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
   }
   return {
     async start(input, ip) {
+      let stage: 'validation' | 'rate_limit' | 'account_creation' = 'validation';
+      try {
       const now = new Date();
       const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
       if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid()) throw new InvalidRegistrationError();
       const token = randomBytes(32).toString('base64url');
+      stage = 'rate_limit';
       const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
       const contactAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-contact', identifier: phone.number, max: 3, windowMs: 3600000, now });
       if (!ipAllowed || !contactAllowed) return token;
+      stage = 'account_creation';
       try { await registerAccount({ pool, sms, key: otpKey, input, now, flowTokenHash: hashToken(token), ...(localFakeSms ? { codeGenerator: () => '012345' } : {}) }); }
       catch (error) {
         // Duplicate contact is intentionally indistinguishable at the HTTP boundary.
         if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
       }
       return token;
+      } catch (error) { diagnostic?.(stage, classifyRegistrationError(error)); throw error; }
     },
     async verify(token, code, ip) {
       if (!validToken(token)) return false;

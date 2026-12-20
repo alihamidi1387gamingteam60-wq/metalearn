@@ -39,3 +39,16 @@ test('session hydration accepts only the current server response', async () => {
     assert.deepEqual(await currentUser(), { id: 'u', displayName: 'User', email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false });
   } finally { globalThis.fetch = original; }
 });
+
+test('auth failures report safe request stage and status without exposing input', async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response('', { status: 403 });
+    await assert.rejects(authPost('register', { password: 'private' }), error => error instanceof AuthApiError && error.stage === 'csrf' && error.status === 403 && !error.message.includes('private'));
+    let calls = 0;
+    globalThis.fetch = async () => ++calls === 1 ? new Response(JSON.stringify({ data: { csrfToken: 'C'.repeat(43) } }), { status: 200 }) : new Response('', { status: 404 });
+    await assert.rejects(authPost('register', {}), error => error instanceof AuthApiError && error.stage === 'request' && error.status === 404);
+    globalThis.fetch = async () => { throw new Error('private network detail'); };
+    await assert.rejects(authPost('register', {}), error => error instanceof AuthApiError && error.stage === 'csrf' && error.status === 0 && !error.message.includes('private'));
+  } finally { globalThis.fetch = original; }
+});

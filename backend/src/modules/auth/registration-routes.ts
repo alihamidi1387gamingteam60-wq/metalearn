@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Joi from 'joi';
 import type { RegistrationService } from './registration-service.js';
+import type { RegistrationDiagnostic } from './registration-diagnostic.js';
 import { InvalidRegistrationError } from './register-account.js';
 import { isValidPassword } from './password.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -15,14 +16,19 @@ const registration = Joi.object({
 }).unknown(false);
 const codeSchema = Joi.object({ code: Joi.string().pattern(/^\d{6}$/).required() }).unknown(false);
 const empty = Joi.object({}).unknown(false);
-export function createRegistrationRoutes(service: RegistrationService, secure: boolean, localFakeSms = false) {
+export function createRegistrationRoutes(service: RegistrationService, secure: boolean, localFakeSms = false, diagnostic?: RegistrationDiagnostic) {
   const router = Router();
   const name = secure ? '__Host-metalearn-registration' : 'metalearn-registration';
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.post('/register', async (req, res) => {
     const { error, value } = registration.validate(req.body, { convert: false });
-    if (error || Buffer.byteLength(value.password, 'utf8') > 512) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+    if (error || Buffer.byteLength(value.password, 'utf8') > 512) {
+      const field = error?.details[0]?.path[0];
+      const allowed = ['fullName', 'phone', 'email', 'password', 'confirmPassword', 'termsAccepted'];
+      diagnostic?.('validation', typeof field === 'string' && allowed.includes(field) ? field : 'invalid_request');
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+    }
     try {
       const token = await service.start(value, req.ip ?? 'unknown');
       res.cookie(name, token, { ...cookie, maxAge: 30 * 60_000 });
