@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { memo } from 'react';
 import { COURSE_STRINGS, formatNumber } from '@/features/courses/courses.i18n';
 import type { Course } from '@/features/courses/types';
 import type { Language } from '@/hooks/use-locale';
@@ -20,7 +21,7 @@ export interface CourseCardProps {
  * Course card: thumbnail, title, two-line summary, instructor, rating, students and price.
  * The one course box of the site — its whole look is the tokens at the top of course-card.css.
  */
-export function CourseCard({
+export const CourseCard = memo(function CourseCard({
   course,
   language,
   decorative = false,
@@ -85,4 +86,4 @@ export function CourseCard({
       </div>
     </article>
   );
-}
+});

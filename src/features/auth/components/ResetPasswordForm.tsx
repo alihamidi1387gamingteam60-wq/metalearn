@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
+import { AuthNavigationLink } from './AuthNavigationLink';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
@@ -58,9 +59,9 @@ export function ResetPasswordForm() {
           {AUTH_TEXT.reset.requestAgain[language]}
         </Link>
         <footer className="auth-footer">
-          <Link className="auth-link" href="/login">
+          <AuthNavigationLink href="/login">
             {AUTH_TEXT.reset.backToLogin[language]}
-          </Link>
+          </AuthNavigationLink>
         </footer>
       </div>
     );
@@ -132,9 +133,9 @@ export function ResetPasswordForm() {
         </button>
       </form>
       <footer className="auth-footer">
-        <Link className="auth-link" href="/login">
+        <AuthNavigationLink href="/login">
           {AUTH_TEXT.reset.backToLogin[language]}
-        </Link>
+        </AuthNavigationLink>
       </footer>
     </>
   );

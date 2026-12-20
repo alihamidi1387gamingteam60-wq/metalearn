@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
+import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
@@ -257,9 +258,9 @@ export function LoginForm() {
           ) : null}
 
           <div className="auth-inline-row">
-            <Link className="auth-link" href="/forgot-password" prefetch={true}>
+            <AuthNavigationLink href="/forgot-password">
               {AUTH_TEXT.login.forgot[language]}
-            </Link>
+            </AuthNavigationLink>
           </div>
 
           <button className="auth-submit" type="submit" disabled={!canSubmitEmail || submitting} aria-busy={submitting}>
@@ -270,9 +271,9 @@ export function LoginForm() {
 
       <footer className="auth-footer">
         <span>{AUTH_TEXT.login.noAccount[language]}</span>
-        <Link className="auth-link" href="/register" prefetch={true}>
+        <AuthNavigationLink href="/register">
           {AUTH_TEXT.login.goRegister[language]}
-        </Link>
+        </AuthNavigationLink>
       </footer>
     </>
   );

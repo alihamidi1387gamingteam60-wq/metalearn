@@ -7,12 +7,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   background: var(--page-bg);
-  animation: authFadeIn 0.2s ease-out;
-}
-
-@keyframes authFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .auth-modal {
@@ -727,4 +721,12 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
   .auth-rule {
     transition: none;
   }
+}
+
+/* Navigation stays on the current form while the next route is loading. */
+.auth-navigation-status {
+  display: inline-block;
+  margin-inline-start: .5em;
+  color: var(--muted);
+  font-size: .85em;
 }
