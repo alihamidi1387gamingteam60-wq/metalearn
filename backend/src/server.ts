@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { readAppConfig } from './config/env.js';
+import { localFakeSmsEnabled } from './config/local-fake-sms.js';
 import { createDatabase } from './database/connection.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
@@ -12,6 +13,8 @@ import { createRecoveryService } from './modules/auth/recovery-service.js';
 import { createGoogleProvider, createGoogleService } from './modules/auth/google-service.js';
 
 const config = readAppConfig();
+const localFakeSms = localFakeSmsEnabled(process.env, config.origins);
+if (localFakeSms) console.warn('WARNING: LOCAL FAKE SMS MODE — codes are not real, use test data only.');
 const passwordEnabled = process.env.AUTH_PASSWORD_ENABLED === 'true';
 const registrationEnabled = process.env.AUTH_REGISTRATION_ENABLED === 'true';
 const emailEnabled = process.env.AUTH_EMAIL_ENABLED === 'true';
@@ -52,13 +55,14 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
   if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
-    if (registrationEnabled) registration = createRegistrationService(pool, createFarazSmsProvider(), otpKey, key, {
+    const sms = registrationEnabled || recoveryEnabled ? (localFakeSms ? { async sendVerificationCode() { /* No SMS is sent in local test mode. */ } } : createFarazSmsProvider()) : undefined;
+    if (registrationEnabled && sms) registration = createRegistrationService(pool, sms, otpKey, key, {
       termsVersion: process.env.TERMS_VERSION ?? ''
-    });
+    }, localFakeSms);
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
-    if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);
+    if (recoveryEnabled && sms) recovery = createRecoveryService(pool, sms, createResendEmailProvider(), otpKey, key, localFakeSms);
   }
 }
-createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { localFakeSms, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, localFakeSms ? '127.0.0.1' : '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

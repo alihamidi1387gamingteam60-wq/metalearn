@@ -53,7 +53,7 @@ test('recovery binds channel, single-use grant and session revocation to one use
   const pool = { async getConnection() { return connection; }, async execute(sql, args) {
     calls.push([sql, args]);
     if (sql.startsWith('SELECT u.id AS user_id')) return [[{ user_id: 'u', contact_id: 'c', value: 'person@example.test' }], []];
-    if (sql.startsWith('SELECT user_id, contact_id, challenge_id FROM recovery_flows')) return [[flow], []];
+    if (sql.startsWith('SELECT user_id, contact_id, challenge_id, (SELECT type FROM user_contacts')) return [[flow], []];
     throw new Error('Unexpected query');
   } };
   const sms = { async sendVerificationCode() { throw new Error('wrong channel'); } };
@@ -62,6 +62,46 @@ test('recovery binds channel, single-use grant and session revocation to one use
   const flowToken = await service.request('person@example.test', 'email', '127.0.0.1');
   assert.equal(sent[0][0], 'person@example.test');
   const grant = await service.verify(flowToken, sent[0][1], '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), true);
+  assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), false);
+  const revoke = calls.find(([sql]) => sql.startsWith('UPDATE auth_sessions SET status'));
+  assert.equal(revoke[1][1], 'u');
+  assert.ok(calls.some(([sql]) => sql.startsWith('UPDATE recovery_flows SET consumed_at') && sql.includes('WHERE user_id')));
+  assert.ok(calls.some(([sql]) => sql.startsWith('INSERT INTO security_notifications')));
+});
+
+test('local fake phone recovery consumes a real challenge and one-use grant', async () => {
+  let flow, challenge, grantHash, grantUsed = false; const calls = [], sent = [];
+  const connection = {
+    async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async execute(sql, args) {
+      calls.push([sql, args]);
+      if (sql.startsWith('SELECT attempts')) return [[{ attempts: 1 }], []];
+      if (sql.startsWith('SELECT u.id AS user_id, c.id')) return [[{ user_id: 'u', contact_id: 'c', value: '+989121234567' }], []];
+      if (sql.startsWith('INSERT INTO auth_challenges')) challenge = { id: args[0], user_id: args[1], contact_id: args[2], purpose: 'password_recovery', code_digest: args[3], expires_at: args[4], attempts_count: 0, max_attempts: 5, consumed_at: null };
+      if (sql.startsWith('INSERT INTO recovery_flows')) flow = { user_id: args[1], contact_id: args[2], challenge_id: args[3] };
+      if (sql.startsWith('SELECT id, user_id, contact_id')) return [[challenge], []];
+      if (sql.startsWith('SELECT f.user_id')) return [[flow], []];
+      if (sql.startsWith('INSERT INTO password_reset_grants')) grantHash = args[0];
+      if (sql.startsWith('SELECT g.user_id')) return [!grantUsed && grantHash?.equals(args[0]) ? [{ user_id: 'u' }] : [], []];
+      if (sql.startsWith('UPDATE password_reset_grants')) grantUsed = true;
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+  const pool = { async getConnection() { return connection; }, async execute(sql, args) {
+    calls.push([sql, args]);
+    if (sql.startsWith('SELECT u.id AS user_id')) return [[{ user_id: 'u', contact_id: 'c', value: '+989121234567' }], []];
+    if (sql.startsWith('SELECT user_id, contact_id, challenge_id, (SELECT type FROM user_contacts')) return [[flow], []];
+    throw new Error('Unexpected query');
+  } };
+  const sms = { async sendVerificationCode(to, code) { sent.push([to, code]); } };
+  const email = { async sendRecoveryCode() { throw new Error('wrong channel'); } };
+  const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2), true);
+  const flowToken = await service.request('+989121234567', 'phone', '127.0.0.1');
+  assert.equal(sent[0][0], '+989121234567');
+  assert.equal(sent[0][1], '012345');
+  flow.contact_type = 'phone';
+  const grant = await service.verify(flowToken, '12345', '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), true);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), false);
   const revoke = calls.find(([sql]) => sql.startsWith('UPDATE auth_sessions SET status'));

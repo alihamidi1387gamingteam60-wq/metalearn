@@ -18,7 +18,7 @@ const versionSchema = Joi.string().max(64).pattern(/^[A-Za-z0-9._-]+$/).required
 
 /** The policy versions must reference actual published policies, never placeholder consent. */
 export async function registerAccount(options: {
-  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; policy: RegistrationPolicy; now: Date; flowTokenHash?: Buffer;
+  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; policy: RegistrationPolicy; now: Date; flowTokenHash?: Buffer; codeGenerator?: () => string;
 }): Promise<{ userId: string; phoneId: string; challengeId: string }> {
   const { pool, sms, key, input, policy, now, flowTokenHash } = options;
   if (!input || typeof input.fullName !== 'string' || typeof input.phone !== 'string' || typeof input.password !== 'string' ||
@@ -35,7 +35,7 @@ export async function registerAccount(options: {
   const email = input.email?.trim().toLowerCase() || undefined;
   if (email && emailSchema.validate(email).error) throw new InvalidRegistrationError();
   const userId = randomUUID(), phoneId = randomUUID(), challengeId = randomUUID();
-  const passwordId = randomUUID(), code = generateChallengeCode();
+  const passwordId = randomUUID(), code = (options.codeGenerator ?? generateChallengeCode)();
   const digest = digestChallengeCode(key, { challengeId, contactId: phoneId, purpose: 'phone_verification' }, code);
   const passwordHash = await hashPassword(input.password);
   const expires = new Date(now.getTime() + 10 * 60_000);

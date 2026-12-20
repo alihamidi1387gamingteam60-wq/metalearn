@@ -17,7 +17,7 @@ export interface RegistrationService {
 }
 
 /** This is experimental until real policy versions, MariaDB concurrency and delivery are tested. */
-export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, policy: RegistrationPolicy): RegistrationService {
+export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, policy: RegistrationPolicy, localFakeSms = false): RegistrationService {
   if (otpKey.length < 32 || rateKey.length < 32 || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.termsVersion)) throw new Error('Invalid registration configuration.');
   async function findFlow(token: string, now: Date): Promise<Flow | undefined> {
     const [rows] = await pool.execute<Flow[]>("SELECT f.user_id, f.contact_id, f.challenge_id, c.value AS phone FROM registration_flows f JOIN user_contacts c ON c.id = f.contact_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.consumed_at IS NULL AND f.expires_at > ? AND c.type = 'phone' AND u.account_status = 'pending' LIMIT 1", [hashToken(token), now]);
@@ -32,7 +32,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
       const contactAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-contact', identifier: phone.number, max: 3, windowMs: 3600000, now });
       if (!ipAllowed || !contactAllowed) return token;
-      try { await registerAccount({ pool, sms, key: otpKey, input, policy, now, flowTokenHash: hashToken(token) }); }
+      try { await registerAccount({ pool, sms, key: otpKey, input, policy, now, flowTokenHash: hashToken(token), ...(localFakeSms ? { codeGenerator: () => '012345' } : {}) }); }
       catch (error) {
         // Duplicate contact is intentionally indistinguishable at the HTTP boundary.
         if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
@@ -47,7 +47,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       if (!ipAllowed || !flowAllowed) return false;
       const flow = await findFlow(token, now);
       if (!flow) return false;
-      try { return await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, flowTokenHash: hashToken(token) }); }
+      try { return await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code: localFakeSms && code === '12345' ? '012345' : code, now, flowTokenHash: hashToken(token) }); }
       catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return false; throw error; }
     },
     async resend(token, ip) {
@@ -58,7 +58,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       if (!ipAllowed || !flowAllowed) return;
       const flow = await findFlow(token, now);
       if (!flow) return;
-      const challengeId = randomUUID(), code = generateChallengeCode();
+      const challengeId = randomUUID(), code = localFakeSms ? '012345' : generateChallengeCode();
       const digest = digestChallengeCode(otpKey, { challengeId, contactId: flow.contact_id, purpose: 'phone_verification' }, code);
       const connection = await pool.getConnection();
       try {

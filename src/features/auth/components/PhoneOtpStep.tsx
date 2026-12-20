@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, isValidOtp, sanitizeOtp } from '@/features/auth/validation';
+import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 
 export interface PhoneOtpStepProps {
@@ -25,6 +25,8 @@ export interface PhoneOtpStepProps {
  */
 export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
+  const fakeSms = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_LOCAL_FAKE_SMS === 'true' && contactType === 'phone';
+  const codeLength = fakeSms ? 5 : OTP_LENGTH;
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [edited, setEdited] = useState(false);
@@ -51,21 +53,21 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     return () => window.clearInterval(timer);
   }, [secondsLeft, verified]);
 
-  const digits = Array.from({ length: OTP_LENGTH }, (_, index) => code[index] ?? '');
+  const digits = Array.from({ length: codeLength }, (_, index) => code[index] ?? '');
   const formattedSeconds = new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fa-IR').format(secondsLeft);
-  const canSubmit = isValidOtp(sanitizeOtp(code));
+  const canSubmit = code.length === codeLength && /^\d+$/.test(code);
 
   function updateDigit(index: number, raw: string) {
     if (submitting || verified) return;
     setEdited(true);
-    const cleaned = sanitizeOtp(raw);
+    const cleaned = sanitizeOtp(raw).slice(0, codeLength);
     setError('');
     setResentNotice(false);
 
     if (cleaned.length > 1) {
       // Handles mobile SMS autofill or multi-character input cleanly.
       setCode(cleaned);
-      const targetIndex = Math.min(OTP_LENGTH - 1, cleaned.length - 1);
+      const targetIndex = Math.min(codeLength - 1, cleaned.length - 1);
       inputRefs.current[targetIndex]?.focus();
       return;
     }
@@ -73,7 +75,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     const nextDigits = [...digits];
     nextDigits[index] = cleaned;
     setCode(nextDigits.join(''));
-    if (cleaned && index < OTP_LENGTH - 1) {
+    if (cleaned && index < codeLength - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   }
@@ -84,7 +86,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     } else if (event.key === 'ArrowLeft' && index > 0) {
       event.preventDefault();
       inputRefs.current[index - 1]?.focus();
-    } else if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+    } else if (event.key === 'ArrowRight' && index < codeLength - 1) {
       event.preventDefault();
       inputRefs.current[index + 1]?.focus();
     }
@@ -94,12 +96,12 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     event.preventDefault();
     if (submitting || verified) return;
     setEdited(true);
-    const pasted = sanitizeOtp(event.clipboardData.getData('text'));
+    const pasted = sanitizeOtp(event.clipboardData.getData('text')).slice(0, codeLength);
     if (!pasted) return;
     setError('');
     setResentNotice(false);
     setCode(pasted);
-    const focusIndex = Math.min(OTP_LENGTH - 1, pasted.length - 1);
+    const focusIndex = Math.min(codeLength - 1, pasted.length - 1);
     inputRefs.current[focusIndex]?.focus();
   }
 
@@ -122,7 +124,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     if (submitting || verified) return;
 
     const normalized = sanitizeOtp(code);
-    if (!isValidOtp(normalized)) {
+    if (normalized.length !== codeLength || !/^\d+$/.test(normalized)) {
       setError(AUTH_TEXT.errors.otpIncomplete[language]);
       return;
     }
@@ -151,7 +153,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         <span className="visually-hidden" id="otp-group-label">
           {AUTH_TEXT.otp.label[language]}
         </span>
-        <div className="auth-otp__boxes" role="group" aria-labelledby="otp-group-label" aria-describedby={error || (edited && !canSubmit) ? "otp-error" : undefined}>
+        <div className="auth-otp__boxes" style={{ gridTemplateColumns: `repeat(${codeLength}, minmax(0, 1fr))` }} role="group" aria-labelledby="otp-group-label" aria-describedby={error || (edited && !canSubmit) ? "otp-error" : undefined}>
           {digits.map((digit, index) => (
             <input
               key={index}
@@ -162,7 +164,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? 'one-time-code' : 'off'}
-              maxLength={OTP_LENGTH}
+              maxLength={codeLength}
               value={digit}
               onChange={event => updateDigit(index, event.target.value)}
               onKeyDown={event => handleKeyDown(index, event)}
@@ -172,10 +174,10 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
             />
           ))}
         </div>
-        <p className="auth-hint">{AUTH_TEXT.otp.pasteHint[language]}</p>
+        <p className="auth-hint">{fakeSms ? (language === 'fa' ? 'حالت آزمایشی محلی؛ هیچ پیامکی ارسال نمی‌شود.' : 'Local test mode; no SMS is sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
         {error || (edited && !canSubmit) ? (
           <p className="auth-field__error" id="otp-error" role="alert">
-            {error || AUTH_TEXT.errors.otpIncomplete[language]}
+            {error || (fakeSms ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
           </p>
         ) : null}
       </div>
@@ -193,7 +195,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="check" />
-            <span>{AUTH_TEXT.otp.resent[language]}</span>
+            <span>{fakeSms ? (language === 'fa' ? 'حالت آزمایشی: پیامکی ارسال نشد.' : 'Test mode: no SMS was sent.') : AUTH_TEXT.otp.resent[language]}</span>
           </div>
         </div>
       ) : null}
