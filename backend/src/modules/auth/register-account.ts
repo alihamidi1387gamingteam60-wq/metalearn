@@ -18,15 +18,15 @@ const versionSchema = Joi.string().max(64).pattern(/^[A-Za-z0-9._-]+$/).required
 
 /** The policy versions must reference actual published policies, never placeholder consent. */
 export async function registerAccount(options: {
-  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; policy: RegistrationPolicy; now: Date;
+  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; policy: RegistrationPolicy; now: Date; flowTokenHash?: Buffer;
 }): Promise<{ userId: string; phoneId: string; challengeId: string }> {
-  const { pool, sms, key, input, policy, now } = options;
+  const { pool, sms, key, input, policy, now, flowTokenHash } = options;
   if (!input || typeof input.fullName !== 'string' || typeof input.phone !== 'string' || typeof input.password !== 'string' ||
       (input.email !== undefined && typeof input.email !== 'string') ||
       input.termsAccepted !== true || input.privacyAccepted !== true ||
       versionSchema.validate(policy.termsVersion).error || versionSchema.validate(policy.privacyVersion).error ||
       input.termsVersion !== policy.termsVersion || input.privacyVersion !== policy.privacyVersion ||
-      !Number.isFinite(now.getTime()) || key.length < 32) throw new InvalidRegistrationError();
+      !Number.isFinite(now.getTime()) || key.length < 32 || (flowTokenHash !== undefined && flowTokenHash.length !== 32)) throw new InvalidRegistrationError();
   const fullName = input.fullName.trim();
   if (Array.from(fullName).length < 1 || Array.from(fullName).length > 120 || !isValidPassword(input.password)) throw new InvalidRegistrationError();
   const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
@@ -50,6 +50,7 @@ export async function registerAccount(options: {
       await connection.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
       await connection.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?), (?, ?, 'privacy', ?, ?)", [randomUUID(), userId, policy.termsVersion, now, randomUUID(), userId, policy.privacyVersion, now]);
       await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'phone_verification', ?, ?, 0, 5)", [challengeId, userId, phoneId, Buffer.from(digest), expires]);
+      if (flowTokenHash) await connection.execute('INSERT INTO registration_flows (token_hash, user_id, contact_id, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)', [flowTokenHash, userId, phoneId, challengeId, new Date(now.getTime() + 30 * 60_000)]);
       await connection.commit();
     } catch (error) {
       try { await connection.rollback(); } catch { /* Preserve original failure. */ }
@@ -57,6 +58,9 @@ export async function registerAccount(options: {
     }
   } finally { connection.release(); }
   // A provider acceptance is not delivery; failure leaves an inactive account and requires a secure resend flow.
-  await sms.sendVerificationCode(phoneValue, code);
+  if (flowTokenHash) {
+    // Delivery failures must not expose whether a contact is registered. The scoped resend flow may retry.
+    try { await sms.sendVerificationCode(phoneValue, code); } catch { /* No provider details in responses or logs. */ }
+  } else { await sms.sendVerificationCode(phoneValue, code); }
   return { userId, phoneId, challengeId };
 }

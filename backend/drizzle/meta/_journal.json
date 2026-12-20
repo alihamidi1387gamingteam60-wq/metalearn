@@ -15,6 +15,13 @@
       "when": 1797769021355,
       "tag": "0001_lyrical_kronos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797769380513,
+      "tag": "0002_milky_jamie_braddock",
+      "breakpoints": true
     }
   ]
 }

@@ -29,3 +29,14 @@ test('database failure rolls back and never sends an SMS', async () => {
   await assert.rejects(registerAccount(options), /DB error/);
   assert.deepEqual(calls.slice(-2), ['rollback', 'release']); assert.equal(sent.length, 0);
 });
+
+test('registration flow is committed atomically and delivery failures do not expose provider details', async () => {
+  const { options, calls } = fixture();
+  options.flowTokenHash = Buffer.alloc(32, 7);
+  options.sms.sendVerificationCode = async () => { throw new Error('provider detail'); };
+  const result = await registerAccount(options);
+  assert.ok(result.userId);
+  const flow = calls.find(call => Array.isArray(call) && call[0].includes('INSERT INTO registration_flows'));
+  assert.equal(flow[1][0], options.flowTokenHash);
+  assert.deepEqual(calls.slice(-2), ['commit', 'release']);
+});

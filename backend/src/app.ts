@@ -5,10 +5,12 @@ import cookieParser from 'cookie-parser';
 import { createCsrfRouter } from './modules/security/csrf.js';
 import { createPasswordRoutes } from './modules/auth/routes.js';
 import type { PasswordAuth } from './modules/auth/password-login.js';
+import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
+import type { RegistrationService } from './modules/auth/registration-service.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { secureCookies?: boolean; passwordAuth?: PasswordAuth } = {}) {
+export function createApp(origins: readonly string[], options: { secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -17,6 +19,7 @@ export function createApp(origins: readonly string[], options: { secureCookies?:
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false));
   if (options.passwordAuth) {
     const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);
     app.use('/api/v1/auth', auth.router);
