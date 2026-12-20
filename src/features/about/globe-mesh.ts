@@ -74,7 +74,7 @@ export function initGlobeMesh(): Cleanup {
   const controller = new AbortController();
   const { signal } = controller;
 
-  const pointCount = 440;
+  const pointCount = 300;
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const points: GlobeNode[] = Array.from({ length: pointCount }, (_, index) => {
     const y = 1 - (2 * (index + 0.5)) / pointCount;
@@ -229,7 +229,7 @@ export function initGlobeMesh(): Cleanup {
   function draw(now: number): void {
     raf = 0;
     if (!visible || !context || width <= 0 || height <= 0) return;
-    if (lastFrame && now - lastFrame < 40) { raf = requestAnimationFrame(draw); return; }
+    if (lastFrame && now - lastFrame < 50) { raf = requestAnimationFrame(draw); return; }
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.05) : 0.033;
     lastFrame = now;
     if (!drag) {

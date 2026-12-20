@@ -8,7 +8,6 @@ import { COURSE_SELECT_EVENT } from '@/features/courses/course-events';
 import type { CourseSelectDetail } from '@/features/courses/course-events';
 import { COURSE_CATEGORIES, COURSES } from '@/features/courses/courses.data';
 import { COURSE_STRINGS, slidePosition } from '@/features/courses/courses.i18n';
-import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal';
 import { ALL_CATEGORIES } from '@/features/courses/types';
 import type { Course, CourseCategory } from '@/features/courses/types';
 import { useLocale } from '@/hooks/use-locale';
@@ -87,12 +86,6 @@ export function CourseShowcase({
     return () => window.clearTimeout(timer);
   }, [courses, reveal]);
 
-  // The showcase may mount after the page-wide reveal pass: register its own elements and clean up on unmount.
-  useEffect(() => {
-    if (!rootRef.current) return;
-    return initScrollReveal(rootRef.current);
-  }, []);
-
   return (
     <div className="course-showcase" ref={rootRef}>
       <div className="course-showcase__filters" data-reveal="start">
@@ -106,7 +99,7 @@ export function CourseShowcase({
         />
       </div>
 
-      {/* Scroll reveal: this wrapper stays mounted across categories, the cards inside come in one after another. */}
+      {/* This wrapper stays mounted across category changes. */}
       <div className="course-showcase__stage" data-reveal="fade" data-reveal-group>
         {/* Keyed by category: each category gets its own carousel, starting from its first course. */}
         <div

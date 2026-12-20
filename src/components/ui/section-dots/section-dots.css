@@ -38,8 +38,6 @@
   background: color-mix(in srgb, var(--page-bg) 72%, transparent);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
   list-style: none;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 
 .section-dots__link {

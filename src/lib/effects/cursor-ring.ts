@@ -56,12 +56,14 @@ export function initCursorRing(): Cleanup {
   let lastFrame = 0;
   let lastDraw = 0;
   let raf = 0;
+  let scrolling = false;
+  let scrollTimer = 0;
 
   // Jelly trail: a chain of blobs behind the ring, each pulled towards the one
   // in front of it by a spring with little friction. The trail lags like slime,
   // slides straight through the ring when the pointer stops and wobbles back.
   // The blobs nearest the ring are the bounciest; further back they get lazier.
-  const JELLY_BLOBS = 24;
+  const JELLY_BLOBS = 14;
   const JELLY_MAX_GAP = 11; // px a blob may fall behind its leader, so the trail never tears
   const jelly: JellyBlob[] = Array.from({ length: JELLY_BLOBS }, (_, index) => {
     const along = (index + 1) / JELLY_BLOBS; // 0 = at the ring, 1 = tail tip
@@ -212,7 +214,7 @@ export function initCursorRing(): Cleanup {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const count = Math.min(150, Math.max(55, Math.round((width * height) / 10000)));
+    const count = Math.min(90, Math.max(35, Math.round((width * height) / 16000)));
     points = Array.from({ length: count }, (_, index) => {
       const x = Math.random() * width;
       const y = Math.random() * height;
@@ -221,13 +223,13 @@ export function initCursorRing(): Cleanup {
   }
 
   function scheduleDraw(): void {
-    if (!raf && !document.hidden && (!reducedMotion || pointerActive)) raf = requestAnimationFrame(draw);
+    if (!raf && !document.hidden && !scrolling && (!reducedMotion || pointerActive)) raf = requestAnimationFrame(draw);
   }
 
   function draw(now: number): void {
     raf = 0;
-    if (document.hidden || !context) return;
-    if (now - lastDraw < 32) {
+    if (document.hidden || scrolling || !context) return;
+    if (now - lastDraw < 40) {
       raf = requestAnimationFrame(draw);
       return;
     }
@@ -318,6 +320,14 @@ export function initCursorRing(): Cleanup {
     if (!reducedMotion) scheduleDraw();
   }
 
+  // Keep the existing decorative frame instead of repainting a full viewport during scroll.
+  window.addEventListener('scroll', () => {
+    scrolling = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => { scrolling = false; lastFrame = 0; scheduleDraw(); }, 180);
+  }, { passive: true, signal });
   window.addEventListener('pointermove', (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
     pointerX = event.clientX;
@@ -347,6 +357,7 @@ export function initCursorRing(): Cleanup {
   return () => {
     controller.abort();
     if (raf) cancelAnimationFrame(raf);
+    window.clearTimeout(scrollTimer);
     raf = 0;
   };
 }
