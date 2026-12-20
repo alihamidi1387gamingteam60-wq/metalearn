@@ -15,4 +15,4 @@
 
 Security claims require actual integration tests, operational controls and independent review; none are implemented in this stage.
 
-MariaDB 10.4.32 was reported for local use; its 10.4 series has been end-of-life since 2024-06-18 per [MariaDB](https://mariadb.org/about/#maintenance-policy). Do not use an unsupported database version for production; select a supported target and validate migrations on it. No upgrade is authorized by this note.
+The owner now reports MariaDB 10.11.20 locally, superseding the earlier 10.4.32 report. MariaDB lists the 10.11 Community series as supported until 2028-02-16 in its [maintenance policy](https://mariadb.org/about/#maintenance-policy). This version and connectivity have not been independently verified; validate migration compatibility before applying. A passwordless root account is unsuitable for production; use a secured least-privilege application account.
