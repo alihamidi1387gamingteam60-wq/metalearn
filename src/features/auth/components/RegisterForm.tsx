@@ -88,6 +88,7 @@ export function RegisterForm() {
           <h1 className="auth-title">{AUTH_TEXT.register.verifyTitle[language]}</h1>
           <p className="auth-subtitle">{AUTH_TEXT.register.verifySubtitle[language]}</p>
         </header>
+        <p className="auth-hint">{language === 'fa' ? 'اگر ادامه ثبت‌نام ممکن نبود، می‌توانید ورود یا بازیابی حساب را امتحان کنید.' : 'If you cannot continue, try signing in or recovering your account.'}</p>
         <PhoneOtpStep
           phone={phone.trim()}
           onVerified={handlePhoneVerified}
