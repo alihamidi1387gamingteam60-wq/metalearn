@@ -30,3 +30,7 @@ The adapter uses the FarazSMS IranPayamak HTTPS API, not the older IPPanel endpo
 ## Security / dependency status
 
 This is not production-ready. Production requires secured least-privilege database accounts, HTTPS and proxy configuration, CSRF and throttling, OAuth validation, session and recovery implementation, privacy/consent, abuse testing and a security review. At the time of adding Drizzle Kit, `npm audit` reported four moderate development-dependency vulnerabilities via its esbuild tooling; `npm audit --omit=dev` reported zero. Do not force-upgrade or downgrade without reviewing compatibility; recheck before deployment.
+
+## Password and challenge lifecycle building blocks
+
+Password hashing uses Argon2id (19 MiB, two iterations, one lane), with 15–128 Unicode code points and a 512-byte ceiling. A breached-password blocklist and login timing/rate-limit strategy are still required before enabling login. The challenge lifecycle module specifies expiry, attempt counting and one-time consumption via a transactional store contract; it is tested with an in-memory mock **only**. A real row-locking MariaDB store, atomic integration with the authorized action, challenge issuance and endpoint throttling are not implemented. Native Argon2 installation should be verified on the target system.
