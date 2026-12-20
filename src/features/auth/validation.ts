@@ -12,10 +12,10 @@ export function normalizePhone(value: string): string {
   return toLatinDigits(value).replace(/[\s\-()]/g, '');
 }
 
-/** Accepts Iranian mobile numbers (09xxxxxxxxx or +989xxxxxxxxx) or standard 10–15 digit international phone strings. */
+/** The current SMS provider supports Iranian mobile numbers only. */
 export function isValidPhone(value: string): boolean {
   const normalized = normalizePhone(value);
-  return /^(\+98|0098|98|0)?9\d{9}$/.test(normalized) || /^\+\d{10,15}$/.test(normalized);
+  return /^(\+98|0098|98|0)?9\d{9}$/.test(normalized);
 }
 
 export function isValidEmail(value: string): boolean {
@@ -32,7 +32,7 @@ export interface PasswordChecks {
 
 export function getPasswordChecks(password: string, confirmPassword: string): PasswordChecks {
   return {
-    length: password.length >= 8 && password.length <= 128,
+    length: Array.from(password).length >= 15 && Array.from(password).length <= 128 && new TextEncoder().encode(password).length <= 512,
     upper: /[A-Z]/.test(password),
     lower: /[a-z]/.test(password),
     digit: /[0-9]/.test(password),
@@ -41,7 +41,7 @@ export function getPasswordChecks(password: string, confirmPassword: string): Pa
 }
 
 export function isPasswordChecklistComplete(checks: PasswordChecks): boolean {
-  return checks.length && checks.upper && checks.lower && checks.digit && checks.match;
+  return checks.length && checks.match;
 }
 
 export function sanitizeOtp(value: string): string {

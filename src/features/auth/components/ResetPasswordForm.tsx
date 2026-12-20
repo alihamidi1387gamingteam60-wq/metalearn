@@ -7,7 +7,8 @@ import { AuthNavigationLink } from './AuthNavigationLink';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { waitUiFeedback } from '@/features/auth/auth-ui-context';
+import { authPost } from '@/features/auth/auth-api';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { getPasswordChecks, isPasswordChecklistComplete } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
@@ -15,6 +16,7 @@ import { PasswordChecklist } from './PasswordChecklist';
 
 export function ResetPasswordForm() {
   const { language } = useLocale();
+  const { clearAuthenticatedUser } = useAuthUI();
   const searchParams = useSearchParams();
   const stateParam = searchParams.get('state');
   const isInvalidOrExpired = stateParam === 'expired' || stateParam === 'invalid';
@@ -23,7 +25,7 @@ export function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [succeeded, setSucceeded] = useState(stateParam === 'success');
+  const [succeeded, setSucceeded] = useState(false);
 
   const checks = getPasswordChecks(newPassword, confirmPassword);
   const canSubmit = isPasswordChecklistComplete(checks);
@@ -37,9 +39,9 @@ export function ResetPasswordForm() {
     }
     setError('');
     setSubmitting(true);
-    await waitUiFeedback(440);
-    setSubmitting(false);
-    setSucceeded(true);
+    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirmPassword(''); setSucceeded(true); }
+    catch { setError(language === 'fa' ? 'درخواست معتبر نیست یا سرویس در دسترس نیست.' : 'The request is invalid or the service is unavailable.'); }
+    finally { setSubmitting(false); }
   }
 
   if (isInvalidOrExpired) {

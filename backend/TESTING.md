@@ -1,0 +1,39 @@
+# Test and local setup guide (experimental)
+
+The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and disabled by default. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
+
+## Offline tests (no database or real providers)
+
+From the repository root:
+
+```sh
+npm ci
+npm run test:auth
+npm run typecheck
+npm run lint
+npm run build
+npm ci --prefix backend
+npm test --prefix backend
+npm run db:check --prefix backend
+```
+
+The backend Node test runner uses mocked database connections and mocked SMS/email/OIDC providers. Passing these tests or `db:check` does **not** prove that MariaDB SQL, delivery, or Google sign-in works. The frontend tests cover the HTTP client, not a real browser or complete forms.
+
+## Optional MariaDB integration test (requires explicit owner authorization)
+
+`npm run test:integration --prefix backend` is skipped unless explicitly opted in. The test **applies all draft migrations**, creates synthetic non-owner records, and leaves tables and data behind. MariaDB DDL can implicitly commit and a failure can leave a partial schema. It never creates or drops a database, but is still a write operation. **Never run it on the application database or a database containing real data.**
+
+After agreeing to the test, create a completely empty, disposable database whose name matches `metalearn_test_<suffix>` (lowercase letters, digits and underscores only) and a dedicated non-root account restricted to that database. Provide the following environment variables in your terminal, not in chat or Git:
+
+- `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_NAME`, `TEST_DB_USER`, `TEST_DB_PASSWORD`
+- `ALLOW_DISPOSABLE_DB_MIGRATION=yes`
+
+Run `npm run test:integration --prefix backend`. It refuses root accounts, non-test names, non-MariaDB servers and any database with existing tables. It migrates the empty database and tests concurrent rate limits and one-use challenge consumption. It deliberately does **not** clean up/drop the database. The owner decides whether to remove that disposable database afterward. Other concurrency paths and the owner bootstrap still require real DB tests.
+
+## Later local application testing
+
+1. Review the migration SQL, back up anything important and coordinate separately before creating or migrating the application database. Never use the disposable integration database as the application database. The `db:migrate` command uses the migration account from `backend/.env`; `db:seed` uses the runtime account. Do not execute either without authorization.
+2. Copy `backend/.env.example` to `backend/.env` and populate it only on the target computer. Runtime credentials, migration credentials, OAuth client secret, provider keys and independently generated HMAC keys must remain private and out of Git. Confirm that the FarazSMS account supports the documented IranPayamak pattern API. Google callback, allowed origins, sending domains and provider templates must match the local configuration.
+3. Root `.env.example` documents the server-side proxy and published policy URL/version variables. Copy to `.env.local` only when actual terms/privacy documents exist; registration requires separately checked consent and matching published versions. Do not invent policy content or acceptance. The frontend variables are public build configuration, never secrets.
+4. The route flags in the backend example default to `false`. Do not switch them on for real users until the unfinished security issues and integration tests are addressed. Starting the backend alone opens no connection until a feature uses the pool; the health endpoint is liveness, not readiness.
+5. Only after implementation and database review, coordinate actual SMS/Resend/Google testing. Provider acceptance is not proof of delivery or ownership. The Google OAuth flow requires outbound access from the backend machine. Never send keys or passwords in chat.

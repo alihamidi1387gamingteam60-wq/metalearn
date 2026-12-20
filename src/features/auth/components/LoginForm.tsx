@@ -6,33 +6,32 @@ import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
-import { isValidEmail, isValidPhone } from '@/features/auth/validation';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
+import { authPost, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
+import { isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
-import { PhoneOtpStep } from './PhoneOtpStep';
 
 type LoginMethod = 'phone' | 'email';
 
 export function LoginForm() {
   const { language } = useLocale();
-  const { profile, completePhoneLogin, completeEmailLogin } = useAuthUI();
+  const { setAuthenticatedUser } = useAuthUI();
 
   const [method, setMethod] = useState<LoginMethod>('phone');
   const [phone, setPhone] = useState('');
-  const [phoneStep, setPhoneStep] = useState<'input' | 'otp'>('input');
   const [phoneError, setPhoneError] = useState('');
+  const [phonePassword, setPhonePassword] = useState('');
+  const [phonePasswordError, setPhonePasswordError] = useState('');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  const [unverifiedNotice, setUnverifiedNotice] = useState(false);
-  const [emailResent, setEmailResent] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
-  const canSubmitPhone = isValidPhone(phone);
+  const canSubmitPhone = isValidPhone(phone) && phonePassword.length > 0;
   const canSubmitEmail = isValidEmail(email.trim()) && password.length > 0;
 
   async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
@@ -46,11 +45,17 @@ export function LoginForm() {
       setPhoneError(AUTH_TEXT.errors.phoneInvalid[language]);
       return;
     }
-    setPhoneError('');
-    setSubmitting(true);
-    await waitUiFeedback(380);
-    setSubmitting(false);
-    setPhoneStep('otp');
+    if (!phonePassword) { setPhonePasswordError(AUTH_TEXT.errors.passwordRequired[language]); return; }
+    setPhoneError(''); setPhonePasswordError(''); setSubmitting(true);
+    try {
+      const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: normalizePhone(phone), password: phonePassword });
+      setAuthenticatedUser(result.data.user);
+      setPhonePassword(''); setDone(true);
+    } catch (error) {
+      setPhonePasswordError(error instanceof AuthApiError && error.status === 401
+        ? (language === 'fa' ? 'شماره یا رمز عبور نامعتبر است.' : 'Invalid phone number or password.')
+        : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
+    } finally { setSubmitting(false); }
   }
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
@@ -77,23 +82,15 @@ export function LoginForm() {
     if (invalid) return;
 
     setSubmitting(true);
-    setUnverifiedNotice(false);
-    setEmailResent(false);
-    await waitUiFeedback(420);
-    setSubmitting(false);
-
-    // UI guard: emails that match an unverified account email (or contain "unverified") show the unverified UI state.
-    const matchesUnverifiedProfile =
-      profile.email.length > 0
-      && profile.email.toLowerCase() === trimmedEmail.toLowerCase()
-      && profile.emailStatus !== 'verified';
-    if (matchesUnverifiedProfile || trimmedEmail.toLowerCase().includes('unverified')) {
-      setUnverifiedNotice(true);
-      return;
-    }
-
-    completeEmailLogin(trimmedEmail);
-    setDone(true);
+    try {
+      const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: trimmedEmail, password });
+      setAuthenticatedUser(result.data.user);
+      setPassword(''); setDone(true);
+    } catch (error) {
+      setPasswordError(error instanceof AuthApiError && error.status === 401
+        ? (language === 'fa' ? 'ایمیل یا رمز عبور نامعتبر است.' : 'Invalid email or password.')
+        : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
+    } finally { setSubmitting(false); }
   }
 
   function handleSwitchMethod(next: LoginMethod) {
@@ -102,8 +99,7 @@ export function LoginForm() {
     setPhoneError('');
     setEmailError('');
     setPasswordError('');
-    setUnverifiedNotice(false);
-    setEmailResent(false);
+    setPhonePasswordError('');
   }
 
   if (done) {
@@ -160,17 +156,6 @@ export function LoginForm() {
       </div>
 
       {method === 'phone' ? (
-        phoneStep === 'otp' ? (
-          <PhoneOtpStep
-            phone={phone.trim()}
-            submitLabel={AUTH_TEXT.login.submitEmail[language]}
-            onVerified={() => {
-              completePhoneLogin(phone);
-              setDone(true);
-            }}
-            onChangePhone={() => setPhoneStep('input')}
-          />
-        ) : (
           <form className="auth-form" onSubmit={handlePhoneSubmit} noValidate>
             <AuthField
               id="login-phone"
@@ -190,11 +175,14 @@ export function LoginForm() {
               error={phoneError}
               disabled={submitting}
             />
+            <AuthField id="login-phone-password" name="password" type="password" dir="ltr"
+              label={AUTH_TEXT.fields.password[language]} value={phonePassword} onChange={value => { setPhonePassword(value); if (phonePasswordError) setPhonePasswordError(''); }}
+              icon="lock" required autoComplete="current-password" error={phonePasswordError} disabled={submitting} />
+            <div className="auth-inline-row"><AuthNavigationLink href="/forgot-password">{AUTH_TEXT.login.forgot[language]}</AuthNavigationLink></div>
             <button className="auth-submit" type="submit" disabled={!canSubmitPhone || submitting} aria-busy={submitting}>
-              {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.login.sendCode[language]}
+              {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.login.submitEmail[language]}
             </button>
           </form>
-        )
       ) : (
         <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
           <AuthField
@@ -208,7 +196,6 @@ export function LoginForm() {
             onChange={value => {
               setEmail(value);
               if (emailError) setEmailError('');
-              if (unverifiedNotice) setUnverifiedNotice(false);
             }}
             icon="mail"
             required
@@ -234,28 +221,6 @@ export function LoginForm() {
             disabled={submitting}
           />
 
-          {unverifiedNotice ? (
-            <div className="auth-banner auth-banner--warn" role="alert">
-              <div className="auth-banner__head">
-                <Icon name="alert" />
-                <span>{AUTH_TEXT.login.unverifiedTitle[language]}</span>
-              </div>
-              <p className="auth-banner__body">{AUTH_TEXT.login.unverifiedBody[language]}</p>
-              <div className="auth-actions">
-                <button
-                  className="auth-secondary"
-                  type="button"
-                  onClick={() => setEmailResent(true)}
-                  disabled={emailResent}
-                >
-                  {emailResent ? AUTH_TEXT.login.resendEmailSent[language] : AUTH_TEXT.login.resendEmail[language]}
-                </button>
-                <button className="auth-secondary" type="button" onClick={() => handleSwitchMethod('phone')}>
-                  {AUTH_TEXT.login.tabPhone[language]}
-                </button>
-              </div>
-            </div>
-          ) : null}
 
           <div className="auth-inline-row">
             <AuthNavigationLink href="/forgot-password">
@@ -269,6 +234,11 @@ export function LoginForm() {
         </form>
       )}
 
+      <div className="auth-actions">
+        {/* OAuth requires a full browser navigation to the identity provider. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a className="auth-secondary" href="/api/v1/auth/google">{language === 'fa' ? 'ورود با گوگل' : 'Continue with Google'}</a>
+      </div>
       <footer className="auth-footer">
         <span>{AUTH_TEXT.login.noAccount[language]}</span>
         <AuthNavigationLink href="/register">

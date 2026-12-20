@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { waitUiFeedback } from '@/features/auth/auth-ui-context';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, isValidOtp, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 
@@ -12,6 +11,8 @@ export interface PhoneOtpStepProps {
   phone: string;
   submitLabel?: string;
   onVerified: () => void;
+  onVerifyCode?: (code: string) => Promise<void>;
+  onResendCode?: () => Promise<void>;
   onChangePhone?: () => void;
 }
 
@@ -21,7 +22,7 @@ export interface PhoneOtpStepProps {
  * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
  * resend countdown, loading, invalid, and success states.
  */
-export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: PhoneOtpStepProps) {
+export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -100,11 +101,16 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: 
 
   async function handleResend() {
     if (secondsLeft > 0 || submitting || verified) return;
-    setError('');
-    setCode('');
-    setSecondsLeft(RESEND_COOLDOWN_SECONDS);
-    setResentNotice(true);
-    inputRefs.current[0]?.focus();
+    setError(''); setSubmitting(true);
+    try {
+      if (!onResendCode) throw new Error('not available');
+      await onResendCode();
+      if (!mountedRef.current) return;
+      setCode(''); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
+      inputRefs.current[0]?.focus();
+    } catch {
+      if (mountedRef.current) setError(language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.');
+    } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -117,21 +123,15 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: 
       return;
     }
 
-    setSubmitting(true);
-    setError('');
-    await waitUiFeedback(480);
-    if (!mountedRef.current) return;
-
-    if (normalized === '000000') {
-      setSubmitting(false);
-      setError(AUTH_TEXT.errors.otpInvalid[language]);
-      return;
-    }
-
-    setSubmitting(false);
-    setVerified(true);
-    await waitUiFeedback(320);
-    if (mountedRef.current) onVerified();
+    setSubmitting(true); setError('');
+    try {
+      if (!onVerifyCode) throw new Error('not available');
+      await onVerifyCode(normalized);
+      if (!mountedRef.current) return;
+      setVerified(true); onVerified();
+    } catch {
+      if (mountedRef.current) setError(language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.');
+    } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
   return (
@@ -213,7 +213,7 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: 
         ) : null}
       </div>
 
-      <p className="auth-hint">{AUTH_TEXT.previewHint.otpInvalidTip[language]}</p>
+
     </form>
   );
 }

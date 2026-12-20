@@ -1,0 +1,47 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { createCsrfRouter } from './modules/security/csrf.js';
+import { createPasswordRoutes } from './modules/auth/routes.js';
+import type { PasswordAuth } from './modules/auth/password-login.js';
+import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
+import type { RegistrationService } from './modules/auth/registration-service.js';
+import { createEmailRoutes } from './modules/auth/email-routes.js';
+import type { EmailVerification } from './modules/auth/email-verification.js';
+import { createRecoveryRoutes } from './modules/auth/recovery-routes.js';
+import type { RecoveryService } from './modules/auth/recovery-service.js';
+import { createGoogleRoutes } from './modules/auth/google-routes.js';
+import type { GoogleService } from './modules/auth/google-service.js';
+import { randomUUID } from 'node:crypto';
+import type { ErrorRequestHandler } from 'express';
+
+export function createApp(origins: readonly string[], options: { secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
+  app.use(helmet({ strictTransportSecurity: false })); // Enable HSTS only after HTTPS deployment is verified.
+  app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.includes(origin)), credentials: true }));
+  app.use(express.json({ limit: '16kb' }));
+  app.use(cookieParser());
+  app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.google) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin));
+  if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
+  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false));
+  if (options.passwordAuth && options.emailVerification) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false));
+  if (options.passwordAuth) {
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);
+    app.use('/api/v1/auth', auth.router);
+    app.get('/api/v1/me', auth.me);
+  }
+  // Liveness only; it does not claim database or authentication readiness.
+  app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
+  app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));
+  const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    const badJson = error instanceof SyntaxError && 'status' in error && error.status === 400;
+    const tooLarge = error instanceof Error && 'status' in error && error.status === 413;
+    res.status(badJson ? 400 : tooLarge ? 413 : 500).json({ error: { code: badJson ? 'BAD_REQUEST' : tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INTERNAL_ERROR', message: badJson || tooLarge ? 'Invalid request.' : 'Internal error.' } });
+  };
+  app.use(handleError);
+  return app;
+}
