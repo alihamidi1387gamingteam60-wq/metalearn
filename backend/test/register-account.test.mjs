@@ -8,13 +8,12 @@ function fixture() {
   const options = { pool: { async getConnection() { return connection; } }, sms: { async sendVerificationCode(...args) { sent.push(args); } }, key: Buffer.alloc(32, 1), now: new Date('2026-01-01Z'), input: { fullName: 'Test Person', phone: '09121234567', email: 'Person@example.test', password: 'A long test passphrase 1', confirmPassword: 'A long test passphrase 1', termsAccepted: true } };
   return { calls, sent, options, connection };
 }
-test('registration inserts pending user, explicit consent, role and hashed credential before sending', async () => {
+test('registration inserts pending user, role and hashed credential before sending', async () => {
   const { calls, sent, options } = fixture();
   const result = await registerAccount(options);
   assert.match(result.userId, /^[0-9a-f-]{36}$/);
   assert.equal(calls[0], 'begin'); assert.deepEqual(calls.slice(-2), ['commit', 'release']);
   assert.ok(calls.some(call => Array.isArray(call) && call[0].includes('password_credentials') && call[1][2].startsWith('$argon2id$')));
-  assert.equal(calls.some(call => Array.isArray(call) && call[0].includes('user_consents')), false);
   assert.equal(sent[0][0], '+989121234567'); assert.match(sent[0][1], /^\d{6}$/);
   assert.equal(calls.flat(3).includes(sent[0][1]), false);
 });

@@ -30,6 +30,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(tables.length, 0, 'Refusing to migrate a database containing any tables.');
     // DDL may not roll back on failure. This must be a database dedicated to this test.
     await migrate(drizzle(pool), { migrationsFolder: './drizzle' });
+    const [retired] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'user_consents'", [database]);
+    assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();
       const outcomes = await Promise.all(Array.from({ length: 20 }, () => consumeRateLimit({ pool, key, scope: 'login-ip', identifier: 'test-peer', max: 5, windowMs: 60000, now })));

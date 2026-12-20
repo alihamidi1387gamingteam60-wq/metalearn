@@ -70,7 +70,6 @@ test('Google service binds one-use state and does not link equal email or fabric
   assert.equal(session.userId, id); assert.match(session.token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.callback(started.token, startedState, query), null);
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_contacts')), false);
-  assert.equal(calls.filter(([sql]) => sql.includes('INSERT INTO user_consents')).length, 0);
 });
 
 test('Google diagnostics expose only fixed stages and never callback secrets', async () => {
