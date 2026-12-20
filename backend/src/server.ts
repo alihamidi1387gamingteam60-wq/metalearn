@@ -8,31 +8,35 @@ import { createFarazSmsProvider } from './modules/sms/faraz-sms-provider.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
 import { createEmailVerification } from './modules/auth/email-verification.js';
 import { createResendEmailProvider } from './modules/email/resend-email-provider.js';
+import { createRecoveryService } from './modules/auth/recovery-service.js';
 
 const config = readAppConfig();
 const passwordEnabled = process.env.AUTH_PASSWORD_ENABLED === 'true';
 const registrationEnabled = process.env.AUTH_REGISTRATION_ENABLED === 'true';
 const emailEnabled = process.env.AUTH_EMAIL_ENABLED === 'true';
+const recoveryEnabled = process.env.AUTH_RECOVERY_ENABLED === 'true';
 if (emailEnabled && !passwordEnabled) throw new Error('Email verification requires password authentication.');
 let passwordAuth;
 let registration;
 let emailVerification;
-if (passwordEnabled || registrationEnabled || emailEnabled) {
+let recovery;
+if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled) {
   const encoded = process.env.RATE_LIMIT_HMAC_SECRET;
   if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
   const key = Buffer.from(encoded, 'base64');
   if (key.length < 32 || key.toString('base64') !== encoded) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
   const { pool } = createDatabase();
   if (passwordEnabled) passwordAuth = await createPasswordAuth(pool, key);
-  if (registrationEnabled || emailEnabled) {
+  if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
     if (registrationEnabled) registration = createRegistrationService(pool, createFarazSmsProvider(), otpKey, key, {
       termsVersion: process.env.TERMS_VERSION ?? '', privacyVersion: process.env.PRIVACY_VERSION ?? ''
     });
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
+    if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);
   }
 }
-createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

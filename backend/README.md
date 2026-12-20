@@ -1,6 +1,6 @@
 # MetaLearn backend — foundation, not a working authentication service
 
-This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **Liveness and CSRF routes are available. Experimental password-login, refresh, logout and current-user routes exist but are disabled by default and have not been tested on MariaDB. Experimental registration and phone-verification routes also exist but are disabled by default; OAuth and recovery routes remain unimplemented. Frontend authentication screens remain a mock and must not be used for real accounts.**
+This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **Liveness and CSRF routes are available. Experimental password-login, refresh, logout and current-user routes exist but are disabled by default and have not been tested on MariaDB. Experimental registration and phone-verification routes also exist but are disabled by default; OAuth remains unimplemented; experimental recovery routes are disabled by default. Frontend authentication screens remain a mock and must not be used for real accounts.**
 
 ## Local setup
 
@@ -62,3 +62,9 @@ When explicitly enabled, `POST /api/v1/auth/register`, `/phone/send-code` and `/
 When password authentication and `AUTH_EMAIL_ENABLED` are explicitly enabled, authenticated users can call `POST /api/v1/auth/email/send-code` and `POST /api/v1/auth/email/verify-code`. The server chooses the pending email belonging to the session user; user IDs and email addresses are not accepted in the request body. The first route responds generically regardless of eligibility or provider acceptance; the second consumes a purpose-bound one-time challenge and verifies the contact. Both require CSRF, apply database-backed limits, and require locally configured Resend and independent OTP/rate-limit keys.
 
 These routes are disabled by default and have only mock tests. They are not connected to the UI, do not support email change/linking, and do not resolve simultaneous revocation/contact-update races, deadlocks, delivery retries, production IP/proxy configuration or real MariaDB/Resend testing. Do not use with real accounts before review and integration testing.
+
+## Experimental password recovery
+
+With `AUTH_RECOVERY_ENABLED=true`, the backend exposes request, code verification and reset endpoints. The caller selects phone or email; both the identifier and chosen destination must already be verified on the same active account. A generic response and a short-lived browser cookie are returned even if no destination is eligible. A valid code creates a separate one-use reset grant. Successful reset atomically changes the hash and revokes outstanding recovery flows, grants and sessions. The caller is not signed in automatically. Both FarazSMS and Resend configuration are currently required to enable the feature.
+
+**Do not enable for real accounts:** notification of a password change is not implemented, including the unresolved fallback when no phone exists. Provider timing may reveal whether a destination exists. The routes and SQL have only mock tests, not real MariaDB, delivery, race/concurrency or security testing; the frontend does not use them. The migration is unreviewed and not applied.

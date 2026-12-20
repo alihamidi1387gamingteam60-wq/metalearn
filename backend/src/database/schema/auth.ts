@@ -70,3 +70,18 @@ export const registrationFlows = mysqlTable('registration_flows', {
   consumedAt: datetime('consumed_at', { fsp: 3 }),
   createdAt: created()
 }, t => [index('registration_flows_expiry_idx').on(t.expiresAt)]);
+
+export const recoveryFlows = mysqlTable('recovery_flows', {
+  tokenHash: varbinary('token_hash', { length: 32 }).notNull().primaryKey(),
+  userId: id('user_id').notNull().references(() => users.id),
+  contactId: id('contact_id').notNull().references(() => userContacts.id),
+  challengeId: id('challenge_id').notNull().references(() => authChallenges.id),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
+}, t => [index('recovery_flows_expiry_idx').on(t.expiresAt)]);
+export const passwordResetGrants = mysqlTable('password_reset_grants', {
+  tokenHash: varbinary('token_hash', { length: 32 }).notNull().primaryKey(),
+  userId: id('user_id').notNull().references(() => users.id),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
+}, t => [index('password_reset_grants_expiry_idx').on(t.expiresAt)]);
