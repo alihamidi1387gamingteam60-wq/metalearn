@@ -57,6 +57,13 @@
       "when": 1797799027574,
       "tag": "0007_tough_the_watchers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797803009933,
+      "tag": "0008_outgoing_selene",
+      "breakpoints": true
     }
   ]
 }

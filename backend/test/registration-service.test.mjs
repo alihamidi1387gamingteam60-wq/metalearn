@@ -62,7 +62,7 @@ test('fixed phone challenge still creates and consumes a scoped flow', async () 
 });
 
 test('duplicate registration returns the same token shape as a new request without creating a second flow', async () => {
-  let duplicate = false, insertedFlows = 0;
+  let duplicate = false, insertedFlows = 0; const sent = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql) {
@@ -72,7 +72,7 @@ test('duplicate registration returns the same token shape as a new request witho
     }
   };
   const pool = { async getConnection() { return connection; } };
-  const service = createRegistrationService(pool, { async sendVerificationCode() {} }, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
+  const service = createRegistrationService(pool, { async sendVerificationCode(...args) { sent.push(args); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
   const input = { fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true };
   const fresh = await service.start(input, '127.0.0.1');
   duplicate = true;
@@ -81,4 +81,5 @@ test('duplicate registration returns the same token shape as a new request witho
   assert.match(repeated, /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(fresh, repeated);
   assert.equal(insertedFlows, 1);
+  assert.equal(sent.length, 1, 'a duplicate does not send another registration message');
 });

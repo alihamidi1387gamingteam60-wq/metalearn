@@ -108,3 +108,13 @@ export const googlePendingRegistrations = mysqlTable('google_pending_registratio
   expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
   createdAt: created()
 }, t => [index('google_pending_expiry_idx').on(t.expiresAt)]);
+
+// A proposed contact is not a login/recovery contact until successfully verified.
+export const pendingContacts = mysqlTable('pending_contacts', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
+  type: mysqlEnum('type', ['email', 'phone']).notNull(), value: varchar('value', { length: 254 }).notNull(),
+  normalizedValue: varbinary('normalized_value', { length: 254 }).notNull(),
+  codeDigest: varbinary('code_digest', { length: 64 }).notNull(),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(), attemptsCount: int('attempts_count').notNull().default(0),
+  createdAt: created()
+}, t => [uniqueIndex('pending_contacts_user_type_unique').on(t.userId, t.type), index('pending_contacts_expiry_idx').on(t.expiresAt)]);

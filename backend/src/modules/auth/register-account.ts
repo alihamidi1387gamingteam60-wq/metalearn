@@ -1,18 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'mysql2/promise';
-import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { SmsProvider } from '../sms/sms-provider.js';
 import { digestChallengeCode } from './challenge-code.js';
 import { hashPassword, isValidPassword } from './password.js';
 
 export interface RegistrationInput {
-  fullName: string; phone: string; email?: string; password: string; confirmPassword: string;
+  fullName: string; phone: string; password: string; confirmPassword: string;
   termsAccepted: boolean;
 }
 export class InvalidRegistrationError extends Error { constructor() { super('Invalid registration.'); this.name = 'InvalidRegistrationError'; } }
-
-const emailSchema = Joi.string().email({ tlds: { allow: false } }).max(254).required();
 
 /** Requires an explicit checkbox; no unpublished policy version is recorded. */
 export async function registerAccount(options: {
@@ -20,7 +17,6 @@ export async function registerAccount(options: {
 }): Promise<{ userId: string; phoneId: string; challengeId: string }> {
   const { pool, sms, key, input, now, flowTokenHash } = options;
   if (!input || typeof input.fullName !== 'string' || typeof input.phone !== 'string' || typeof input.password !== 'string' ||
-      (input.email !== undefined && typeof input.email !== 'string') ||
       input.termsAccepted !== true ||
       typeof input.confirmPassword !== 'string' || input.confirmPassword !== input.password ||
       !Number.isFinite(now.getTime()) || key.length < 32 || (flowTokenHash !== undefined && flowTokenHash.length !== 32)) throw new InvalidRegistrationError();
@@ -29,8 +25,6 @@ export async function registerAccount(options: {
   const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
   if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid()) throw new InvalidRegistrationError();
   const phoneValue = phone.number;
-  const email = input.email?.trim().toLowerCase() || undefined;
-  if (email && emailSchema.validate(email).error) throw new InvalidRegistrationError();
   const userId = randomUUID(), phoneId = randomUUID(), challengeId = randomUUID();
   // TODO: replace the fixed phone challenge with a random SMS code before deployment.
   const passwordId = randomUUID(), code = '012345';
@@ -43,7 +37,6 @@ export async function registerAccount(options: {
     try {
       await connection.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'pending')", [userId, fullName]);
       await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, is_primary) VALUES (?, ?, 'phone', ?, ?, 1)", [phoneId, userId, phoneValue, Buffer.from(phoneValue)]);
-      if (email) await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, is_primary) VALUES (?, ?, 'email', ?, ?, 0)", [randomUUID(), userId, email, Buffer.from(email)]);
       await connection.execute('INSERT INTO password_credentials (id, user_id, password_hash, password_changed_at) VALUES (?, ?, ?, ?)', [passwordId, userId, passwordHash, now]);
       await connection.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
       await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'phone_verification', ?, ?, 0, 5)", [challengeId, userId, phoneId, Buffer.from(digest), expires]);

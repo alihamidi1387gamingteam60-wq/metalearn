@@ -9,6 +9,7 @@ import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
+import { createPendingContactService } from './modules/auth/pending-contact.js';
 import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/email-verification.js';
 import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
 import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/recovery-service.js';
@@ -67,11 +68,16 @@ const registration = createRegistrationService(pool, sms, otpKey, key, registrat
 const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv !== 'production'
   ? event => console.warn(`Email verification diagnostic: ${event}`) : undefined;
 const emailVerification = createEmailVerification(pool, email, otpKey, key, emailDiagnostic);
+const pendingContacts = createPendingContactService(pool, email, sms, otpKey, key);
 const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDiagnostic);
 const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend };
-const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
+const purgePending = () => {
+  const now = new Date();
+  void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(() => console.warn('Google pending registration cleanup failed.'));
+  void pool.execute('DELETE FROM pending_contacts WHERE expires_at < ?', [now]).catch(() => console.warn('Pending contact cleanup failed.'));
+};
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { authorization, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

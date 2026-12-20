@@ -1,4 +1,4 @@
-import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { consumeChallenge } from './challenge-lifecycle.js';
 import { createMysqlChallengeStore } from './mysql-challenge-store.js';
 
@@ -9,7 +9,7 @@ interface ContactRow extends RowDataPacket { type: 'phone' | 'email'; account_st
  * A valid phone challenge activates a pending user. No session is issued here. */
 export async function verifyContact(options: {
   pool: Pool; key: Buffer; userId: string; contactId: string; challengeId: string;
-  type: 'phone' | 'email'; code: string; now: Date; flowTokenHash?: Buffer; acceptFixedPhoneCode?: boolean;
+  type: 'phone' | 'email'; code: string; now: Date; flowTokenHash?: Buffer; acceptFixedPhoneCode?: boolean; onVerified?: (connection: PoolConnection) => Promise<void>;
 }): Promise<boolean> {
   const { pool, key, userId, contactId, challengeId, type, code, now, flowTokenHash } = options;
   const result = await consumeChallenge({
@@ -43,6 +43,7 @@ export async function verifyContact(options: {
         );
         if (activated.affectedRows !== 1) throw new Error('Account activation failed.');
       }
+      if (options.onVerified) await options.onVerified(connection);
     }
   });
   return result.ok;

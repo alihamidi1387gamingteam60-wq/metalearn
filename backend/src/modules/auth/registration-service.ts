@@ -4,8 +4,9 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../sms/sms-provider.js';
 import { digestChallengeCode } from './challenge-code.js';
+import { restartExpiredRegistration } from './restart-registration.js';
 import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
-import { issueVerifiedPhoneSession, type NewSession } from './session-store.js';
+import { issueVerifiedPhoneSessionInTransaction, type NewSession } from './session-store.js';
 import { verifyContact } from './verify-contact.js';
 import { classifyRegistrationError, type RegistrationDiagnostic } from './registration-diagnostic.js';
 
@@ -38,6 +39,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       catch (error) {
         // Duplicate contact is intentionally indistinguishable at the HTTP boundary.
         if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
+        await restartExpiredRegistration(pool, sms, otpKey, input, hashToken(token), now);
       }
       return token;
       } catch (error) { diagnostic?.(stage, classifyRegistrationError(error)); throw error; }
@@ -48,8 +50,10 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const flow = await findFlow(token, now);
       if (!flow) return null;
       try {
-        const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token) });
-        return verified ? await issueVerifiedPhoneSession(pool, flow.user_id, flow.contact_id, new Date(), lifetimes) : null;
+        let issued: NewSession | null = null;
+        const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token),
+          onVerified: async connection => { issued = await issueVerifiedPhoneSessionInTransaction(connection, flow.user_id, flow.contact_id, now, lifetimes); } });
+        return verified ? issued : null;
       } catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return null; throw error; }
     },
     async resend(token, ip) {

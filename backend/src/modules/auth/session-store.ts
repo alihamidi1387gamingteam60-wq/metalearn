@@ -115,29 +115,33 @@ export async function revokeAllSessions(pool: Pool, token: string, now: Date): P
   });
 }
 
-/** Issue a session only after a verified external provider response; recheck identity under lock. */
-export async function issueGoogleSession(pool: Pool, userId: string, subject: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
+/** Issue a Google session within the caller's transaction. */
+export async function issueGoogleSessionInTransaction(connection: PoolConnection, userId: string, subject: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
   if (!subject || Buffer.byteLength(subject) > 255 || !Number.isFinite(now.getTime())) throw new Error('Invalid external identity.');
   const token = newToken(), sessionId = randomUUID(), tokenId = randomUUID(), familyId = randomUUID();
   const expiresAt = new Date(now.getTime() + lifetimes.sessionSeconds * 1000);
-  return transaction(pool, async connection => {
-    const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN external_identities e ON e.user_id = u.id WHERE u.id = ? AND e.provider = 'google' AND e.provider_subject = ? FOR UPDATE", [userId, Buffer.from(subject)]);
-    if (rows[0]?.account_status !== 'active') throw new Error('External account is not active.');
-    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
-    await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
-    return { token, sessionId, userId, expiresAt };
-  });
+  const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN external_identities e ON e.user_id = u.id WHERE u.id = ? AND e.provider = 'google' AND e.provider_subject = ? FOR UPDATE", [userId, Buffer.from(subject)]);
+  if (rows[0]?.account_status !== 'active') throw new Error('External account is not active.');
+  await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
+  await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
+  return { token, sessionId, userId, expiresAt };
 }
 
-/** Issue a session after a one-use registration flow has verified this phone. */
-export async function issueVerifiedPhoneSession(pool: Pool, userId: string, contactId: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
+export async function issueGoogleSession(pool: Pool, userId: string, subject: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
+  return transaction(pool, connection => issueGoogleSessionInTransaction(connection, userId, subject, now, lifetimes));
+}
+
+/** Issue a verified-phone session on the caller's transaction, so activation and session issuance commit together. */
+export async function issueVerifiedPhoneSessionInTransaction(connection: PoolConnection, userId: string, contactId: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
   const token = newToken(), sessionId = randomUUID(), tokenId = randomUUID(), familyId = randomUUID();
   const expiresAt = new Date(now.getTime() + lifetimes.sessionSeconds * 1000);
-  return transaction(pool, async connection => {
-    const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN user_contacts c ON c.user_id = u.id WHERE u.id = ? AND c.id = ? AND c.type = 'phone' AND c.verified_at IS NOT NULL FOR UPDATE", [userId, contactId]);
-    if (rows[0]?.account_status !== 'active') throw new Error('Verified account is not active.');
-    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
-    await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
-    return { token, sessionId, userId, expiresAt };
-  });
+  const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN user_contacts c ON c.user_id = u.id WHERE u.id = ? AND c.id = ? AND c.type = 'phone' AND c.verified_at IS NOT NULL FOR UPDATE", [userId, contactId]);
+  if (rows[0]?.account_status !== 'active') throw new Error('Verified account is not active.');
+  await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
+  await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
+  return { token, sessionId, userId, expiresAt };
+}
+
+export async function issueVerifiedPhoneSession(pool: Pool, userId: string, contactId: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
+  return transaction(pool, connection => issueVerifiedPhoneSessionInTransaction(connection, userId, contactId, now, lifetimes));
 }

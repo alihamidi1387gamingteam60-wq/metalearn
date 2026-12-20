@@ -32,6 +32,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     await migrate(drizzle(pool), { migrationsFolder: './drizzle' });
     const [retired] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'user_consents'", [database]);
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
+    const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
+    assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();
       const outcomes = await Promise.all(Array.from({ length: 20 }, () => consumeRateLimit({ pool, key, scope: 'login-ip', identifier: 'test-peer', max: 5, windowMs: 60000, now })));

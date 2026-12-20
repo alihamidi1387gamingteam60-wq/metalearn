@@ -21,12 +21,10 @@ test('email routes require CSRF and a valid session and bind service calls to th
     const post = (path, body, h = headers) => fetch(`${root}/${path}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
     assert.equal((await post('email/send-code', {} , { ...headers, Cookie: cookie })).status, 401);
     assert.equal((await post('email/send-code', { userId: 'another' })).status, 400);
-    assert.equal((await post('email/add', { email: 'person@example.test', userId: 'other' })).status, 400);
-    assert.equal((await post('email/add', { email: 'person@example.test' })).status, 202);
     assert.equal((await post('email/send-code', {})).status, 202);
     assert.equal((await post('email/verify-code', { code: '654321' })).status, 400);
     assert.equal((await post('email/verify-code', { code: '123456' })).status, 200);
-    assert.deepEqual(calls, [['add', 'owner-user', '11111111-1111-4111-8111-111111111111', 'person@example.test'], ['send', 'owner-user'], ['verify', 'owner-user', '654321'], ['verify', 'owner-user', '123456']]);
+    assert.deepEqual(calls, [['send', 'owner-user'], ['verify', 'owner-user', '654321'], ['verify', 'owner-user', '123456']]);
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
 
@@ -44,32 +42,6 @@ test('email verification service records a bounded, scoped challenge and sends a
   const insert = calls.find(c => Array.isArray(c) && c[0].startsWith('INSERT INTO auth_challenges'));
   assert.equal(insert[1][1], 'user'); assert.equal(insert[1][2], 'contact');
   assert.equal(insert[1][3].includes(sent[0][1]), false);
-});
-
-test('adding email needs a recent matching session and creates only an unverified contact', async () => {
-  let eligible = true; const calls = [], sent = [];
-  const connection = {
-    async beginTransaction() { calls.push('begin'); }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); },
-    async execute(sql, args) {
-      calls.push([sql, args]);
-      if (sql.startsWith('SELECT attempts')) return [[{ attempts: 1 }], []];
-      if (sql.startsWith('SELECT s.user_id')) return [eligible ? [{ user_id: 'user' }] : [], []];
-      if (sql.startsWith('SELECT id, value FROM user_contacts')) return [[], []];
-      return [{ affectedRows: 1 }, []];
-    }
-  };
-  const pool = { async getConnection() { return connection; } };
-  const provider = { async sendVerificationCode(to, code) { sent.push([to, code]); assert.equal(calls.at(-1), 'release'); } };
-  const service = createEmailVerification(pool, provider, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
-  assert.equal(await service.add('user', '11111111-1111-4111-8111-111111111111', 'Person@example.test', '127.0.0.1'), 'accepted');
-  assert.equal(sent[0][0], 'person@example.test');
-  const insert = calls.find(c => Array.isArray(c) && c[0].startsWith('INSERT INTO user_contacts'));
-  assert.ok(insert); assert.equal(insert[0].includes('verified_at'), false);
-  const lock = calls.find(c => Array.isArray(c) && c[0].startsWith('SELECT s.user_id'));
-  assert.match(lock[0], /created_at >=/); assert.match(lock[0], /FOR UPDATE/);
-  eligible = false; sent.length = 0;
-  assert.equal(await service.add('user', '11111111-1111-4111-8111-111111111111', 'other@example.test', '127.0.0.1'), 'reauth');
-  assert.equal(sent.length, 0);
 });
 
 test('development diagnostics distinguish delivery outcomes without exposing contact or provider details', async () => {

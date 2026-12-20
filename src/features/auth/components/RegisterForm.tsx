@@ -6,9 +6,8 @@ import { useRouter } from 'next/navigation';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { registrationNextMessage } from '@/features/auth/auth-messages';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
-import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
+import { getPasswordChecks, isPasswordChecklistComplete, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
@@ -20,7 +19,6 @@ type RegisterStep = 'form' | 'otp';
 interface FormErrors {
   fullName?: string;
   phone?: string;
-  email?: string;
   password?: string;
   terms?: string;
   form?: string;
@@ -34,7 +32,6 @@ export function RegisterForm() {
   const [step, setStep] = useState<RegisterStep>('form');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -43,11 +40,9 @@ export function RegisterForm() {
 
 
   const checks = getPasswordChecks(password, confirmPassword);
-  const hasEmail = email.trim().length > 0;
   const canSubmit =
     isValidFullName(fullName)
     && isValidPhone(phone)
-    && (!hasEmail || isValidEmail(email))
     && isPasswordChecklistComplete(checks)
     && acceptedTerms;
 
@@ -59,7 +54,6 @@ export function RegisterForm() {
     if (!isValidFullName(fullName)) nextErrors.fullName = validationMessage.name(language);
     if (!phone.trim()) nextErrors.phone = AUTH_TEXT.errors.phoneRequired[language];
     else if (!isValidPhone(phone)) nextErrors.phone = AUTH_TEXT.errors.phoneInvalid[language];
-    if (hasEmail && !isValidEmail(email)) nextErrors.email = AUTH_TEXT.errors.emailInvalid[language];
     if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak[language];
     if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired[language];
 
@@ -67,9 +61,8 @@ export function RegisterForm() {
     if (Object.keys(nextErrors).length > 0) return;
 
     setSubmitting(true);
-    showToast(registrationNextMessage(language), 'info');
     try {
-      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, confirmPassword, termsAccepted: acceptedTerms });
+      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), password, confirmPassword, termsAccepted: acceptedTerms });
       setPassword(''); setConfirmPassword(''); setStep('otp');
     } catch (error) {
       const status = error instanceof AuthApiError ? error.status : 0;
@@ -96,7 +89,6 @@ export function RegisterForm() {
           <h1 className="auth-title">{AUTH_TEXT.register.verifyTitle[language]}</h1>
           <p className="auth-subtitle">{AUTH_TEXT.register.verifySubtitle[language]}</p>
         </header>
-        <p className="auth-hint">{language === 'fa' ? 'اگر ادامه ثبت‌نام ممکن نبود، می‌توانید ورود یا بازیابی حساب را امتحان کنید.' : 'If you cannot continue, try signing in or recovering your account.'}</p>
         <PhoneOtpStep
           phone={phone.trim()}
           verificationContext="registration"
@@ -153,26 +145,6 @@ export function RegisterForm() {
           required
           autoComplete="tel"
           error={errors.phone}
-          disabled={submitting}
-        />
-
-        <AuthField
-          id="register-email"
-          validate={value => !value.trim() || isValidEmail(value) ? undefined : validationMessage.email(language)}
-          name="email"
-          type="email"
-          inputMode="email"
-          dir="ltr"
-          label={AUTH_TEXT.fields.emailOptional[language]}
-          value={email}
-          onChange={value => {
-            setEmail(value);
-            if (errors.email) setErrors(previous => ({ ...previous, email: undefined }));
-          }}
-          icon="mail"
-          optional
-          autoComplete="email"
-          error={errors.email}
           disabled={submitting}
         />
 

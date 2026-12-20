@@ -5,7 +5,7 @@ import { registerAccount, InvalidRegistrationError } from '../dist/modules/auth/
 function fixture() {
   const calls = [], sent = [];
   const connection = { async beginTransaction() { calls.push('begin'); }, async execute(sql, args) { calls.push([sql, args]); return [{ affectedRows: 1 }, []]; }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); } };
-  const options = { pool: { async getConnection() { return connection; } }, sms: { async sendVerificationCode(...args) { sent.push(args); } }, key: Buffer.alloc(32, 1), now: new Date('2026-01-01Z'), input: { fullName: 'Test Person', phone: '09121234567', email: 'Person@example.test', password: 'A long test passphrase 1', confirmPassword: 'A long test passphrase 1', termsAccepted: true } };
+  const options = { pool: { async getConnection() { return connection; } }, sms: { async sendVerificationCode(...args) { sent.push(args); } }, key: Buffer.alloc(32, 1), now: new Date('2026-01-01Z'), input: { fullName: 'Test Person', phone: '09121234567', password: 'A long test passphrase 1', confirmPassword: 'A long test passphrase 1', termsAccepted: true } };
   return { calls, sent, options, connection };
 }
 test('registration inserts pending user, role and hashed credential before sending', async () => {

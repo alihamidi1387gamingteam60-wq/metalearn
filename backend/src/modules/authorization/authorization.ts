@@ -5,15 +5,15 @@ import { readAccessSession } from '../auth/session-store.js';
 import type { AuthUser } from '../auth/password-login.js';
 
 export type Role = 'user' | 'teacher' | 'admin' | 'owner';
-export type Permission = 'profile:read' | 'email:manage';
+export type Permission = 'profile:read' | 'email:manage' | 'contact:manage';
 export interface Principal { user: AuthUser; sessionId: string; expiresAt: Date; roles: Role[]; }
 export type PrincipalResolver = (token: string) => Promise<Principal | null>;
 interface RoleRow extends RowDataPacket { role_id: string; }
 
 /** Explicit minimum grants only. Admin/owner do not imply teacher or other roles. */
 const rolePermissions: Readonly<Record<Role, readonly Permission[]>> = {
-  user: ['profile:read', 'email:manage'],
-  teacher: ['profile:read', 'email:manage'],
+  user: ['profile:read', 'email:manage', 'contact:manage'],
+  teacher: ['profile:read', 'email:manage', 'contact:manage'],
   admin: [],
   owner: []
 };

@@ -10,7 +10,6 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 const registration = Joi.object({
   fullName: Joi.string().max(240).custom((value, helpers) => { const n = Array.from(value.trim()).length; return n > 5 && n <= 120 ? value : helpers.error('any.invalid'); }).required(),
   phone: Joi.string().max(32).custom((value, helpers) => { const p = parsePhoneNumberFromString(value.trim(), 'IR'); return p?.country === 'IR' && p.getType() === 'MOBILE' && p.isValid() ? value : helpers.error('any.invalid'); }).required(),
-  email: Joi.string().email({ tlds: { allow: false } }).max(254).optional(),
   password: Joi.string().max(512).custom((value, helpers) => isValidPassword(value) ? value : helpers.error('any.invalid')).required(),
   confirmPassword: Joi.string().valid(Joi.ref('password')).required(),
   termsAccepted: Joi.boolean().valid(true).required(),
@@ -28,7 +27,7 @@ export function createRegistrationRoutes(service: RegistrationService, secure: b
     const { error, value } = registration.validate(req.body, { convert: false });
     if (error || Buffer.byteLength(value.password, 'utf8') > 512) {
       const field = error?.details[0]?.path[0];
-      const allowed = ['fullName', 'phone', 'email', 'password', 'confirmPassword', 'termsAccepted'];
+      const allowed = ['fullName', 'phone', 'password', 'confirmPassword', 'termsAccepted'];
       diagnostic?.('validation', typeof field === 'string' && allowed.includes(field) ? field : 'invalid_request');
       return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
     }

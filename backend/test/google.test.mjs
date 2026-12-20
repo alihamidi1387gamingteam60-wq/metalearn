@@ -139,3 +139,60 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
     assert.equal(ok.status, 200); assert.match(ok.headers.get('set-cookie'), /metalearn-session=/); assert.equal(completions, 1);
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
+
+test('only provider-verified Gmail can become an automatic verified contact', async () => {
+  const { verifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  assert.equal(verifiedGoogleGmail('Person@GMAIL.COM', true), 'person@gmail.com');
+  assert.equal(verifiedGoogleGmail('person@gmail.com', 1), 'person@gmail.com');
+  assert.equal(verifiedGoogleGmail('person@gmail.com', false), null);
+  assert.equal(verifiedGoogleGmail('person@example.test', true), null);
+  assert.equal(verifiedGoogleGmail('person@gmail.com.evil.test', true), null);
+  assert.equal(verifiedGoogleGmail(null, true), null);
+});
+
+test('Google Gmail promotion is limited to its own account and never transfers contacts on conflict', async () => {
+  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  let conflict = false, ownContacts = []; const calls = [];
+  const connection = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
+    calls.push([sql, args]);
+    if (sql.startsWith('SELECT id FROM users')) return [[{ id: 'u' }], []];
+    if (sql.startsWith('SELECT id, normalized_value')) return [ownContacts, []];
+    if (sql.startsWith('INSERT INTO user_contacts') && conflict) { const e = new Error('duplicate'); e.code = 'ER_DUP_ENTRY'; throw e; }
+    return [{ affectedRows: 1 }, []];
+  } };
+  const pool = { async getConnection() { return connection; } };
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.ok(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts') && call[1][1] === 'u'));
+  calls.length = 0; conflict = true;
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.ok(calls.includes('rollback'));
+  calls.length = 0; ownContacts = [{ id: 'own', normalized_value: Buffer.from('different@example.com'), verified_at: new Date() }];
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.equal(calls.some(call => Array.isArray(call) && /^(INSERT|UPDATE) user_contacts/.test(call[0])), false);
+  calls.length = 0;
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@example.com', true);
+  assert.equal(calls.length, 0);
+});
+
+test('new Google account stores only authoritative verified Gmail and rejects collisions atomically', async () => {
+  let row, conflict = false; const calls = [];
+  const db = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
+    calls.push([sql, args]);
+    if (sql.startsWith('SELECT subject')) return [[row], []];
+    if (sql.startsWith('SELECT u.account_status')) return [[{ account_status: 'active' }], []];
+    if (sql.startsWith('INSERT INTO user_contacts') && conflict) { const e = new Error('conflict'); e.code = 'ER_DUP_ENTRY'; throw e; }
+    return [{ affectedRows: 1 }, []];
+  } };
+  const pool = { async getConnection() { return db; } };
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), {}, 'http://localhost:4000/api/v1/auth/google/callback');
+  row = { subject: Buffer.from('sub'), display_name: 'Google user', email: 'Owner@Gmail.com', email_verified: 1 };
+  assert.ok(await service.complete('A'.repeat(43), true));
+  const insert = calls.find(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts'));
+  assert.ok(insert); assert.equal(insert[1][2], 'owner@gmail.com'); assert.ok(insert[1][4] instanceof Date);
+  calls.length = 0; conflict = true;
+  assert.equal(await service.complete('A'.repeat(43), true), null); assert.ok(calls.includes('rollback'));
+  assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO auth_sessions')), false);
+  calls.length = 0; conflict = false; row.email = 'person@external.example';
+  assert.ok(await service.complete('A'.repeat(43), true));
+  assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts')), false);
+});

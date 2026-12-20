@@ -32,7 +32,8 @@ test('protected routes verify token/session and reload roles; request data canno
   const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), false);
   const auth = { async login() { return null; } };
   const emailVerification = { async add(user, session, address) { calls.push([user, session, address]); return 'accepted'; }, async send(user) { calls.push([user]); }, async verify() { return true; } };
-  const server = createApp(['http://localhost:3000'], { accessTokens, authorization, passwordAuth: auth, emailVerification }).listen(0, '127.0.0.1');
+  const pendingContacts = { async start(user, session, type, value) { calls.push([user, session, type, value]); return 'accepted'; }, async verify(user, type) { calls.push(['verify', user, type]); return true; } };
+  const server = createApp(['http://localhost:3000'], { accessTokens, authorization, passwordAuth: auth, emailVerification, pendingContacts }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const origin = 'http://localhost:3000', root = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -42,19 +43,21 @@ test('protected routes verify token/session and reload roles; request data canno
     const csrfCookie = csrf.headers.get('set-cookie').split(';')[0], csrfToken = (await csrf.json()).data.csrfToken;
     const accessCookie = `metalearn-access=${jwt}`;
     const headers = { Origin: origin, Cookie: `${csrfCookie}; ${accessCookie}`, 'X-CSRF-Token': csrfToken, 'Content-Type': 'application/json', 'X-User-Id': otherId, 'X-Role': 'owner' };
-    const post = body => fetch(`${root}/auth/email/add`, { method: 'POST', headers, body: JSON.stringify(body) });
+    const post = body => fetch(`${root}/auth/contact/start`, { method: 'POST', headers, body: JSON.stringify(body) });
     assert.equal((await fetch(`${root}/me`)).status, 401);
     assert.equal((await fetch(`${root}/me`, { headers: { Cookie: 'metalearn-access=forged' } })).status, 401);
     const me = await fetch(`${root}/me`, { headers });
     assert.equal(me.status, 200); assert.equal((await me.json()).data.user.id, userId);
-    assert.equal((await post({ email: 'person@example.test', userId: otherId })).status, 400);
-    assert.equal((await post({ email: 'person@example.test' })).status, 202);
-    assert.deepEqual(calls[0], [userId, sessionId, 'person@example.test']);
+    assert.equal((await post({ type: 'email', value: 'person@example.test', userId: otherId })).status, 400);
+    assert.equal((await post({ type: 'email', value: 'person@example.test' })).status, 202);
+    assert.deepEqual(calls[0], [userId, sessionId, 'email', 'person@example.test']);
+    const verify = await fetch(`${root}/auth/contact/verify`, { method: 'POST', headers, body: JSON.stringify({ type: 'email', code: '123456' }) });
+    assert.equal(verify.status, 200); assert.deepEqual(calls[1], ['verify', userId, 'email']);
     roles = ['admin']; assert.equal((await fetch(`${root}/me`, { headers })).status, 403);
     roles = ['teacher']; assert.equal((await fetch(`${root}/me`, { headers })).status, 200);
-    roles = ['unrecognized']; assert.equal((await post({ email: 'person@example.test' })).status, 403);
+    roles = ['unrecognized']; assert.equal((await post({ type: 'email', value: 'person@example.test' })).status, 403);
     roles = ['user']; active = false; assert.equal((await fetch(`${root}/me`, { headers })).status, 401);
-    active = true; dbFailure = true; const failed = await post({ email: 'person@example.test' });
-    assert.equal(failed.status, 500); assert.equal((await failed.text()).includes('private'), false); assert.equal(calls.length, 1);
+    active = true; dbFailure = true; const failed = await post({ type: 'email', value: 'person@example.test' });
+    assert.equal(failed.status, 500); assert.equal((await failed.text()).includes('private'), false); assert.equal(calls.length, 2);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

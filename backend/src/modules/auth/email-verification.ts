@@ -1,18 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import Joi from 'joi';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { EmailProvider } from '../email/email-provider.js';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 import { digestChallengeCode, generateChallengeCode } from './challenge-code.js';
 import { verifyContact } from './verify-contact.js';
 
-export type EmailVerificationDiagnostic = (event: 'send_limited' | 'send_no_unverified_contact' | 'send_provider_accepted' | 'send_provider_error' | 'add_limited' | 'add_existing_or_duplicate' | 'add_reauth' | 'add_provider_accepted' | 'add_provider_error') => void;
+export type EmailVerificationDiagnostic = (event: 'send_limited' | 'send_no_unverified_contact' | 'send_provider_accepted' | 'send_provider_error') => void;
 
 interface Contact extends RowDataPacket { id: string; value: string; }
-interface SessionRow extends RowDataPacket { user_id: string; }
 interface Challenge extends RowDataPacket { id: string; contact_id: string; }
 export interface EmailVerification {
-  add(userId: string, sessionId: string, address: string, ip: string): Promise<'accepted' | 'reauth'>;
   send(userId: string, ip: string): Promise<void>;
   verify(userId: string, code: string, ip: string): Promise<boolean>;
 }
@@ -26,42 +23,6 @@ export function createEmailVerification(pool: Pool, email: EmailProvider, otpKey
     return a && b;
   }
   return {
-    async add(userId, sessionId, address, ip) {
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) { diagnostic?.('add_reauth'); return 'reauth'; }
-      const normalized = address.trim().toLowerCase();
-      if (Joi.string().email({ tlds: { allow: false } }).max(254).required().validate(normalized).error) throw new Error('Invalid email address.');
-      const now = new Date();
-      const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-ip', identifier: ip, max: 20, windowMs: 900000, now });
-      const userOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-user', identifier: userId, max: 5, windowMs: 900000, now });
-      const targetOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-contact', identifier: normalized, max: 5, windowMs: 3600000, now });
-      if (!ipOk || !userOk || !targetOk) { diagnostic?.('add_limited'); return 'accepted'; }
-      const contactId = randomUUID(), challengeId = randomUUID(), code = generateChallengeCode();
-      const digest = digestChallengeCode(otpKey, { challengeId, contactId, purpose: 'email_verification' }, code);
-      const connection = await pool.getConnection();
-      let deliver = false;
-      try {
-        await connection.beginTransaction();
-        try {
-          // Session creation is the recent-auth event. Refresh does not extend this window.
-          const [sessions] = await connection.execute<SessionRow[]>("SELECT s.user_id FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.status = 'active' AND s.expires_at > ? AND s.created_at >= ? AND u.account_status = 'active' FOR UPDATE", [sessionId, now, new Date(now.getTime() - 600000)]);
-          if (!sessions[0] || sessions[0].user_id !== userId) { await connection.rollback(); diagnostic?.('add_reauth'); return 'reauth'; }
-          const [existing] = await connection.execute<Contact[]>("SELECT id, value FROM user_contacts WHERE user_id = ? AND type = 'email' LIMIT 1 FOR UPDATE", [userId]);
-          if (!existing[0]) {
-            await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, is_primary) VALUES (?, ?, 'email', ?, ?, 0)", [contactId, userId, normalized, Buffer.from(normalized)]);
-            await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'email_verification', ?, ?, 0, 5)", [challengeId, userId, contactId, Buffer.from(digest), new Date(now.getTime() + 600000)]);
-            deliver = true;
-          }
-          if (existing[0]) diagnostic?.('add_existing_or_duplicate');
-          await connection.commit();
-        } catch (error) {
-          try { await connection.rollback(); } catch { /* Preserve original failure. */ }
-          if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY') { diagnostic?.('add_existing_or_duplicate'); return 'accepted'; }
-          throw error;
-        }
-      } finally { connection.release(); }
-      if (deliver) { try { await email.sendVerificationCode(normalized, code); diagnostic?.('add_provider_accepted'); } catch { diagnostic?.('add_provider_error'); } }
-      return 'accepted';
-    },
     async send(userId, ip) {
       const now = new Date();
       if (!await allowed(userId, ip, now, 'send')) { diagnostic?.('send_limited'); return; }
