@@ -1,0 +1,160 @@
+/* Floating corner button with a drawer (see FloatingDock.tsx). `data-open` is set by components/ui/floating-dock/floating-dock.js. */
+
+.floating-dock {
+  --floating-dock-size: 54px;
+  position: fixed;
+  z-index: 11; /* above the site header's level, under the dialogs */
+  bottom: var(--floating-dock-offset, 22px);
+  /*
+   * Beside the page container, not the window edge: on a very wide (or zoomed-out)
+   * window the button stays next to the content instead of drifting away from it.
+   * Without `--page-container`, or while the window is no wider than the container,
+   * it keeps its plain offset from the edge.
+   */
+  inset-inline-end: max(
+    var(--floating-dock-offset, 22px),
+    calc((100% - var(--page-container, 100%)) / 2 - var(--floating-dock-size) - var(--page-container-gap, 18px))
+  );
+}
+
+.floating-dock__trigger {
+  display: block;
+  width: var(--floating-dock-size);
+  height: var(--floating-dock-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The disc: it floats up and down while the button's hit area stays put. */
+.floating-dock__float {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--page-bg) 93%, var(--text));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  color: var(--accent);
+  transition: border-color 0.3s, box-shadow 0.3s;
+  animation: floating-dock-float 3.6s ease-in-out infinite alternate;
+}
+
+.floating-dock__icon {
+  display: block;
+  font-size: calc(var(--floating-dock-size) * 0.5);
+  animation: floating-dock-spin 11s linear infinite;
+}
+
+@keyframes floating-dock-float {
+  from {
+    transform: translateY(3px);
+  }
+
+  to {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes floating-dock-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.floating-dock__trigger:focus-visible .floating-dock__float,
+.floating-dock[data-open='true'] .floating-dock__float {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), 0 0 22px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/*
+ * The drawer: anchored above the button, on the window-edge side. Closed, it is
+ * clipped from the top down to nothing and pushed a little into the button, so
+ * opening looks like a drawer sliding up out of it. The bottom padding is an
+ * invisible bridge that keeps the hover alive between the button and the tray.
+ */
+.floating-dock__panel {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-end: 0;
+  padding-bottom: 12px;
+  visibility: hidden;
+  opacity: 0;
+  clip-path: inset(100% 0 0 0);
+  transform: translateY(14px);
+  transition: clip-path 0.3s ease, transform 0.3s ease, opacity 0.2s ease, visibility 0s 0.3s;
+}
+
+.floating-dock[data-open='true'] .floating-dock__panel,
+.floating-dock:has(:focus-visible) .floating-dock__panel {
+  visibility: visible;
+  opacity: 1;
+  clip-path: inset(-40px);
+  transform: none;
+  transition: clip-path 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s;
+}
+
+@media (hover: hover) {
+  .floating-dock:hover .floating-dock__panel {
+    visibility: visible;
+    opacity: 1;
+    clip-path: inset(-40px);
+    transform: none;
+    transition: clip-path 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s;
+  }
+
+  .floating-dock:hover .floating-dock__float {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 30px rgba(0, 0, 0, 0.4), 0 0 26px color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+}
+
+.floating-dock__tray {
+  display: flex;
+  flex-direction: column; /* controls stacked: the first one on top */
+  align-items: center;
+  gap: 6px;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)),
+    color-mix(in srgb, var(--page-bg) 78%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 16px 36px rgba(0, 0, 0, 0.42);
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+
+@media (max-width: 680px) {
+  .floating-dock {
+    --floating-dock-size: 48px;
+    --floating-dock-offset: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-dock__float,
+  .floating-dock__icon {
+    animation: none;
+  }
+
+  .floating-dock__panel,
+  .floating-dock[data-open='true'] .floating-dock__panel,
+  .floating-dock:has(:focus-visible) .floating-dock__panel,
+  .floating-dock:hover .floating-dock__panel {
+    transition: none;
+  }
+}
+
+@media print {
+  .floating-dock {
+    display: none;
+  }
+}

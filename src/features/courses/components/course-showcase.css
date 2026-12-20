@@ -1,0 +1,81 @@
+/* Courses showcase — see CourseShowcase.tsx. */
+.course-showcase {
+  display: grid;
+  gap: 30px;
+  min-width: 0;
+}
+
+/* Scroll-reveal wrappers (components/ui/reveal/scroll-reveal.js): they stay mounted while the panel is swapped. */
+.course-showcase__filters,
+.course-showcase__stage {
+  min-width: 0;
+}
+
+.course-showcase__panel {
+  min-width: 0;
+  animation: course-showcase-in 0.45s cubic-bezier(0.22, 0.8, 0.26, 1) both;
+}
+
+@keyframes course-showcase-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/*
+ * Exactly four cards on a desktop, three on a small laptop, two on a tablet and
+ * one (with a peek of the next) on a phone. A percentage is relative to the
+ * carousel width, so the row always ends flush with the container.
+ */
+.course-showcase__carousel {
+  --carousel-gap: 18px;
+  --carousel-slide-width: calc((100% - 3 * var(--carousel-gap)) / 4);
+}
+
+@media (max-width: 1100px) {
+  .course-showcase__carousel {
+    --carousel-slide-width: calc((100% - 2 * var(--carousel-gap)) / 3);
+  }
+}
+
+.course-showcase__empty {
+  margin: 0;
+  padding: 34px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .course-showcase__carousel {
+    --carousel-slide-width: calc((100% - var(--carousel-gap)) / 2);
+  }
+}
+
+@media (max-width: 680px) {
+  .course-showcase {
+    gap: 22px;
+  }
+
+  .course-showcase__carousel {
+    /* A percentage is relative to the carousel width: the next card peeks in. */
+    --carousel-slide-width: min(84%, 320px);
+    --carousel-gap: 14px;
+  }
+}
+
+/* Very small phones: the card takes almost the whole row so its footer keeps one line. */
+@media (max-width: 359px) {
+  .course-showcase__carousel {
+    --carousel-slide-width: 96%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-showcase__panel {
+    animation: none;
+  }
+}

@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# next.js / build output
+.next/
+out/
+build/
+dist/
+next-env.d.ts
+*.tsbuildinfo
+
+# tooling
+coverage/
+.turbo/
+.vercel/
+
+# environment
+.env*
+!.env.example
+
+# os / editor
+.DS_Store
+Thumbs.db

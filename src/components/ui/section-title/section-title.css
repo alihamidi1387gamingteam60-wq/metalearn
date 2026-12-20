@@ -1,0 +1,72 @@
+/* Section title (see SectionTitle.tsx): coloured first word + a line that travels under it. */
+
+.section-title__lead {
+  position: relative;
+  display: inline-block; /* the word and its line never break apart */
+  color: var(--section-title-accent, var(--accent));
+}
+
+/* Window the line travels through: it clips the line before the first letter and after the last. */
+.section-title__trail {
+  position: absolute;
+  right: 0;
+  bottom: -0.17em; /* clear of the letters that hang below the line of text */
+  left: 0;
+  height: 11px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/*
+ * The line: as wide as the word, bright at its head (left end) and fading towards its tail.
+ * It enters at the first letter, covers the word, then leaves past the last letter.
+ * Only `transform` is animated, so the work stays on the compositor.
+ */
+.section-title__trail::before {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 5px 50%, #fff 0 1.4px, color-mix(in srgb, var(--section-title-accent, var(--accent)) 75%, transparent) 2.6px, transparent 5.5px),
+    linear-gradient(to left, transparent, var(--section-title-accent, var(--accent)) 72%) center / 100% 3px no-repeat;
+  border-radius: 999px;
+  content: '';
+  transform: translateX(101%);
+  animation: section-title-rocket var(--section-title-period, 3s) infinite;
+}
+
+/* Right-to-left text: first letter on the right, so the line flies right → left. */
+@keyframes section-title-rocket {
+  0% {
+    transform: translateX(101%);
+    animation-timing-function: cubic-bezier(0.16, 0.84, 0.3, 1);
+  }
+
+  42%,
+  58% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0.3);
+  }
+
+  80%,
+  100% {
+    transform: translateX(-101%);
+  }
+}
+
+/* Left-to-right text: mirror the window, the same flight then runs left → right. */
+[dir='ltr'] .section-title__trail {
+  scale: -1 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-title__trail::before {
+    transform: none;
+    animation: none;
+  }
+}
+
+@media print {
+  .section-title__trail {
+    display: none;
+  }
+}

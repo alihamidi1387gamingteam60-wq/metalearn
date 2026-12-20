@@ -1,0 +1,135 @@
+/* Site logo: the monogram tile. Colours come from the theme variables. */
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+/* Same size, radius and tint as the theme button at the other end of the header. */
+.brand__tile {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 27%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
+}
+
+/* A sheen that crosses the tile once on hover. */
+.brand__tile::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 34%, color-mix(in srgb, var(--accent) 26%, transparent) 50%, transparent 66%);
+  content: '';
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+
+.brand:hover .brand__tile,
+.brand:focus-visible .brand__tile {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.brand:hover .brand__tile::after,
+.brand:focus-visible .brand__tile::after {
+  transform: translateX(130%);
+  transition: transform 0.7s cubic-bezier(0.3, 0.6, 0.3, 1);
+}
+
+/* ---- monogram ---- */
+
+.brand-mark {
+  display: block;
+  overflow: visible;
+}
+
+.brand-mark__line,
+.brand-mark__spark,
+.brand-mark__bar {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The line draws itself once when the page opens (path length is normalised to 1). */
+.brand-mark__line {
+  stroke: var(--accent);
+  stroke-width: 1.9;
+  stroke-dasharray: 1;
+  filter: drop-shadow(0 0 3.5px color-mix(in srgb, var(--accent) 50%, transparent));
+  animation: brand-mark-draw 1.1s cubic-bezier(0.6, 0.05, 0.2, 1) 0.3s backwards;
+}
+
+/* A short bright dash that runs along the line on hover; parked before the start otherwise. */
+.brand-mark__spark {
+  stroke: #fff;
+  stroke-width: 1.9;
+  stroke-dasharray: 0.16 2;
+  stroke-dashoffset: 0.2;
+  opacity: 0;
+}
+
+.brand:hover .brand-mark__spark,
+.brand:focus-visible .brand-mark__spark {
+  stroke-dashoffset: -1.08; /* past the end, round cap included */
+  opacity: 0.95;
+  transition: stroke-dashoffset 0.75s cubic-bezier(0.45, 0.1, 0.3, 1), opacity 0.1s;
+}
+
+.brand-mark__bar {
+  stroke: var(--accent);
+  stroke-width: 1.7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: brand-mark-bar 0.45s ease-out 1.15s backwards, brand-mark-pulse 3.2s ease-in-out 1.7s infinite;
+}
+
+@keyframes brand-mark-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes brand-mark-bar {
+  from { opacity: 0; transform: scaleX(0); }
+}
+
+@keyframes brand-mark-pulse {
+  50% { opacity: 0.5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-mark__line,
+  .brand-mark__bar {
+    animation: none;
+  }
+
+  .brand__tile,
+  .brand__tile::after,
+  .brand:hover .brand__tile::after,
+  .brand:focus-visible .brand__tile::after,
+  .brand:hover .brand-mark__spark,
+  .brand:focus-visible .brand-mark__spark {
+    transition: none;
+  }
+
+  .brand__tile::after,
+  .brand-mark__spark {
+    display: none;
+  }
+}
