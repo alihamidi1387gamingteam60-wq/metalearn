@@ -19,7 +19,7 @@ export function SiteHeader() {
           {NAV_SECTIONS.map(section => (
             <a key={section.id} href={`#${section.id}`} data-fa={section.label.fa} data-en={section.label.en}>{section.label.fa}</a>
           ))}
-          {/* Stroke of the hover effect; the path is written by components/layout/scribble-loop.js. */}
+          {/* Stroke of the hover effect; the path is written by components/layout/scribble-loop.ts. */}
           <svg className="nav-scribble" aria-hidden="true" focusable="false">
             <g>
               <path className="nav-scribble__glow" />

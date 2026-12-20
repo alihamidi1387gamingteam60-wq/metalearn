@@ -6,8 +6,9 @@ import type { CarouselHandle, CarouselLabels } from '@/components/ui/carousel/Ca
 import { FilterTabs, filterTabId } from '@/components/ui/filter-tabs/FilterTabs';
 import { COURSE_SELECT_EVENT } from '@/features/courses/course-events';
 import type { CourseSelectDetail } from '@/features/courses/course-events';
+import { COURSE_CATEGORIES, COURSES } from '@/features/courses/courses.data';
 import { COURSE_STRINGS, slidePosition } from '@/features/courses/courses.i18n';
-import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal.js';
+import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal';
 import { ALL_CATEGORIES } from '@/features/courses/types';
 import type { Course, CourseCategory } from '@/features/courses/types';
 import { useLocale } from '@/hooks/use-locale';
@@ -15,8 +16,9 @@ import { CourseCard } from './CourseCard';
 import './course-showcase.css';
 
 export interface CourseShowcaseProps {
-  courses: readonly Course[];
-  categories: readonly CourseCategory[];
+  /** Defaults to the bundled catalogue so the server does not duplicate it in the RSC payload. */
+  courses?: readonly Course[];
+  categories?: readonly CourseCategory[];
   /** Unique prefix for element ids, so several showcases can share a page. */
   id?: string;
   /** Milliseconds between automatic slides; `0` turns autoplay off. */
@@ -33,8 +35,8 @@ const HIGHLIGHT_MS = 2000;
  * part of the page asks for it through `selectCourse()`.
  */
 export function CourseShowcase({
-  courses,
-  categories,
+  courses = COURSES,
+  categories = COURSE_CATEGORIES,
   id = 'courses',
   autoplayInterval = 4000,
   hideEmptyCategories = false
@@ -85,9 +87,10 @@ export function CourseShowcase({
     return () => window.clearTimeout(timer);
   }, [courses, reveal]);
 
-  // The showcase may mount after the page-wide reveal pass: register its own elements (safe to repeat).
+  // The showcase may mount after the page-wide reveal pass: register its own elements and clean up on unmount.
   useEffect(() => {
-    if (rootRef.current) initScrollReveal(rootRef.current);
+    if (!rootRef.current) return;
+    return initScrollReveal(rootRef.current);
   }, []);
 
   return (

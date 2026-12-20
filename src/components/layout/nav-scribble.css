@@ -1,5 +1,5 @@
 /*
- * Scribble loop behind the header links (see components/layout/scribble-loop.js).
+ * Scribble loop behind the header links (see components/layout/scribble-loop.ts).
  * The script adds `.has-scribble` to the link row on devices with a mouse and a wide
  * enough header; everywhere else the links keep their plain underline hover.
  */

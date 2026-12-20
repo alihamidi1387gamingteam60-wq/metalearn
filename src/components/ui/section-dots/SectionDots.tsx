@@ -20,7 +20,7 @@ export type SectionDotsProps = {
  * in Persian, left in English): one dot per section, the section on screen is
  * highlighted and named, a click scrolls to it.
  *
- * The markup is static; `initSectionDots()` (components/ui/section-dots/section-dots.js)
+ * The markup is static; `initSectionDots()` (components/ui/section-dots/section-dots.ts)
  * follows the scroll position. Below 1024px of width (or 480px of height) the
  * navigation does not exist: it is not displayed and nothing is measured.
  *

@@ -5,7 +5,7 @@ import './site-settings.css';
 /**
  * Site settings — language and colour theme — behind the floating gear in the
  * bottom corner of the window. The two buttons are driven by
- * features/theme/theme-language.js through their ids.
+ * features/theme/theme-language.ts through their ids.
  */
 export function SiteSettings() {
   return (

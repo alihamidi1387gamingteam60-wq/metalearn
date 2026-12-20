@@ -1,3 +1,6 @@
+import { onLanguageChange } from '@/lib/events';
+import type { Cleanup } from '@/lib/events';
+
 /** Same condition as the media query in section-dots.css, negated. */
 const FITS_QUERY = '(min-width: 1024px) and (min-height: 480px)';
 /**
@@ -13,49 +16,37 @@ const TRAVEL_TIME = 3000;
 /** How long the name of a newly reached section stays open, in ms. */
 const ANNOUNCE_TIME = 1500;
 
-const started = new WeakSet();
+const started = new WeakSet<HTMLElement>();
 
 /**
  * Drives one dots navigation: marks the dot of the section on screen
  * (`aria-current`), shows the navigation once the page has left its gate
  * section (`data-visible`) and names a section when it is reached. Scrolling
  * itself is left to the links (`href="#id"`).
- *
- * "The section on screen" is the one that fills the most of what it could fill:
- * its visible height divided by its own height (or by the window, when it is
- * taller). A short section therefore owns the screen as soon as most of it has
- * come in, and keeps it until most of it has left — wherever it sits in the
- * window, and whether the page was scrolled or jumped to it. At the very end of
- * the page the last section owns the screen, however little room it had to move up.
- *
- * A click on a link to a section (a dot, the header menu) is remembered: once
- * that section is whole on screen it owns the dot until the page is scrolled
- * away from it — so on a tall window, where two sections fit together, the dot
- * that was clicked is the one that lights up.
- *
- * One measurement per animation frame while scrolling (a handful of
- * `getBoundingClientRect()` reads, no writes in between), and nothing at all
- * while the navigation does not fit.
- *
- * @param {HTMLElement} nav the `[data-section-dots]` element rendered by `<SectionDots>`
  */
-function runSectionDots(nav) {
-  const links = new Map();
-  for (const link of nav.querySelectorAll('a[data-section]')) links.set(link.dataset.section, link);
-  const sections = [...links.keys()].map(id => document.getElementById(id)).filter(Boolean);
+function runSectionDots(nav: HTMLElement): Cleanup {
+  const links = new Map<string, HTMLAnchorElement>();
+  for (const link of nav.querySelectorAll<HTMLAnchorElement>('a[data-section]')) {
+    const sectionId = link.dataset.section;
+    if (sectionId) links.set(sectionId, link);
+  }
+  const sections = [...links.keys()]
+    .map(id => document.getElementById(id))
+    .filter((element): element is HTMLElement => element !== null);
   const gateId = nav.dataset.showAfter || null;
   const fits = window.matchMedia(FITS_QUERY);
+  const controller = new AbortController();
+  const { signal } = controller;
 
-  let current = null;
-  /** Section asked for by a click, and whether the scroll has brought it whole on screen yet. */
-  let wanted = null;
+  let current: string | null = null;
+  let wanted: string | null = null;
   let wantedReached = false;
   let wantedTimer = 0;
   let announceTimer = 0;
   let frame = 0;
   let listening = false;
 
-  function announce(link) {
+  function announce(link: HTMLAnchorElement | undefined): void {
     window.clearTimeout(announceTimer);
     for (const other of links.values()) delete other.dataset.announce;
     if (!link || nav.dataset.visible !== 'true') return;
@@ -63,13 +54,13 @@ function runSectionDots(nav) {
     announceTimer = window.setTimeout(() => delete link.dataset.announce, ANNOUNCE_TIME);
   }
 
-  function setVisible(visible) {
+  function setVisible(visible: boolean): boolean {
     if ((nav.dataset.visible === 'true') === visible) return false;
     nav.dataset.visible = String(visible);
     return true;
   }
 
-  function setCurrent(id) {
+  function setCurrent(id: string): void {
     const changed = id !== current;
     if (changed) {
       current = id;
@@ -82,10 +73,17 @@ function runSectionDots(nav) {
     if (changed || shown) announce(links.get(id));
   }
 
-  function measure() {
+  function forgetWanted(): void {
+    window.clearTimeout(wantedTimer);
+    wantedTimer = 0;
+    wanted = null;
+    wantedReached = false;
+  }
+
+  function measure(): void {
     frame = 0;
     const bottom = window.innerHeight;
-    let best = null;
+    let best: HTMLElement | null = null;
     let bestShare = 0;
     let wantedShare = 0;
     for (const section of sections) {
@@ -116,16 +114,15 @@ function runSectionDots(nav) {
     else if (best) setCurrent(best.id);
   }
 
-  function forgetWanted() {
-    window.clearTimeout(wantedTimer);
-    wanted = null;
-    wantedReached = false;
+  function schedule(): void {
+    if (!frame) frame = window.requestAnimationFrame(measure);
   }
 
   /** A click on any link to one of the sections (`href="#id"`), wherever the link is on the page. */
-  function onLinkClick(event) {
-    const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
-    const id = link ? link.getAttribute('href').slice(1) : '';
+  function onLinkClick(event: MouseEvent): void {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+    const href = link?.getAttribute('href');
+    const id = href ? href.slice(1) : '';
     if (!id || !links.has(id)) return;
     forgetWanted();
     wanted = id;
@@ -136,43 +133,55 @@ function runSectionDots(nav) {
     schedule();
   }
 
-  function schedule() {
-    if (!frame) frame = window.requestAnimationFrame(measure);
+  function stopListening(): void {
+    if (!listening) return;
+    listening = false;
+    window.removeEventListener('scroll', schedule);
+    window.removeEventListener('resize', schedule);
+    document.removeEventListener('click', onLinkClick);
+    forgetWanted();
   }
 
-  function update() {
+  function update(): void {
     if (fits.matches && !listening) {
       listening = true;
       window.addEventListener('scroll', schedule, { passive: true });
       window.addEventListener('resize', schedule, { passive: true });
       document.addEventListener('click', onLinkClick);
     } else if (!fits.matches && listening) {
-      listening = false;
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      document.removeEventListener('click', onLinkClick);
-      forgetWanted();
+      stopListening();
     }
     if (fits.matches) schedule();
     else if (gateId) setVisible(false);
   }
 
-  fits.addEventListener('change', update);
+  fits.addEventListener('change', update, { signal });
   // Section heights change with the language (text length) and once fonts and images are in.
-  document.addEventListener('portfolio:languagechange', schedule);
-  window.addEventListener('load', schedule, { once: true });
+  onLanguageChange(schedule, signal);
+  window.addEventListener('load', schedule, { once: true, signal });
   update();
+
+  return () => {
+    controller.abort();
+    stopListening();
+    window.clearTimeout(announceTimer);
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
+    started.delete(nav);
+  };
 }
 
 /**
  * Starts every `<SectionDots>` under `root` that is not running yet.
- *
- * @param {ParentNode} [root]
  */
-export function initSectionDots(root = document) {
-  for (const nav of root.querySelectorAll('[data-section-dots]')) {
+export function initSectionDots(root: ParentNode = document): Cleanup {
+  const cleanups: Cleanup[] = [];
+  for (const nav of root.querySelectorAll<HTMLElement>('[data-section-dots]')) {
     if (started.has(nav)) continue;
     started.add(nav);
-    runSectionDots(nav);
+    cleanups.push(runSectionDots(nav));
   }
+  return () => {
+    for (const cleanup of cleanups) cleanup();
+  };
 }

@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-/* Scroll-reveal wrappers (components/ui/reveal/scroll-reveal.js): they stay mounted while the panel is swapped. */
+/* Scroll-reveal wrappers (components/ui/reveal/scroll-reveal.ts): they stay mounted while the panel is swapped. */
 .course-showcase__filters,
 .course-showcase__stage {
   min-width: 0;

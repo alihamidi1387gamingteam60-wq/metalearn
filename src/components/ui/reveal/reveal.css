@@ -1,6 +1,6 @@
 /*
  * Scroll reveal — resting state only; the movement is played by
- * components/ui/reveal/scroll-reveal.js, which sets `data-reveal-state="in"` on an
+ * components/ui/reveal/scroll-reveal.ts, which sets `data-reveal-state="in"` on an
  * element (or on its group) while it is inside the reading band of the window.
  *
  *   <h2 data-reveal="start">            comes in from the side the text starts on

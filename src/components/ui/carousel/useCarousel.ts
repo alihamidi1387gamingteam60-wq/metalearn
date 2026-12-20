@@ -55,6 +55,7 @@ export function useCarousel({ count, direction, loop, autoplayInterval }: UseCar
     frame: 0,
     lastFrameTime: 0,
     autoplayTimer: 0,
+    suppressClickTimer: 0,
     reducedMotion: false,
     // pause sources
     hovered: false,
@@ -252,6 +253,8 @@ export function useCarousel({ count, direction, loop, autoplayInterval }: UseCar
       document.removeEventListener('visibilitychange', startAutoplay);
       viewport.removeEventListener('scroll', resetScroll);
       stopAutoplay();
+      window.clearTimeout(state.suppressClickTimer);
+      state.suppressClickTimer = 0;
       cancelAnimationFrame(state.frame);
       state.frame = 0;
     };
@@ -315,7 +318,11 @@ export function useCarousel({ count, direction, loop, autoplayInterval }: UseCar
 
     // The click that follows a drag must not activate links or buttons inside a slide.
     state.suppressClick = true;
-    window.setTimeout(() => { state.suppressClick = false; }, 0);
+    window.clearTimeout(state.suppressClickTimer);
+    state.suppressClickTimer = window.setTimeout(() => {
+      state.suppressClickTimer = 0;
+      state.suppressClick = false;
+    }, 0);
     moveTo(target);
   }, [moveTo]);
 

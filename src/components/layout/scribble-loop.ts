@@ -11,8 +11,9 @@
  *  - the animation loop runs only while the stroke is moving and stops at rest;
  *  - geometry is re-measured by a ResizeObserver, not polled.
  */
+import { onLanguageChange } from '@/lib/events';
+import type { Cleanup } from '@/lib/events';
 
-const EVENT_LANGUAGE = 'portfolio:languagechange';
 const ENABLED_QUERY = '(min-width: 681px) and (hover: hover) and (pointer: fine)'; // 681px: above the phone menu breakpoint
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -34,7 +35,7 @@ const SHAPE = {
   wobble: 0.7, // hand-drawn irregularity, 0 = perfect ellipse
   connectorSag: 0.15,
   seed: 7
-};
+} as const;
 
 const LOOP_POINTS = 64;
 const LEAD_POINTS = 10;
@@ -47,12 +48,46 @@ const TIMING = {
   move: 520, // travelling to the neighbouring item
   skipExtra: 0.3, // extra share of `move` per additional item skipped
   stretch: 0.14 // how far the rear end lags behind the front, as a share of the travel time
-};
+} as const;
 
-const clamp = (value, min, max) => (value < min ? min : value > max ? max : value);
+type Point = readonly [number, number];
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface Exit {
+  point: Point;
+  direction: Point;
+}
+
+interface Chain {
+  data: string;
+  bounds: number[];
+  total: number;
+}
+
+interface TweenEnd {
+  fromU: number;
+  toU: number;
+  start: number;
+  duration: number;
+  velocity: number;
+}
+
+export interface ScribbleLoopOptions {
+  itemSelector?: string;
+  svgSelector?: string;
+  activeClass?: string;
+}
+
+const clamp = (value: number, min: number, max: number): number => (value < min ? min : value > max ? max : value);
 
 /** Small seeded generator, so every item keeps its own wobble between rebuilds. */
-function createRandom(seed) {
+function createRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -63,12 +98,23 @@ function createRandom(seed) {
   };
 }
 
-function normalize(x, y) {
+function normalize(x: number, y: number): Point {
   const length = Math.hypot(x, y) || 1;
   return [x / length, y / length];
 }
 
-function pushQuadratic(xs, ys, ax, ay, cx, cy, bx, by, steps, skipFirst) {
+function pushQuadratic(
+  xs: number[],
+  ys: number[],
+  ax: number,
+  ay: number,
+  cx: number,
+  cy: number,
+  bx: number,
+  by: number,
+  steps: number,
+  skipFirst: boolean
+): void {
   for (let i = skipFirst ? 1 : 0; i <= steps; i++) {
     const t = i / steps;
     const u = 1 - t;
@@ -77,7 +123,15 @@ function pushQuadratic(xs, ys, ax, ay, cx, cy, bx, by, steps, skipFirst) {
   }
 }
 
-function pushCubic(xs, ys, a, b, c, d, steps) {
+function pushCubic(
+  xs: number[],
+  ys: number[],
+  a: Point,
+  b: Point,
+  c: Point,
+  d: Point,
+  steps: number
+): void {
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
     const u = 1 - t;
@@ -94,17 +148,12 @@ function pushCubic(xs, ys, a, b, c, d, steps) {
  * Builds the stroke for a row of boxes laid out left to right.
  * Returns the path data and, in px along the path, where every item starts and ends:
  * item i spans bounds[2i] … bounds[2i + 1]; the connector to the next item follows it.
- *
- * @param {{ x: number, y: number, w: number, h: number }[]} boxes
- * @param {number} fontSize
- * @param {number} padX
- * @param {(x: number) => number} mapX final x of a point (mirrors the stroke for right-to-left rows)
  */
-function buildChain(boxes, fontSize, padX, mapX) {
-  const xs = [];
-  const ys = [];
-  const marks = []; // point index of every item start and end
-  const exits = []; // end point and direction of every item
+function buildChain(boxes: readonly Box[], fontSize: number, padX: number, mapX: (x: number) => number): Chain {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const marks: number[] = []; // point index of every item start and end
+  const exits: Exit[] = []; // end point and direction of every item
   const f = fontSize;
 
   boxes.forEach((box, index) => {
@@ -123,7 +172,7 @@ function buildChain(boxes, fontSize, padX, mapX) {
     const cosTilt = Math.cos(tilt);
     const sinTilt = Math.sin(tilt);
 
-    const at = (angle, progress) => {
+    const at = (angle: number, progress: number): Point => {
       const radius = 1
         + SHAPE.wobble * (0.035 * Math.sin(2 * angle + phase1) + 0.022 * Math.sin(3 * angle + phase2))
         + SHAPE.spiral * (progress - 0.5);
@@ -141,8 +190,8 @@ function buildChain(boxes, fontSize, padX, mapX) {
     const afterStart = at(from + 0.01, 0);
     const startTangent = normalize(afterStart[0] - start[0], afterStart[1] - start[1]);
     const lead = f * SHAPE.leadIn;
-    const entry = [start[0] - 0.6 * lead, start[1] + 0.8 * lead];
-    const entryControl = [start[0] - startTangent[0] * lead * 0.45, start[1] - startTangent[1] * lead * 0.45];
+    const entry: Point = [start[0] - 0.6 * lead, start[1] + 0.8 * lead];
+    const entryControl: Point = [start[0] - startTangent[0] * lead * 0.45, start[1] - startTangent[1] * lead * 0.45];
     const entryDirection = normalize(entryControl[0] - entry[0], entryControl[1] - entry[1]);
 
     if (index > 0) {
@@ -178,8 +227,8 @@ function buildChain(boxes, fontSize, padX, mapX) {
     const beforeEnd = at(to - 0.01, 1);
     const endTangent = normalize(end[0] - beforeEnd[0], end[1] - beforeEnd[1]);
     const curl = f * SHAPE.curl;
-    const exitControl = [end[0] + endTangent[0] * curl * 0.45, end[1] + endTangent[1] * curl * 0.45];
-    const exit = [end[0] + curl * 0.95, end[1] - curl * 0.45];
+    const exitControl: Point = [end[0] + endTangent[0] * curl * 0.45, end[1] + endTangent[1] * curl * 0.45];
+    const exit: Point = [end[0] + curl * 0.95, end[1] - curl * 0.45];
     pushQuadratic(xs, ys, end[0], end[1], exitControl[0], exitControl[1], exit[0], exit[1], CURL_POINTS, true);
     marks.push(xs.length - 1);
     exits.push({ point: exit, direction: normalize(exit[0] - exitControl[0], exit[1] - exitControl[1]) });
@@ -204,23 +253,25 @@ function buildChain(boxes, fontSize, padX, mapX) {
 
 /**
  * Attaches the effect to a row of items.
- *
- * @param {HTMLElement} container positioned element that holds the items and the `<svg>`
- * @param {{ itemSelector?: string, svgSelector?: string, activeClass?: string }} [options]
- * @returns {() => void} detach function
  */
-export function createScribbleLoop(container, { itemSelector = 'a', svgSelector = '.nav-scribble', activeClass = 'has-scribble' } = {}) {
-  const svg = container.querySelector(svgSelector);
-  const group = svg?.querySelector('g');
-  const paths = group ? [...group.querySelectorAll('path')] : [];
+export function createScribbleLoop(
+  container: HTMLElement,
+  { itemSelector = 'a', svgSelector = '.nav-scribble', activeClass = 'has-scribble' }: ScribbleLoopOptions = {}
+): Cleanup {
+  const svg = container.querySelector<SVGSVGElement>(svgSelector);
+  const group = svg?.querySelector<SVGGElement>('g') ?? null;
+  const paths = group ? [...group.querySelectorAll<SVGPathElement>('path')] : [];
   if (!svg || !group || paths.length === 0) return () => {};
 
   const enabledQuery = window.matchMedia(ENABLED_QUERY);
   const reducedQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  const controller = new AbortController();
+  const { signal } = controller;
 
-  let items = [];
-  let chain = null;
+  let items: HTMLElement[] = [];
+  let chain: Chain | null = null;
   let enabled = false;
+  let disposed = false;
   let frame = 0;
   let rebuildFrame = 0;
   let painted = false;
@@ -230,18 +281,18 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
 
   // The two ends of the visible stroke. Each is a Hermite tween along the path whose
   // endpoints are stored in chain units (item i = 2i … 2i + 1), so they survive a rebuild.
-  const head = { fromU: 0, toU: 0, start: 0, duration: 0, velocity: 0 };
-  const tail = { fromU: 0, toU: 0, start: 0, duration: 0, velocity: 0 };
+  const head: TweenEnd = { fromU: 0, toU: 0, start: 0, duration: 0, velocity: 0 };
+  const tail: TweenEnd = { fromU: 0, toU: 0, start: 0, duration: 0, velocity: 0 };
 
-  function unitToLength(unit) {
-    const last = chain.bounds.length - 1;
+  function unitToLength(unit: number, activeChain: Chain): number {
+    const last = activeChain.bounds.length - 1;
     const clamped = clamp(unit, 0, last);
     const index = Math.min(Math.floor(clamped), last - 1);
-    return chain.bounds[index] + (clamped - index) * (chain.bounds[index + 1] - chain.bounds[index]);
+    return activeChain.bounds[index] + (clamped - index) * (activeChain.bounds[index + 1] - activeChain.bounds[index]);
   }
 
-  function lengthToUnit(length) {
-    const { bounds } = chain;
+  function lengthToUnit(length: number, activeChain: Chain): number {
+    const { bounds } = activeChain;
     if (length <= bounds[0]) return 0;
     for (let index = 0; index < bounds.length - 1; index++) {
       if (length < bounds[index + 1]) return index + (length - bounds[index]) / (bounds[index + 1] - bounds[index] || 1);
@@ -249,10 +300,10 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     return bounds.length - 1;
   }
 
-  function positionOf(end, time) {
-    const to = unitToLength(end.toU);
+  function positionOf(end: TweenEnd, time: number, activeChain: Chain): number {
+    const to = unitToLength(end.toU, activeChain);
     if (end.duration <= 0 || time >= end.start + end.duration) return to;
-    const from = unitToLength(end.fromU);
+    const from = unitToLength(end.fromU, activeChain);
     if (time <= end.start) return from;
     const t = (time - end.start) / end.duration;
     const t2 = t * t;
@@ -260,7 +311,7 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     return from * (2 * t3 - 3 * t2 + 1) + to * (3 * t2 - 2 * t3) + end.velocity * end.duration * (t3 - 2 * t2 + t);
   }
 
-  function place(end, unit, time) {
+  function place(end: TweenEnd, unit: number, time: number): void {
     end.fromU = unit;
     end.toU = unit;
     end.start = time;
@@ -269,24 +320,25 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
   }
 
   /** Retargets an end from wherever it is, keeping its speed so the stroke never jerks. */
-  function aim(end, unit, duration, delay, time) {
+  function aim(end: TweenEnd, unit: number, duration: number, delay: number, time: number, activeChain: Chain): void {
     if (duration <= 0) {
       place(end, unit, time);
       return;
     }
-    const current = positionOf(end, time);
-    const velocity = (current - positionOf(end, time - 8)) / 8;
+    const current = positionOf(end, time, activeChain);
+    const velocity = (current - positionOf(end, time - 8, activeChain)) / 8;
     const moving = Math.abs(velocity) > 0.001;
-    end.fromU = lengthToUnit(current);
+    end.fromU = lengthToUnit(current, activeChain);
     end.toU = unit;
     end.duration = duration;
     end.velocity = moving ? velocity : 0;
     end.start = moving ? time : time + delay;
   }
 
-  function paint(time) {
-    const a = positionOf(tail, time);
-    const b = positionOf(head, time);
+  function paint(time: number): void {
+    if (!chain || !group) return;
+    const a = positionOf(tail, time, chain);
+    const b = positionOf(head, time, chain);
     const length = Math.abs(b - a);
     if (length < 0.5) {
       if (painted) {
@@ -305,31 +357,31 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     }
   }
 
-  function tick() {
+  function tick(): void {
     const time = performance.now();
     paint(time);
     const moving = time < head.start + head.duration || time < tail.start + tail.duration;
     frame = moving ? requestAnimationFrame(tick) : 0;
   }
 
-  function run() {
+  function run(): void {
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function show(index) {
+  function show(index: number): void {
     if (!enabled || !chain || index < 0) return;
     const time = performance.now();
     const reduced = reducedQuery.matches;
     const drawTime = reduced ? 0 : TIMING.draw;
-    const tailAt = positionOf(tail, time);
+    const tailAt = positionOf(tail, time, chain);
 
     if (hidden) {
       hidden = false;
-      if (Math.abs(positionOf(head, time) - tailAt) < 1) {
+      if (Math.abs(positionOf(head, time, chain) - tailAt) < 1) {
         // nothing on screen: draw the loop from its own start
         place(tail, 2 * index, time);
         place(head, 2 * index, time);
-        aim(head, 2 * index + 1, drawTime, 0, time);
+        aim(head, 2 * index + 1, drawTime, 0, time, chain);
         target = index;
         run();
         return;
@@ -339,32 +391,32 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     }
     if (index === target) return;
 
-    const tailUnit = lengthToUnit(tailAt);
+    const tailUnit = lengthToUnit(tailAt, chain);
     const steps = Math.max(1, Math.abs(index - (target >= 0 ? target : Math.floor(tailUnit / 2))));
     const moveTime = reduced ? 0 : TIMING.move * (1 + TIMING.skipExtra * (steps - 1));
     const lag = moveTime * TIMING.stretch;
     if (2 * index > tailUnit) {
-      aim(head, 2 * index + 1, moveTime, 0, time);
-      aim(tail, 2 * index, moveTime, lag, time);
+      aim(head, 2 * index + 1, moveTime, 0, time, chain);
+      aim(tail, 2 * index, moveTime, lag, time, chain);
     } else {
-      aim(tail, 2 * index, moveTime, 0, time);
-      aim(head, 2 * index + 1, moveTime, lag, time);
+      aim(tail, 2 * index, moveTime, 0, time, chain);
+      aim(head, 2 * index + 1, moveTime, lag, time, chain);
     }
     target = index;
     run();
   }
 
-  function hide() {
+  function hide(): void {
     if (hidden || !chain) return;
     hidden = true;
-    aim(tail, head.toU, reducedQuery.matches ? 0 : TIMING.draw, 0, performance.now());
+    aim(tail, head.toU, reducedQuery.matches ? 0 : TIMING.draw, 0, performance.now(), chain);
     run();
   }
 
-  function rebuild() {
+  function rebuild(): void {
     rebuildFrame = 0;
-    if (!enabled) return;
-    items = [...container.querySelectorAll(itemSelector)];
+    if (!enabled || disposed) return;
+    items = [...container.querySelectorAll<HTMLElement>(itemSelector)];
     if (items.length === 0) {
       chain = null;
       return;
@@ -378,7 +430,7 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
 
     // Measured in reading order: for right-to-left rows the row is mirrored here and mirrored
     // back when the path is written, so the pen always moves the way the language is written.
-    const boxes = items.map(item => ({
+    const boxes: Box[] = items.map(item => ({
       x: rightToLeft ? width - item.offsetLeft - item.offsetWidth : item.offsetLeft,
       y: item.offsetTop,
       w: item.offsetWidth,
@@ -389,44 +441,46 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     paint(performance.now());
   }
 
-  function scheduleRebuild() {
-    if (enabled && !rebuildFrame) rebuildFrame = requestAnimationFrame(rebuild);
+  function scheduleRebuild(): void {
+    if (enabled && !disposed && !rebuildFrame) rebuildFrame = requestAnimationFrame(rebuild);
   }
 
-  function indexOf(node) {
-    return node instanceof Element ? items.indexOf(node.closest(itemSelector)) : -1;
+  function indexOf(node: EventTarget | null): number {
+    if (!(node instanceof Element)) return -1;
+    const item = node.closest<HTMLElement>(itemSelector);
+    return item ? items.indexOf(item) : -1;
   }
 
-  function focusedIndex() {
+  function focusedIndex(): number {
     const active = document.activeElement;
     return active instanceof Element && container.contains(active) && active.matches(':focus-visible') ? indexOf(active) : -1;
   }
 
-  function onPointerOver(event) {
+  function onPointerOver(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
     pointerInside = true;
     const index = indexOf(event.target);
     if (index >= 0) show(index);
   }
 
-  function onPointerLeave() {
+  function onPointerLeave(): void {
     pointerInside = false;
     const index = focusedIndex();
     if (index >= 0) show(index);
     else hide();
   }
 
-  function onFocusIn() {
+  function onFocusIn(): void {
     const index = focusedIndex();
     if (index >= 0) show(index);
   }
 
-  function onFocusOut(event) {
+  function onFocusOut(event: FocusEvent): void {
     if (pointerInside || (event.relatedTarget instanceof Node && container.contains(event.relatedTarget))) return;
     hide();
   }
 
-  function setEnabled(next) {
+  function setEnabled(next: boolean): void {
     if (next === enabled) return;
     enabled = next;
     container.classList.toggle(activeClass, enabled);
@@ -442,41 +496,38 @@ export function createScribbleLoop(container, { itemSelector = 'a', svgSelector 
     target = -1;
     painted = false;
     pointerInside = false;
-    group.style.visibility = 'hidden';
+    if (group) group.style.visibility = 'hidden';
     place(head, 0, 0);
     place(tail, 0, 0);
   }
 
-  const onQueryChange = () => setEnabled(enabledQuery.matches);
   const resizeObserver = new ResizeObserver(scheduleRebuild);
   resizeObserver.observe(container);
   for (const item of container.querySelectorAll(itemSelector)) resizeObserver.observe(item);
 
-  container.addEventListener('pointerover', onPointerOver);
-  container.addEventListener('pointerleave', onPointerLeave);
-  container.addEventListener('focusin', onFocusIn);
-  container.addEventListener('focusout', onFocusOut);
-  enabledQuery.addEventListener('change', onQueryChange);
-  document.addEventListener(EVENT_LANGUAGE, scheduleRebuild);
-  document.fonts?.ready.then(scheduleRebuild);
+  container.addEventListener('pointerover', onPointerOver, { signal });
+  container.addEventListener('pointerleave', onPointerLeave, { signal });
+  container.addEventListener('focusin', onFocusIn, { signal });
+  container.addEventListener('focusout', onFocusOut, { signal });
+  enabledQuery.addEventListener('change', () => setEnabled(enabledQuery.matches), { signal });
+  onLanguageChange(scheduleRebuild, signal);
+  document.fonts?.ready.then(() => {
+    if (!disposed) scheduleRebuild();
+  });
 
   group.style.visibility = 'hidden';
   setEnabled(enabledQuery.matches);
 
   return () => {
+    disposed = true;
+    controller.abort();
     setEnabled(false);
     resizeObserver.disconnect();
-    container.removeEventListener('pointerover', onPointerOver);
-    container.removeEventListener('pointerleave', onPointerLeave);
-    container.removeEventListener('focusin', onFocusIn);
-    container.removeEventListener('focusout', onFocusOut);
-    enabledQuery.removeEventListener('change', onQueryChange);
-    document.removeEventListener(EVENT_LANGUAGE, scheduleRebuild);
   };
 }
 
 /** Scribble loop on the links of the site header. */
-export function initNavScribble() {
+export function initNavScribble(): Cleanup {
   const menu = document.getElementById('primary-links');
-  if (menu) createScribbleLoop(menu);
+  return menu ? createScribbleLoop(menu) : () => {};
 }

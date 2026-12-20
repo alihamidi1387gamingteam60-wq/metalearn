@@ -16,8 +16,10 @@ export default function HomePage() {
       <SiteHeader />
       <SectionDots sections={HOME_SECTIONS} showAfter="home" ariaLabel="بخش‌های صفحه" />
       <SiteSettings />
-      <HeroSection />
-      <PortfolioSections />
+      <main>
+        <HeroSection />
+        <PortfolioSections />
+      </main>
       <ThemeDialog />
       <CourseSearchDialog />
       <PortfolioEffects />
