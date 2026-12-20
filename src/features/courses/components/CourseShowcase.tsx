@@ -7,7 +7,7 @@ import { FilterTabs, filterTabId } from '@/components/ui/filter-tabs/FilterTabs'
 import { COURSE_SELECT_EVENT } from '@/features/courses/course-events';
 import type { CourseSelectDetail } from '@/features/courses/course-events';
 import { COURSE_STRINGS, slidePosition } from '@/features/courses/courses.i18n';
-import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal.js';
+import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal';
 import { ALL_CATEGORIES } from '@/features/courses/types';
 import type { Course, CourseCategory } from '@/features/courses/types';
 import { useLocale } from '@/hooks/use-locale';
