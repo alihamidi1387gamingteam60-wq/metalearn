@@ -1,6 +1,6 @@
 # MetaLearn backend — foundation, not a working authentication service
 
-This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, and a FarazSMS adapter. **No registration, login, OAuth, recovery, CSRF, rate limiting, session management or owner bootstrap is implemented. The existing frontend auth screens remain a mock and must not be used for real accounts.**
+This separate Node.js/TypeScript project currently contains an Express **liveness** endpoint, a preliminary Drizzle schema and generated SQL, a role seeder, an owner bootstrap CLI, challenge-code helpers, and isolated FarazSMS/Resend adapters. **No registration, login, OAuth, recovery, CSRF, rate limiting or session management is implemented. The existing frontend auth screens remain a mock and must not be used for real accounts.**
 
 ## Local setup
 
@@ -14,6 +14,14 @@ This separate Node.js/TypeScript project currently contains an Express **livenes
 `npm run db:generate` uses the TypeScript schema to generate versioned SQL and snapshots. `npm run db:check` checks migration metadata; it does **not** validate SQL against MariaDB. The initial generated SQL is **draft and untested on MariaDB 10.11**. Review the migration, database charset/collation, keys, CHECK enforcement, indexes, timezone, table ownership and missing auth workflow entities before applying. The schema requires further work for active-primary-contact uniqueness, pending registration expiration, reset grants, OAuth state and delivery outbox. Do not deploy as a completed auth schema.
 
 `npm run db:migrate` uses `DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`, not the runtime database account. It expects the named database to already exist. Database creation, privileges, backups, and execution require owner authorization. MariaDB DDL may implicitly commit; a migration failure is not guaranteed to roll back. `npm run db:seed` uses the runtime DB account to idempotently insert the four role identifiers; it creates no users and must only run after approved migrations. No migration, seeder or DB operation has been run on the owner's computer.
+
+## Owner bootstrap (not yet end-to-end verified)
+
+`npm run bootstrap:owner` requires an interactive terminal and an **existing active user with a verified contact**. It does not create accounts, passwords or contact verification. It asks for the user's UUID and an explicit confirmation; a transaction inserts the protected singleton and assigns the owner role. The roles must already be seeded and the database/migration reviewed and applied. It refuses an existing primary owner. This CLI has not been tested with MariaDB and is not a public owner-promotion API. Local machine and DB privileges remain the security boundary; never use a test contact as a verified identity. No user exists yet because registration has not been implemented.
+
+## Challenge and email helpers
+
+Challenge codes are six-digit values generated via a secure random source and bound to challenge ID, contact ID and purpose with an HMAC. Set `OTP_HMAC_SECRET` to a unique base64-encoded random key of at least 32 bytes; never store the key in Git or logs. Helpers alone do not implement expiry, single-use, transaction-safe attempt limits or throttling: these must be enforced by the future authentication service. Resend has an isolated adapter for verification/recovery emails and password-change notices, but no route calls it; sending requires local configuration, a verified sender or restricted test account. No live delivery was tested.
 
 ## SMS
 

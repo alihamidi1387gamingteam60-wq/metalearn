@@ -15,7 +15,8 @@
     "helmet": "^9.0.0",
     "joi": "^18.3.2",
     "libphonenumber-js": "^1.13.19",
-    "mysql2": "^3.27.0"
+    "mysql2": "^3.27.0",
+    "resend": "^6.50.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
@@ -37,6 +38,7 @@
     "db:check": "drizzle-kit check",
     "db:seed": "tsx src/database/seed/roles.ts",
     "db:migrate": "drizzle-kit migrate --config=drizzle.migrate.config.ts",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts"
   }
 }

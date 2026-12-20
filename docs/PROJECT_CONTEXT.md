@@ -1,6 +1,6 @@
 # MetaLearn project context
 
-Status: repository audit and proposed design, 2026-12-20. The backend now has an Express liveness endpoint, preliminary Drizzle schema/migration, role seeder and isolated SMS adapter. **No real authentication has been implemented, and the draft migration has not been applied or tested against MariaDB.** Future contributors should read this and `DESIGN_NOTES.md` before architectural changes. Where old design notes conflict internally, inspect current code and ask the owner before changing appearance.
+Status: repository audit and proposed design, 2026-12-20. The backend now has an Express liveness endpoint, preliminary Drizzle schema/migration, role seeder, unverified owner CLI, challenge-code helpers and isolated SMS/email adapters. **No real authentication has been implemented, and the draft migration has not been applied or tested against MariaDB.** Future contributors should read this and `DESIGN_NOTES.md` before architectural changes. Where old design notes conflict internally, inspect current code and ask the owner before changing appearance.
 
 ## Product and scope
 MetaLearn is intended to grow from the existing Next.js portfolio into an educational platform. Keep the root frontend intact, in the existing Git repository; add an independently managed `backend/` Express modular monolith only after configuration and authorization. No frontend relocation, workspace manager, microservices or separate role applications. Preserve RTL/LTR, theme, animations, existing controls, accessibility and SPA routing.
