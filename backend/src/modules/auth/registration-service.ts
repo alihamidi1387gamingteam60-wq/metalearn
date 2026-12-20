@@ -2,7 +2,6 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../sms/sms-provider.js';
-import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 import { digestChallengeCode } from './challenge-code.js';
 import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
 import { verifyContact } from './verify-contact.js';
@@ -32,10 +31,6 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
       if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid()) throw new InvalidRegistrationError();
       const token = randomBytes(32).toString('base64url');
-      stage = 'rate_limit';
-      const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
-      const contactAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-contact', identifier: phone.number, max: 3, windowMs: 3600000, now });
-      if (!ipAllowed || !contactAllowed) return token;
       stage = 'account_creation';
       try { await registerAccount({ pool, sms, key: otpKey, input, now, flowTokenHash: hashToken(token) }); }
       catch (error) {
@@ -48,20 +43,14 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
     async verify(token, code, ip) {
       if (!validToken(token)) return false;
       const now = new Date();
-      const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'verify-ip', identifier: ip, max: 50, windowMs: 900000, now });
-      const flowAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'verify-contact', identifier: token, max: 10, windowMs: 900000, now });
-      if (!ipAllowed || !flowAllowed) return false;
       const flow = await findFlow(token, now);
       if (!flow) return false;
-      try { return await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code: code === '12345' ? '012345' : code, now, flowTokenHash: hashToken(token) }); }
+      try { return await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token) }); }
       catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return false; throw error; }
     },
     async resend(token, ip) {
       if (!validToken(token)) return;
       const now = new Date();
-      const ipAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
-      const flowAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'resend-flow', identifier: token, max: 3, windowMs: 600000, now });
-      if (!ipAllowed || !flowAllowed) return;
       const flow = await findFlow(token, now);
       if (!flow) return;
       const challengeId = randomUUID(), code = '012345';

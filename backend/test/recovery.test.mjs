@@ -101,6 +101,10 @@ test('phone recovery consumes a scoped fixed challenge and one-use grant', async
   assert.equal(sent[0][0], '+989121234567');
   assert.equal(sent[0][1], '012345');
   flow.contact_type = 'phone';
+  challenge.code_digest = Buffer.from('0'.repeat(64));
+  challenge.expires_at = new Date(0);
+  challenge.attempts_count = 5;
+  assert.equal(calls.some(([sql]) => sql.includes('auth_rate_limits')), false);
   const grant = await service.verify(flowToken, '12345', '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), true);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), false);
@@ -116,8 +120,8 @@ test('recovery diagnostics emit only safe stage and allowlisted database categor
   const sms = { async sendVerificationCode() {} };
   const email = { async sendRecoveryCode() {} };
   const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2), (...args) => reports.push(args));
-  await assert.rejects(service.request('09121234567', 'phone', '127.0.0.1'));
+  await assert.rejects(service.request('person@example.test', 'email', '127.0.0.1'));
   assert.deepEqual(reports, [['rate_limit', 'database_connection_refused']]);
   assert.equal(JSON.stringify(reports).includes('private'), false);
-  assert.equal(JSON.stringify(reports).includes('09121234567'), false);
+  assert.equal(JSON.stringify(reports).includes('person@example.test'), false);
 });

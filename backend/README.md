@@ -1,6 +1,6 @@
 # MetaLearn backend — experimental, not ready for real accounts
 
-**Warning:** Phone registration and recovery temporarily use the fixed code `12345` and do not send SMS in any environment. Phone ownership is not verified. Restore random OTPs and FarazSMS before deploying.
+**Warning:** Phone registration and recovery temporarily use the fixed code `12345` and do not send SMS in any environment. Phone ownership is not verified. Phone registration and phone recovery request/verification rate limits are bypassed, and existing phone challenges accept the fixed code even if their code, attempt count or expiry differs. Valid unconsumed registration/recovery flows and eligible accounts are still required; email codes use their normal checks. Restore random OTPs, limits and FarazSMS before deploying.
 
 Independent Express/TypeScript backend with Drizzle schema/migrations, MariaDB/mysql2, Argon2id, FarazSMS, Resend and Google OIDC. The corresponding Next.js forms call the API through a same-origin server-side proxy. **No migration has been applied to the owner's database, and no real provider, Google, MariaDB concurrency or browser end-to-end test has been performed.** Authentication routes are enabled without feature flags; all required provider settings and secrets must be configured. See [TESTING.md](TESTING.md) before any database operation.
 

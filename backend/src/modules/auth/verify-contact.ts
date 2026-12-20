@@ -9,12 +9,13 @@ interface ContactRow extends RowDataPacket { type: 'phone' | 'email'; account_st
  * A valid phone challenge activates a pending user. No session is issued here. */
 export async function verifyContact(options: {
   pool: Pool; key: Buffer; userId: string; contactId: string; challengeId: string;
-  type: 'phone' | 'email'; code: string; now: Date; flowTokenHash?: Buffer;
+  type: 'phone' | 'email'; code: string; now: Date; flowTokenHash?: Buffer; acceptFixedPhoneCode?: boolean;
 }): Promise<boolean> {
   const { pool, key, userId, contactId, challengeId, type, code, now, flowTokenHash } = options;
   const result = await consumeChallenge({
     store: createMysqlChallengeStore(pool), key, userId, contactId, challengeId,
     purpose: type === 'phone' ? 'phone_verification' : 'email_verification', code, now,
+    acceptFixedPhoneCode: type === 'phone' && options.acceptFixedPhoneCode === true,
     onSuccess: async ({ connection }) => {
       if (flowTokenHash) {
         const [flows] = await connection.execute<FlowRow[]>(

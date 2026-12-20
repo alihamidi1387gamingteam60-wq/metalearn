@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { AuthApiError } from '@/features/auth/auth-api';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 
@@ -18,7 +19,7 @@ export interface PhoneOtpStepProps {
 }
 
 /**
- * Reusable 6-digit phone OTP verification component used across Registration,
+ * Reusable phone or email OTP verification component used across Registration,
  * Phone Login, and Phone Password Recovery. Supports single-digit typing,
  * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
  * resend countdown, loading, invalid, and success states.
@@ -27,6 +28,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
   const { language } = useLocale();
   const phoneCode = contactType === 'phone';
   const codeLength = phoneCode ? 5 : OTP_LENGTH;
+  const codeLabel = phoneCode ? (language === 'fa' ? 'کد تایید ۵ رقمی' : '5-digit verification code') : AUTH_TEXT.otp.label[language];
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [edited, setEdited] = useState(false);
@@ -135,8 +137,12 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       await onVerifyCode(normalized);
       if (!mountedRef.current) return;
       setVerified(true); onVerified();
-    } catch {
-      if (mountedRef.current) setError(language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.');
+    } catch (failure) {
+      if (mountedRef.current) {
+        const message = language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.';
+        const detail = process.env.NODE_ENV !== 'production' && failure instanceof AuthApiError ? ` (${failure.stage} / ${failure.status || 'network'})` : '';
+        setError(message + detail);
+      }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
@@ -151,7 +157,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
 
       <div className="auth-field">
         <span className="visually-hidden" id="otp-group-label">
-          {AUTH_TEXT.otp.label[language]}
+          {codeLabel}
         </span>
         <div className="auth-otp__boxes" style={{ gridTemplateColumns: `repeat(${codeLength}, minmax(0, 1fr))` }} role="group" aria-labelledby="otp-group-label" aria-describedby={error || (edited && !canSubmit) ? "otp-error" : undefined}>
           {digits.map((digit, index) => (
@@ -169,7 +175,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
               onChange={event => updateDigit(index, event.target.value)}
               onKeyDown={event => handleKeyDown(index, event)}
               onPaste={handlePaste}
-              aria-label={`${AUTH_TEXT.otp.label[language]} ${index + 1}`}
+              aria-label={`${codeLabel} ${index + 1}`}
               disabled={submitting || verified}
             />
           ))}
