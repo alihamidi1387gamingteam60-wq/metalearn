@@ -7,6 +7,17 @@
     "node": ">=22"
   },
   "dependencies": {
+    "libphonenumber-js": "^1.13.19",
     "mysql2": "^3.27.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:sms": "npm run build && node --test test/*.test.mjs"
   }
 }
