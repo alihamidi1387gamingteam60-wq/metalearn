@@ -74,3 +74,8 @@ Argon2id password hashing and a transaction-oriented challenge-consumption contr
 
 ### MariaDB challenge store and contact verification
 A mysql2 adapter implements the transaction contract with a row lock and commit/rollback; a service binds verification to user/contact/purpose and atomically marks contact verified, activating pending accounts only on phone verification. These are not publicly exposed and require a server-bound registration or authenticated context and secure challenge issuance before use. Tests mock mysql2; SQL compatibility, locking, deadlocks and concurrency have not been verified on MariaDB. No migration was executed. This supersedes the earlier note that a store adapter does not exist; the end-to-end flow remains unimplemented.
+
+### Registration service and CSRF (partial)
+An internal registration service creates pending user, normalized phone/optional email, password hash, base role, explicitly accepted configured policy versions and a phone challenge in a transaction, then sends SMS. It is tested against mocks only; no actual published policy versions are supplied and no live SQL/SMS was run. Do not expose it as a route yet: it needs scoped registration authorization, uniform duplicate/failure behavior, resend and provider failure recovery, endpoint throttling, plus a real privacy/terms acceptance flow. Failed delivery after commit leaves a pending account.
+
+A CSRF issuance endpoint and origin/token middleware now cover unsafe methods under the auth path. Production uses a host-only Secure `__Host-` cookie; deployment must be same-site. This supersedes previous references to CSRF being entirely absent but does not implement authorization or other authentication routes.

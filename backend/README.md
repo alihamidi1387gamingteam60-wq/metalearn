@@ -6,7 +6,7 @@ This separate Node.js/TypeScript project currently contains an Express **livenes
 
 1. Install a supported Node.js LTS, run `npm ci` in this directory.
 2. If `.env` does not already exist, copy `.env.example` to `.env` and fill values locally. Never commit `.env` or secrets. XAMPP must be on the same machine as this backend when `DB_HOST=localhost`.
-3. `npm run dev` starts the API on the configured port. `GET /api/v1/health` is **liveness only**, not a database connection or security readiness check. Nothing authenticates yet.
+3. `npm run dev` starts the API on the configured port. `GET /api/v1/health` is **liveness only**, not a database connection or security readiness check. `GET /api/v1/auth/csrf` issues a browser CSRF token. Nothing authenticates yet.
 4. `npm test`, `npm run typecheck`, `npm run build` and `npm run db:check` are offline checks.
 
 ## Database (do not run against real data without review)
@@ -34,3 +34,9 @@ This is not production-ready. Production requires secured least-privilege databa
 ## Password and challenge lifecycle building blocks
 
 Password hashing uses Argon2id (19 MiB, two iterations, one lane), with 15–128 Unicode code points and a 512-byte ceiling. A breached-password blocklist and login timing/rate-limit strategy are still required before enabling login. The challenge lifecycle has a mysql2 transactional store using `SELECT ... FOR UPDATE`, plus a contact-verification service that consumes a challenge and updates its contact in the same transaction; phone verification can activate a pending user. These are not connected to any route and have been tested only with mocked connections, not MariaDB. Challenge issuance, authenticated or registration-scoped context and endpoint throttling are not implemented. Native Argon2 installation should be verified on the target system.
+
+## Registration and CSRF implementation status
+
+`registerAccount` validates input and explicit accepted policy versions, creates a pending account, contacts, Argon2id credential, base role, consents and phone challenge in one transaction, then calls the SMS adapter. This is an internal service only: there is **no registration route**, registration-scoped cookie, resend, rate limiting, collision response strategy or SMS failure recovery yet. Do not wire it directly to a public endpoint until those controls and a real published terms/privacy policy are in place. Database tests use mocks; the SQL has not run against MariaDB. SMS failure after commit leaves a pending account. No live SMS was sent.
+
+The `/api/v1/auth/csrf` endpoint issues a random browser-bound double-submit token and all unsafe methods under `/api/v1/auth` require it alongside an explicitly allowed `Origin`. Cookies are host-only, HttpOnly, SameSite=Lax and Secure with the `__Host-` prefix in production. Deploy frontend and backend same-site; cross-site deployments need a separately reviewed cookie policy. This protection does not replace OAuth state, endpoint authorization, throttling, XSS defenses or TLS.
