@@ -41,3 +41,7 @@ Run `npm run test:integration --prefix backend`. It refuses root accounts, non-t
 ## Optional live SMS provider smoke test
 
 Confirm the account supports the IranPayamak pattern API, configure the SMS variables in the ignored backend `.env`, and obtain the recipient's consent before sending. Run `npm run sms:test-live` from `backend` in an interactive terminal and confirm the send when prompted. It sends one real SMS, may cost money, does not use the database, and generates a test code which cannot be used to sign in. Provider acceptance does not prove delivery. Do not share keys, phone numbers or the code in logs/chat. The FarazSMS panel compatibility and actual delivery must be verified separately; all automated SMS tests use mocks.
+
+## Optional live Resend smoke test
+
+Set `RESEND_API_KEY` and `EMAIL_FROM` in the ignored backend `.env` and optionally `EMAIL_REPLY_TO`. The Resend test sender `onboarding@resend.dev` can only send to the email address owning the Resend account; general recipients require a verified domain. In an interactive terminal from `backend`, run `npm run email:test-live` and confirm sending to an address you control. It sends one real verification-style email, but the generated test code is not stored and cannot authenticate a user. It does not touch the database. Acceptance is not proof of delivery; check inbox and spam, and do not share addresses, codes, or keys. Automated tests use mocked transport.
