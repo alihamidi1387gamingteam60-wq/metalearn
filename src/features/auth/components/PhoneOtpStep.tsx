@@ -5,6 +5,7 @@ import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { verificationErrorMessage, type VerificationContext } from '@/features/auth/auth-messages';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
@@ -12,6 +13,7 @@ import { useLocale } from '@/hooks/use-locale';
 export interface PhoneOtpStepProps {
   phone: string;
   contactType?: 'phone' | 'email';
+  verificationContext?: VerificationContext;
   submitLabel?: string;
   onVerified: () => void;
   onVerifyCode?: (code: string) => Promise<void>;
@@ -25,7 +27,7 @@ export interface PhoneOtpStepProps {
  * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
  * resend countdown, loading, invalid, and success states.
  */
-export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
+export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext = 'verification', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
   const phoneCode = contactType === 'phone';
   const codeLength = phoneCode ? 5 : OTP_LENGTH;
@@ -141,9 +143,8 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       setVerified(true); onVerified();
     } catch (failure) {
       if (mountedRef.current) {
-        const message = language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.';
-        const detail = process.env.NODE_ENV !== 'production' && failure instanceof AuthApiError ? ` (${failure.stage} / ${failure.status || 'network'})` : '';
-        setError(message + detail);
+        const message = verificationErrorMessage(language, verificationContext, failure instanceof AuthApiError ? failure.status : 0, failure instanceof AuthApiError ? failure.stage : 'unknown');
+        setError(message);
         showToast(message, 'error');
       }
     } finally { if (mountedRef.current) setSubmitting(false); }

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { registrationNextMessage } from '@/features/auth/auth-messages';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
@@ -66,6 +67,7 @@ export function RegisterForm() {
     if (Object.keys(nextErrors).length > 0) return;
 
     setSubmitting(true);
+    showToast(registrationNextMessage(language), 'info');
     try {
       await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, confirmPassword, termsAccepted: acceptedTerms });
       setPassword(''); setConfirmPassword(''); setStep('otp');
@@ -97,6 +99,7 @@ export function RegisterForm() {
         <p className="auth-hint">{language === 'fa' ? 'اگر ادامه ثبت‌نام ممکن نبود، می‌توانید ورود یا بازیابی حساب را امتحان کنید.' : 'If you cannot continue, try signing in or recovering your account.'}</p>
         <PhoneOtpStep
           phone={phone.trim()}
+          verificationContext="registration"
           onVerified={handlePhoneVerified}
           onVerifyCode={async code => { await authPost('phone/verify-code', { code }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Cookies were issued; session hydration can be retried. */ } }}
           onResendCode={async () => { await authPost('phone/send-code', {}); }}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ToastMessage } from './toast';
+import { Toast } from './Toast';
 import './toast.css';
 
 type Toast = ToastMessage & { id: number };
@@ -17,7 +18,7 @@ export function ToastViewport() {
       if (!detail || typeof detail.message !== 'string' || !detail.message.trim() || !['success', 'error', 'info'].includes(detail.kind)) return;
       const id = ++sequence.current;
       setMessages(previous => [...previous.slice(-3), { id, message: detail.message, kind: detail.kind }]);
-      active.set(id, setTimeout(() => { active.delete(id); setMessages(previous => previous.filter(item => item.id !== id)); }, 5000));
+      active.set(id, setTimeout(() => { active.delete(id); setMessages(previous => previous.filter(item => item.id !== id)); }, 8000));
     };
     window.addEventListener('metalearn:toast', receive);
     return () => { window.removeEventListener('metalearn:toast', receive); active.forEach(clearTimeout); active.clear(); };
@@ -27,8 +28,6 @@ export function ToastViewport() {
     timers.current.delete(id); setMessages(previous => previous.filter(item => item.id !== id));
   }
   return <div className="toast-viewport" aria-live="polite" aria-relevant="additions">
-    {messages.map(item => <div key={item.id} className={`toast toast--${item.kind}`} role={item.kind === 'error' ? 'alert' : 'status'}>
-      <span>{item.message}</span><button type="button" onClick={() => dismiss(item.id)} aria-label="بستن پیام">×</button>
-    </div>)}
+    {messages.map(item => <Toast key={item.id} message={item.message} kind={item.kind} onDismiss={() => dismiss(item.id)} />)}
   </div>;
 }

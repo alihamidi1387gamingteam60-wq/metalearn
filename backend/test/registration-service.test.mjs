@@ -60,3 +60,25 @@ test('fixed phone challenge still creates and consumes a scoped flow', async () 
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });
+
+test('duplicate registration returns the same token shape as a new request without creating a second flow', async () => {
+  let duplicate = false, insertedFlows = 0;
+  const connection = {
+    async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async execute(sql) {
+      if (duplicate && sql.startsWith('INSERT INTO user_contacts')) { const error = new Error('private'); error.code = 'ER_DUP_ENTRY'; throw error; }
+      if (sql.startsWith('INSERT INTO registration_flows')) insertedFlows++;
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+  const pool = { async getConnection() { return connection; } };
+  const service = createRegistrationService(pool, { async sendVerificationCode() {} }, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
+  const input = { fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true };
+  const fresh = await service.start(input, '127.0.0.1');
+  duplicate = true;
+  const repeated = await service.start(input, '127.0.0.1');
+  assert.match(fresh, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(repeated, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(fresh, repeated);
+  assert.equal(insertedFlows, 1);
+});
