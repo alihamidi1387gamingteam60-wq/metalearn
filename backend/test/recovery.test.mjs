@@ -28,7 +28,7 @@ test('recovery routes use generic requests, CSRF and separate scoped HttpOnly co
     const cookies = verify.headers.get('set-cookie'); assert.match(cookies, /__Host-metalearn-reset=/); assert.equal(JSON.stringify(await verify.json()).includes('G'.repeat(43)), false);
     const grantCookie = cookies.match(/__Host-metalearn-reset=[^;]+/)[0];
     const reset = await post('recovery/reset-password', { newPassword: 'long test password phrase' }, { ...headers, Cookie: `${csrfCookie}; ${grantCookie}` });
-    assert.equal(reset.status, 204); assert.deepEqual(calls.at(-1), ['reset', 'G'.repeat(43), 'long test password phrase']);
+    assert.equal(reset.status, 204); assert.match(reset.headers.get('set-cookie'), /__Host-metalearn-session=/); assert.deepEqual(calls.at(-1), ['reset', 'G'.repeat(43), 'long test password phrase']);
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
 

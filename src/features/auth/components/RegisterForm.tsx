@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
-import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone } from '@/features/auth/validation';
+import { authPost } from '@/features/auth/auth-api';
+import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { PasswordChecklist } from './PasswordChecklist';
@@ -21,11 +21,12 @@ interface FormErrors {
   email?: string;
   password?: string;
   terms?: string;
+  privacy?: string;
+  form?: string;
 }
 
 export function RegisterForm() {
   const { language } = useLocale();
-  const { completeRegistration } = useAuthUI();
 
   const [step, setStep] = useState<RegisterStep>('form');
   const [fullName, setFullName] = useState('');
@@ -34,9 +35,15 @@ export function RegisterForm() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
-  const [emailResent, setEmailResent] = useState(false);
+  const termsVersion = process.env.NEXT_PUBLIC_TERMS_VERSION ?? '';
+  const privacyVersion = process.env.NEXT_PUBLIC_PRIVACY_VERSION ?? '';
+  const termsUrl = process.env.NEXT_PUBLIC_TERMS_URL ?? '';
+  const privacyUrl = process.env.NEXT_PUBLIC_PRIVACY_URL ?? '';
+  const safePolicyUrl = (url: string) => /^\/(?!\/)/.test(url) || /^https:\/\//.test(url);
+  const policyReady = /^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) && /^[A-Za-z0-9._-]{1,64}$/.test(privacyVersion) && safePolicyUrl(termsUrl) && safePolicyUrl(privacyUrl);
 
   const checks = getPasswordChecks(password, confirmPassword);
   const hasEmail = email.trim().length > 0;
@@ -45,7 +52,7 @@ export function RegisterForm() {
     && isValidPhone(phone)
     && (!hasEmail || isValidEmail(email))
     && isPasswordChecklistComplete(checks)
-    && acceptedTerms;
+    && acceptedTerms && acceptedPrivacy;
 
   async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,18 +65,21 @@ export function RegisterForm() {
     if (hasEmail && !isValidEmail(email)) nextErrors.email = AUTH_TEXT.errors.emailInvalid[language];
     if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak[language];
     if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired[language];
+    if (!acceptedPrivacy) nextErrors.privacy = language === 'fa' ? 'پذیرش سیاست حریم خصوصی لازم است.' : 'Privacy policy acceptance is required.';
+    if (!policyReady) nextErrors.form = language === 'fa' ? 'ثبت‌نام تا انتشار سیاست‌های سایت در دسترس نیست.' : 'Registration is unavailable until site policies are published.';
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
     setSubmitting(true);
-    await waitUiFeedback(420);
-    setSubmitting(false);
-    setStep('otp');
+    try {
+      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, termsAccepted: true, privacyAccepted: true, termsVersion, privacyVersion });
+      setPassword(''); setConfirmPassword(''); setStep('otp');
+    } catch { setErrors(previous => ({ ...previous, form: language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.' })); }
+    finally { setSubmitting(false); }
   }
 
   function handlePhoneVerified() {
-    completeRegistration({ fullName, phone, email });
     setStep('done');
   }
 
@@ -83,6 +93,8 @@ export function RegisterForm() {
         <PhoneOtpStep
           phone={phone.trim()}
           onVerified={handlePhoneVerified}
+          onVerifyCode={async code => { await authPost('phone/verify-code', { code }); }}
+          onResendCode={async () => { await authPost('phone/send-code', {}); }}
           onChangePhone={() => setStep('form')}
         />
       </>
@@ -105,17 +117,7 @@ export function RegisterForm() {
             </div>
             <p className="auth-banner__body">{AUTH_TEXT.register.emailPendingBody[language]}</p>
             <div className="auth-actions">
-              <button
-                className="auth-secondary"
-                type="button"
-                onClick={() => setEmailResent(true)}
-                disabled={emailResent}
-              >
-                {emailResent ? AUTH_TEXT.register.resendEmailSent[language] : AUTH_TEXT.register.resendEmail[language]}
-              </button>
-              <Link className="auth-secondary" href="/verify-email?state=verifying">
-                {AUTH_TEXT.profile.openVerifyScreen[language]}
-              </Link>
+              <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود برای تأیید ایمیل' : 'Sign in to verify email'}</Link>
             </div>
           </div>
         ) : (
@@ -129,8 +131,8 @@ export function RegisterForm() {
         )}
 
         <div className="auth-actions">
-          <Link className="auth-submit" href="/profile">
-            {AUTH_TEXT.register.goToProfile[language]}
+          <Link className="auth-submit" href="/login">
+            {AUTH_TEXT.register.goLogin[language]}
           </Link>
           <Link className="auth-secondary" href="/" style={{ width: '100%' }}>
             {AUTH_TEXT.backHome[language]}
@@ -252,7 +254,7 @@ export function RegisterForm() {
               aria-invalid={Boolean(errors.terms)}
               disabled={submitting}
             />
-            <span>{AUTH_TEXT.fields.acceptTerms[language]}</span>
+            <span>{AUTH_TEXT.fields.acceptTerms[language]} {policyReady ? <a href={termsUrl} target="_blank" rel="noopener noreferrer">{language === 'fa' ? 'مشاهده' : 'View'}</a> : null}</span>
           </label>
           {errors.terms ? (
             <p className="auth-field__error" role="alert" style={{ marginTop: 6 }}>
@@ -261,6 +263,14 @@ export function RegisterForm() {
           ) : null}
         </div>
 
+        <div>
+          <label className="auth-checkbox">
+            <input type="checkbox" checked={acceptedPrivacy} onChange={event => { setAcceptedPrivacy(event.target.checked); if (errors.privacy) setErrors(previous => ({ ...previous, privacy: undefined })); }} aria-required="true" aria-invalid={Boolean(errors.privacy)} disabled={submitting} />
+            <span>{language === 'fa' ? 'سیاست حریم خصوصی را می‌پذیرم.' : 'I accept the privacy policy.'} {policyReady ? <a href={privacyUrl} target="_blank" rel="noopener noreferrer">{language === 'fa' ? 'مشاهده' : 'View'}</a> : null}</span>
+          </label>
+          {errors.privacy ? <p className="auth-field__error" role="alert">{errors.privacy}</p> : null}
+        </div>
+        {errors.form ? <p className="auth-field__error" role="alert">{errors.form}</p> : null}
         <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.register.submit[language]}
         </button>

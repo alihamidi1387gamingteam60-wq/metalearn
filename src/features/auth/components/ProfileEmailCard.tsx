@@ -5,20 +5,22 @@ import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
+import { authPost } from '@/features/auth/auth-api';
 import { isValidEmail } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 
 export function ProfileEmailCard() {
   const { language } = useLocale();
-  const { isSignedIn, profile, setEmail, markEmailPending, signOut } = useAuthUI();
+  const { isSignedIn, profile, signOut } = useAuthUI();
 
   const [addingEmail, setAddingEmail] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [emailError, setEmailError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const canSubmitEmail = isValidEmail(emailInput.trim());
 
   async function handleAddEmail(event: FormEvent<HTMLFormElement>) {
@@ -34,17 +36,14 @@ export function ProfileEmailCard() {
       return;
     }
     setEmailError('');
-    setSubmitting(true);
-    await waitUiFeedback(380);
-    setEmail(trimmed);
-    setSubmitting(false);
-    setAddingEmail(false);
-    setLinkSent(true);
+    setEmailError(language === 'fa' ? 'افزودن ایمیل هنوز در دسترس نیست.' : 'Adding an email is not available yet.');
   }
 
-  function handleSendVerification() {
-    markEmailPending();
-    setLinkSent(true);
+  async function handleSendVerification() {
+    setEmailError(''); setSubmitting(true);
+    try { await authPost('email/send-code', {}); setLinkSent(true); }
+    catch { setEmailError(language === 'fa' ? 'ارسال کد در دسترس نیست.' : 'Requesting a code is unavailable.'); }
+    finally { setSubmitting(false); }
   }
 
   const badgeLabel =
@@ -144,7 +143,7 @@ export function ProfileEmailCard() {
         )
       ) : profile.emailStatus !== 'verified' ? (
         <div className="auth-actions">
-          <button className="auth-submit" type="button" onClick={handleSendVerification}>
+          <button className="auth-submit" type="button" onClick={() => void handleSendVerification()} disabled={submitting}>
             {profile.emailStatus === 'pending'
               ? AUTH_TEXT.profile.resendLink[language]
               : AUTH_TEXT.profile.verifyNow[language]}
@@ -155,21 +154,23 @@ export function ProfileEmailCard() {
         </div>
       ) : null}
 
+      {emailError && !addingEmail ? <p className="auth-field__error" role="alert">{emailError}</p> : null}
       {linkSent && profile.emailStatus !== 'verified' ? (
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="mail" />
-            <span>{AUTH_TEXT.profile.linkSent[language]}</span>
+            <span>{language === 'fa' ? 'اگر ایمیل واجد شرایط باشد، کد ارسال می‌شود.' : 'If the email is eligible, a code will be sent.'}</span>
           </div>
         </div>
       ) : null}
 
+      {signOutError ? <p className="auth-field__error" role="alert">{signOutError}</p> : null}
       <div className="auth-actions">
         <Link className="auth-secondary" href="/" style={{ flex: 1 }}>
           {AUTH_TEXT.backHome[language]}
         </Link>
         {isSignedIn ? (
-          <button className="auth-secondary" type="button" onClick={signOut}>
+          <button className="auth-secondary" type="button" onClick={() => { void signOut().catch(() => setSignOutError(language === 'fa' ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.')); }}>
             {AUTH_TEXT.signOut[language]}
           </button>
         ) : null}

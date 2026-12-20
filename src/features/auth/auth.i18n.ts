@@ -26,10 +26,10 @@ export const AUTH_TEXT = {
   },
 
   passwordRules: {
-    length: { fa: '۸ تا ۱۲۸ کاراکتر', en: '8 to 128 characters' },
-    upper: { fa: 'حداقل یک حرف بزرگ انگلیسی', en: 'At least one uppercase English letter' },
-    lower: { fa: 'حداقل یک حرف کوچک انگلیسی', en: 'At least one lowercase English letter' },
-    digit: { fa: 'حداقل یک عدد', en: 'At least one number' },
+    length: { fa: '۱۵ تا ۱۲۸ نویسه', en: '15 to 128 characters' },
+    upper: { fa: 'حرف بزرگ انگلیسی (اختیاری)', en: 'Uppercase letter (optional)' },
+    lower: { fa: 'حرف کوچک انگلیسی (اختیاری)', en: 'Lowercase letter (optional)' },
+    digit: { fa: 'عدد (اختیاری)', en: 'Number (optional)' },
     match: { fa: 'تکرار رمز یکسان باشد', en: 'Passwords match' }
   },
 
@@ -51,17 +51,17 @@ export const AUTH_TEXT = {
     subtitle: { fa: 'اطلاعات مورد نیاز را وارد کنید.', en: 'Enter the required details.' },
     submit: { fa: 'ادامه و دریافت کد تایید', en: 'Continue to phone verification' },
     verifyTitle: { fa: 'تایید شماره موبایل', en: 'Verify phone number' },
-    verifySubtitle: { fa: 'کد ۶ رقمی ارسال‌شده به شماره زیر را وارد کنید.', en: 'Enter the 6-digit code sent to the number below.' },
+    verifySubtitle: { fa: 'اگر شماره واجد شرایط باشد، کد ارسال می‌شود. کد ۶ رقمی را وارد کنید.', en: 'If the number is eligible, a code will be sent. Enter the 6-digit code.' },
     doneTitle: { fa: 'ثبت‌نام با موفقیت تکمیل شد', en: 'Registration complete' },
-    doneBody: { fa: 'شماره موبایل شما تایید شد و حساب شما آماده استفاده است.', en: 'Your phone number is verified and your account is ready to use.' },
+    doneBody: { fa: 'شماره موبایل تأیید شد. برای استفاده از حساب وارد شوید.', en: 'Your phone number is verified. Sign in to continue.' },
     emailPendingTitle: { fa: 'تایید ایمیل در انتظار است', en: 'Email verification pending' },
     emailPendingBody: {
-      fa: 'برای ورود یا بازیابی رمز با ایمیل، لینک تایید ارسال‌شده را تایید کنید. بدون تایید ایمیل هم می‌توانید از حساب خود استفاده کنید.',
-      en: 'Confirm the verification link to enable email login and recovery. You can keep using your account without verifying your email.'
+      fa: 'برای تأیید ایمیل ابتدا وارد حساب شوید و سپس درخواست کد تأیید بدهید.',
+      en: 'Sign in first, then request an email verification code.'
     },
     noEmailNote: {
-      fa: 'ایمیلی ثبت نشده است؛ هر زمان بخواهید می‌توانید از صفحه حساب کاربری ایمیل اضافه کنید.',
-      en: 'No email was added. You can add one later from your account page.'
+      fa: 'ایمیلی ثبت نشده است؛ بازیابی از طریق ایمیل در حال حاضر برای این حساب در دسترس نیست.',
+      en: 'No email was added. Email recovery is not currently available for this account.'
     },
     resendEmail: { fa: 'ارسال دوباره ایمیل تایید', en: 'Resend verification email' },
     resendEmailSent: { fa: 'لینک تایید دوباره ارسال شد (پیش‌نمایش رابط).', en: 'Verification email resent (UI preview).' },
@@ -150,7 +150,7 @@ export const AUTH_TEXT = {
       fa: `ارسال مجدد تا ${seconds} ثانیه`,
       en: `Resend in ${seconds}s`
     }),
-    resent: { fa: 'کد تایید جدید ارسال شد.', en: 'A new verification code was sent.' },
+    resent: { fa: 'اگر واجد شرایط باشید، کد ارسال می‌شود.', en: 'If eligible, a code will be sent.' },
     changePhone: { fa: 'تغییر شماره موبایل', en: 'Change phone number' },
     verified: { fa: 'شماره موبایل تایید شد.', en: 'Phone number verified.' }
   },
@@ -159,8 +159,8 @@ export const AUTH_TEXT = {
     title: { fa: 'حساب کاربری', en: 'Account profile' },
     subtitle: { fa: 'وضعیت تایید ایمیل و اطلاعات پایه حساب شما.', en: 'Email verification status and basic account details.' },
     signedOutNote: {
-      fa: 'هنوز از طریق فرم‌های احراز هویت وارد نشده‌اید. این پیش‌نمایش وضعیت ایمیل را نمایش می‌دهد.',
-      en: 'You are not signed in yet. This preview shows the email verification UI states.'
+      fa: 'برای مشاهده اطلاعات حساب وارد شوید.',
+      en: 'Sign in to view your account information.'
     },
     goLogin: { fa: 'ورود به حساب', en: 'Log in' },
     emailSection: { fa: 'وضعیت ایمیل', en: 'Email status' },

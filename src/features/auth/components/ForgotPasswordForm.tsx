@@ -4,304 +4,88 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
-import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { useAuthUI, waitUiFeedback } from '@/features/auth/auth-ui-context';
-import {
-  getPasswordChecks,
-  isPasswordChecklistComplete,
-  isValidEmail,
-  isValidPhone
-} from '@/features/auth/validation';
+import { authPost } from '@/features/auth/auth-api';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
+import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { PasswordChecklist } from './PasswordChecklist';
 import { PhoneOtpStep } from './PhoneOtpStep';
 
-type RecoveryMethod = 'phone' | 'email';
-type PhoneRecoveryStep = 'phone' | 'otp' | 'password' | 'done';
+type Channel = 'phone' | 'email';
+type Step = 'request' | 'code' | 'password' | 'done';
 
 export function ForgotPasswordForm() {
   const { language } = useLocale();
-  const { profile } = useAuthUI();
-
-  const [method, setMethod] = useState<RecoveryMethod>('phone');
-
-  // Email recovery state
-  const [email, setEmail] = useState('');
-  const [emailError, setEmailError] = useState('');
-  const [emailUnverified, setEmailUnverified] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
-
-  // Phone recovery state
-  const [phone, setPhone] = useState('');
-  const [phoneError, setPhoneError] = useState('');
-  const [phoneStep, setPhoneStep] = useState<PhoneRecoveryStep>('phone');
+  const { clearAuthenticatedUser } = useAuthUI();
+  const [method, setMethod] = useState<Channel>('phone');
+  const [channel, setChannel] = useState<Channel>('phone');
+  const [step, setStep] = useState<Step>('request');
+  const [identifier, setIdentifier] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const checks = getPasswordChecks(newPassword, confirm);
+  const normalized = method === 'phone' ? normalizePhone(identifier) : identifier.trim();
+  const validIdentifier = method === 'phone' ? isValidPhone(identifier) : isValidEmail(identifier);
+  const unavailable = language === 'fa' ? 'سرویس بازیابی در دسترس نیست؛ دوباره تلاش کنید.' : 'Recovery is unavailable. Please try again.';
 
-  const [submitting, setSubmitting] = useState(false);
-  const checks = getPasswordChecks(newPassword, confirmPassword);
-  const canSubmitEmail = isValidEmail(email.trim());
-  const canSubmitPhone = isValidPhone(phone);
-  const canSubmitPassword = isPasswordChecklistComplete(checks);
-
-  function switchMethod(next: RecoveryMethod) {
-    if (next === method || submitting) return;
-    setMethod(next);
-    setEmailError('');
-    setEmailUnverified(false);
-    setPhoneError('');
-    setPasswordError('');
+  async function requestCode() { await authPost('recovery/request', { identifier: normalized, channel }); }
+  async function handleRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (busy || !validIdentifier) return;
+    setBusy(true); setError('');
+    try { await requestCode(); setStep('code'); }
+    catch { setError(unavailable); }
+    finally { setBusy(false); }
   }
-
-  async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting) return;
-    const trimmed = email.trim();
-    if (!trimmed) {
-      setEmailError(AUTH_TEXT.errors.emailRequired[language]);
-      return;
-    }
-    if (!isValidEmail(trimmed)) {
-      setEmailError(AUTH_TEXT.errors.emailInvalid[language]);
-      return;
-    }
-    setEmailError('');
-    setEmailUnverified(false);
-    setSubmitting(true);
-    await waitUiFeedback(420);
-    setSubmitting(false);
-
-    const matchesUnverifiedProfile =
-      profile.email.length > 0
-      && profile.email.toLowerCase() === trimmed.toLowerCase()
-      && profile.emailStatus !== 'verified';
-    if (matchesUnverifiedProfile || trimmed.toLowerCase().includes('unverified')) {
-      setEmailUnverified(true);
-      return;
-    }
-
-    setEmailSent(true);
+  async function handleReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (busy || !isPasswordChecklistComplete(checks)) return;
+    setBusy(true); setError('');
+    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirm(''); setStep('done'); }
+    catch { setError(unavailable); }
+    finally { setBusy(false); }
   }
+  function selectMethod(next: Channel) { if (busy) return; setMethod(next); setChannel(next); setIdentifier(''); setError(''); }
 
-  async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting) return;
-    if (!phone.trim()) {
-      setPhoneError(AUTH_TEXT.errors.phoneRequired[language]);
-      return;
-    }
-    if (!isValidPhone(phone)) {
-      setPhoneError(AUTH_TEXT.errors.phoneInvalid[language]);
-      return;
-    }
-    setPhoneError('');
-    setSubmitting(true);
-    await waitUiFeedback(380);
-    setSubmitting(false);
-    setPhoneStep('otp');
-  }
-
-  async function handleSaveNewPassword(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting) return;
-    if (!isPasswordChecklistComplete(checks)) {
-      setPasswordError(AUTH_TEXT.errors.passwordWeak[language]);
-      return;
-    }
-    setPasswordError('');
-    setSubmitting(true);
-    await waitUiFeedback(420);
-    setSubmitting(false);
-    setPhoneStep('done');
-  }
-
-  if (emailSent) {
-    return (
-      <div className="auth-form">
-        <header className="auth-header" style={{ marginBottom: 8 }}>
-          <h1 className="auth-title">{AUTH_TEXT.forgot.inboxTitle[language]}</h1>
-          <p className="auth-subtitle">{AUTH_TEXT.forgot.inboxBody[language]}</p>
-        </header>
-        <div className="auth-banner auth-banner--accent" role="status">
-          <div className="auth-banner__head">
-            <Icon name="mail" />
-            <span>{email.trim()}</span>
-          </div>
-        </div>
-        <Link className="auth-submit" href="/login">
-          {AUTH_TEXT.forgot.backToLogin[language]}
-        </Link>
-      </div>
-    );
-  }
-
-  if (method === 'phone' && phoneStep === 'done') {
-    return (
-      <div className="auth-form">
-        <header className="auth-header" style={{ marginBottom: 8 }}>
-          <h1 className="auth-title">{AUTH_TEXT.forgot.doneTitle[language]}</h1>
-          <p className="auth-subtitle">{AUTH_TEXT.forgot.doneBody[language]}</p>
-        </header>
-        <Link className="auth-submit" href="/login">
-          {AUTH_TEXT.forgot.backToLogin[language]}
-        </Link>
-      </div>
-    );
-  }
-
+  if (step === 'done') return (
+    <div className="auth-form"><header className="auth-header"><h1 className="auth-title">{AUTH_TEXT.forgot.doneTitle[language]}</h1><p className="auth-subtitle">{AUTH_TEXT.forgot.doneBody[language]}</p></header><Link className="auth-submit" href="/login">{AUTH_TEXT.forgot.backToLogin[language]}</Link></div>
+  );
   return (
     <>
       <header className="auth-header">
-        <h1 className="auth-title">
-          {method === 'phone' && phoneStep === 'password'
-            ? AUTH_TEXT.forgot.newPassTitle[language]
-            : AUTH_TEXT.forgot.title[language]}
-        </h1>
-        <p className="auth-subtitle">
-          {method === 'phone' && phoneStep === 'password'
-            ? AUTH_TEXT.forgot.newPassSubtitle[language]
-            : AUTH_TEXT.forgot.subtitle[language]}
-        </p>
+        <h1 className="auth-title">{step === 'password' ? AUTH_TEXT.forgot.newPassTitle[language] : AUTH_TEXT.forgot.title[language]}</h1>
+        <p className="auth-subtitle">{step === 'password' ? AUTH_TEXT.forgot.newPassSubtitle[language] : AUTH_TEXT.forgot.subtitle[language]}</p>
       </header>
-
-      <div className="auth-tabs" role="tablist" aria-label={AUTH_TEXT.forgot.title[language]}>
-        <button
-          className="auth-tab"
-          type="button"
-          role="tab"
-          aria-selected={method === 'phone'}
-          onClick={() => switchMethod('phone')}
-        >
-          {AUTH_TEXT.forgot.tabPhone[language]}
-        </button>
-        <button
-          className="auth-tab"
-          type="button"
-          role="tab"
-          aria-selected={method === 'email'}
-          onClick={() => switchMethod('email')}
-        >
-          {AUTH_TEXT.forgot.tabEmail[language]}
-        </button>
-      </div>
-
-      {method === 'email' ? (
-        <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
-          <AuthField
-            id="forgot-email"
-            name="email"
-            type="email"
-            inputMode="email"
-            dir="ltr"
-            label={AUTH_TEXT.fields.email[language]}
-            value={email}
-            onChange={value => {
-              setEmail(value);
-              if (emailError) setEmailError('');
-              if (emailUnverified) setEmailUnverified(false);
-            }}
-            icon="mail"
-            required
-            autoComplete="email"
-            error={emailError}
-            disabled={submitting}
-          />
-          {emailUnverified ? (
-            <div className="auth-banner auth-banner--warn" role="alert">
-              <div className="auth-banner__head">
-                <Icon name="alert" />
-                <span>{AUTH_TEXT.forgot.emailUnverifiedTitle[language]}</span>
-              </div>
-              <p className="auth-banner__body">{AUTH_TEXT.forgot.emailUnverifiedBody[language]}</p>
-              <button className="auth-secondary" type="button" onClick={() => switchMethod('phone')}>
-                {AUTH_TEXT.forgot.tabPhone[language]}
-              </button>
-            </div>
-          ) : null}
-          <button className="auth-submit" type="submit" disabled={!canSubmitEmail || submitting} aria-busy={submitting}>
-            {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendEmail[language]}
-          </button>
-        </form>
-      ) : phoneStep === 'otp' ? (
-        <PhoneOtpStep
-          phone={phone.trim()}
-          onVerified={() => setPhoneStep('password')}
-          onChangePhone={() => setPhoneStep('phone')}
-        />
-      ) : phoneStep === 'password' ? (
-        <form className="auth-form" onSubmit={handleSaveNewPassword} noValidate>
-          <AuthField
-            id="forgot-new-password"
-            name="newPassword"
-            type="password"
-            dir="ltr"
-            label={AUTH_TEXT.fields.newPassword[language]}
-            value={newPassword}
-            onChange={value => {
-              setNewPassword(value);
-              if (passwordError) setPasswordError('');
-            }}
-            icon="lock"
-            required
-            autoComplete="new-password"
-            disabled={submitting}
-          />
-          <AuthField
-            id="forgot-confirm-password"
-            name="confirmNewPassword"
-            type="password"
-            dir="ltr"
-            label={AUTH_TEXT.fields.confirmNewPassword[language]}
-            value={confirmPassword}
-            onChange={value => {
-              setConfirmPassword(value);
-              if (passwordError) setPasswordError('');
-            }}
-            icon="lock"
-            required
-            autoComplete="new-password"
-            error={passwordError}
-            disabled={submitting}
-          />
-          <PasswordChecklist checks={checks} />
-          <button className="auth-submit" type="submit" disabled={!canSubmitPassword || submitting} aria-busy={submitting}>
-            {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.savePassword[language]}
-          </button>
-        </form>
+      {step === 'request' ? (
+        <>
+          <div className="auth-tabs" role="tablist" aria-label={AUTH_TEXT.forgot.title[language]}>
+            <button className="auth-tab" type="button" role="tab" aria-selected={method === 'phone'} onClick={() => selectMethod('phone')}>{AUTH_TEXT.forgot.tabPhone[language]}</button>
+            <button className="auth-tab" type="button" role="tab" aria-selected={method === 'email'} onClick={() => selectMethod('email')}>{AUTH_TEXT.forgot.tabEmail[language]}</button>
+          </div>
+          <form className="auth-form" onSubmit={handleRequest} noValidate>
+            <AuthField id="recovery-identifier" name="identifier" type={method === 'email' ? 'email' : 'tel'} inputMode={method === 'email' ? 'email' : 'tel'} dir="ltr" label={method === 'email' ? AUTH_TEXT.fields.email[language] : AUTH_TEXT.fields.phone[language]} value={identifier} onChange={value => { setIdentifier(value); setError(''); }} icon={method === 'email' ? 'mail' : 'phone'} required error={error} disabled={busy} />
+            <label className="auth-hint" htmlFor="recovery-channel">{language === 'fa' ? 'روش دریافت کد' : 'Code delivery method'}</label>
+            <select id="recovery-channel" className="auth-secondary" value={channel} onChange={event => setChannel(event.target.value as Channel)} disabled={busy}>
+              <option value="phone">{AUTH_TEXT.forgot.tabPhone[language]}</option>
+              <option value="email">{AUTH_TEXT.forgot.tabEmail[language]}</option>
+            </select>
+            <p className="auth-hint">{language === 'fa' ? 'اگر حساب و روش انتخاب‌شده واجد شرایط باشند، کد ارسال می‌شود.' : 'If the account and selected method are eligible, a code will be sent.'}</p>
+            <button className="auth-submit" type="submit" disabled={!validIdentifier || busy} aria-busy={busy}>{busy ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendCode[language]}</button>
+          </form>
+        </>
+      ) : step === 'code' ? (
+        <PhoneOtpStep phone={normalized} onVerified={() => setStep('password')} onVerifyCode={async code => { await authPost('recovery/verify', { code }); }} onResendCode={requestCode} onChangePhone={() => setStep('request')} />
       ) : (
-        <form className="auth-form" onSubmit={handlePhoneSubmit} noValidate>
-          <AuthField
-            id="forgot-phone"
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            dir="ltr"
-            label={AUTH_TEXT.fields.phone[language]}
-            value={phone}
-            onChange={value => {
-              setPhone(value);
-              if (phoneError) setPhoneError('');
-            }}
-            icon="phone"
-            required
-            autoComplete="tel"
-            error={phoneError}
-            disabled={submitting}
-          />
-          <button className="auth-submit" type="submit" disabled={!canSubmitPhone || submitting} aria-busy={submitting}>
-            {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendCode[language]}
-          </button>
+        <form className="auth-form" onSubmit={handleReset} noValidate>
+          <AuthField id="recovery-password" name="newPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.newPassword[language]} value={newPassword} onChange={value => { setNewPassword(value); setError(''); }} icon="lock" required autoComplete="new-password" disabled={busy} />
+          <AuthField id="recovery-confirm" name="confirmPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.confirmNewPassword[language]} value={confirm} onChange={value => { setConfirm(value); setError(''); }} icon="lock" required autoComplete="new-password" error={error} disabled={busy} />
+          <PasswordChecklist checks={checks} />
+          <button className="auth-submit" type="submit" disabled={!isPasswordChecklistComplete(checks) || busy} aria-busy={busy}>{busy ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.savePassword[language]}</button>
         </form>
       )}
-
-      <footer className="auth-footer">
-        <AuthNavigationLink href="/login">
-          {AUTH_TEXT.forgot.backToLogin[language]}
-        </AuthNavigationLink>
-      </footer>
+      <footer className="auth-footer"><AuthNavigationLink href="/login">{AUTH_TEXT.forgot.backToLogin[language]}</AuthNavigationLink></footer>
     </>
   );
 }

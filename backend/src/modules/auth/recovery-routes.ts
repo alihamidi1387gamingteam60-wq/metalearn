@@ -8,6 +8,7 @@ export function createRecoveryRoutes(service: RecoveryService, secure: boolean) 
   const router = Router();
   const flowName = secure ? '__Host-metalearn-recovery' : 'metalearn-recovery';
   const grantName = secure ? '__Host-metalearn-reset' : 'metalearn-reset';
+  const sessionName = secure ? '__Host-metalearn-session' : 'metalearn-session';
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.post('/recovery/request', async (req, res) => {
@@ -33,6 +34,7 @@ export function createRecoveryRoutes(service: RecoveryService, secure: boolean) 
     const grant = typeof req.cookies?.[grantName] === 'string' ? req.cookies[grantName] : '';
     if (!await service.reset(grant, value.newPassword, req.ip ?? 'unknown')) return res.status(400).json({ error: { code: 'INVALID_GRANT', message: 'Invalid or expired request.' } });
     res.clearCookie(grantName, cookie);
+    res.clearCookie(sessionName, cookie);
     return res.status(204).end();
   });
   return router;

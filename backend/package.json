@@ -41,6 +41,7 @@
     "db:seed": "tsx src/database/seed/roles.ts",
     "db:migrate": "drizzle-kit migrate --config=drizzle.migrate.config.ts",
     "test": "npm run build && node --test test/*.test.mjs",
-    "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts"
+    "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts",
+    "test:integration": "npm run build && node --test test/integration-mariadb.mjs"
   }
 }

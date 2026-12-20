@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { authPost, currentUser, type AuthUser } from './auth-api';
 
 export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verified';
 
@@ -15,13 +16,9 @@ export interface AuthUIProfile {
 interface AuthUIContextValue {
   isSignedIn: boolean;
   profile: AuthUIProfile;
-  completeRegistration: (data: { fullName: string; phone: string; email: string }) => void;
-  completePhoneLogin: (phone: string) => void;
-  completeEmailLogin: (email: string) => void;
-  setEmail: (email: string) => void;
-  markEmailPending: () => void;
-  markEmailVerified: () => void;
-  signOut: () => void;
+  setAuthenticatedUser: (user: AuthUser) => void;
+  clearAuthenticatedUser: () => void;
+  signOut: () => Promise<void>;
   markModalOpenedInApp: () => void;
   consumeModalOpenedInApp: () => boolean;
 }
@@ -35,72 +32,36 @@ const EMPTY_PROFILE: AuthUIProfile = {
 
 const AuthUIContext = createContext<AuthUIContextValue | null>(null);
 
-/** Short UI-only delay for form submitting/loading feedback (no network/backend calls). */
-export function waitUiFeedback(ms = 420): Promise<void> {
-  return new Promise(resolve => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
-/**
- * Holds non-sensitive frontend UI state across SPA route transitions so
- * registration -> phone verification -> profile email verification flow stays
- * coherent without any backend service or password storage.
- */
+/** Session state is hydrated from the backend, never inferred from form inputs. */
 export function AuthUIProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [profile, setProfile] = useState<AuthUIProfile>(EMPTY_PROFILE);
   const modalFromAppRef = useRef(false);
-
-  const completeRegistration = useCallback((data: { fullName: string; phone: string; email: string }) => {
-    const trimmedEmail = data.email.trim();
-    setProfile({
-      fullName: data.fullName.trim(),
-      phone: data.phone.trim(),
-      email: trimmedEmail,
-      emailStatus: trimmedEmail ? 'pending' : 'none'
-    });
+  const authGeneration = useRef(0);
+  const setAuthenticatedUser = useCallback((user: AuthUser) => {
+    authGeneration.current += 1;
     setIsSignedIn(true);
+    setProfile({ fullName: user.displayName, phone: user.phone ?? '', email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
+  useEffect(() => {
+    let active = true;
+    const generation = authGeneration.current;
+    void currentUser().then(user => {
+      if (active && user && generation === authGeneration.current) setAuthenticatedUser(user);
+    }).catch(() => { /* Backend is unavailable; never fabricate an authenticated state. */ });
+    return () => { active = false; };
+  }, [setAuthenticatedUser]);
 
-  const completePhoneLogin = useCallback((phone: string) => {
-    setProfile(previous => ({
-      ...previous,
-      phone: phone.trim()
-    }));
-    setIsSignedIn(true);
-  }, []);
-
-  const completeEmailLogin = useCallback((email: string) => {
-    setProfile(previous => ({
-      ...previous,
-      email: email.trim(),
-      emailStatus: 'verified'
-    }));
-    setIsSignedIn(true);
-  }, []);
-
-  const setEmail = useCallback((email: string) => {
-    const trimmed = email.trim();
-    setProfile(previous => ({
-      ...previous,
-      email: trimmed,
-      emailStatus: trimmed ? 'pending' : 'none'
-    }));
-  }, []);
-
-  const markEmailPending = useCallback(() => {
-    setProfile(previous => (previous.email ? { ...previous, emailStatus: 'pending' } : previous));
-  }, []);
-
-  const markEmailVerified = useCallback(() => {
-    setProfile(previous => (previous.email ? { ...previous, emailStatus: 'verified' } : previous));
-  }, []);
-
-  const signOut = useCallback(() => {
+  const clearAuthenticatedUser = useCallback(() => {
+    authGeneration.current += 1;
     setIsSignedIn(false);
     setProfile(EMPTY_PROFILE);
   }, []);
+
+  const signOut = useCallback(async () => {
+    await authPost('logout', {});
+    clearAuthenticatedUser();
+  }, [clearAuthenticatedUser]);
 
   const markModalOpenedInApp = useCallback(() => {
     modalFromAppRef.current = true;
@@ -115,26 +76,18 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthUIContextValue>(() => ({
     isSignedIn,
     profile,
-    completeRegistration,
-    completePhoneLogin,
-    completeEmailLogin,
-    setEmail,
-    markEmailPending,
-    markEmailVerified,
+    setAuthenticatedUser,
+    clearAuthenticatedUser,
     signOut,
     markModalOpenedInApp,
     consumeModalOpenedInApp
   }), [
-    completeEmailLogin,
-    completePhoneLogin,
-    completeRegistration,
+    clearAuthenticatedUser,
     consumeModalOpenedInApp,
     isSignedIn,
-    markEmailPending,
-    markEmailVerified,
     markModalOpenedInApp,
     profile,
-    setEmail,
+    setAuthenticatedUser,
     signOut
   ]);
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueSession, rotateSession, revokeSession, revokeAllSessions } from '../dist/modules/auth/session-store.js';
+import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSession } from '../dist/modules/auth/session-store.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const token = 'A'.repeat(43);
@@ -50,4 +50,11 @@ test('logout-all revokes only the current valid account sessions', async () => {
   const replay = fixture({ consumed_at: now });
   await revokeAllSessions(replay.pool, token, now);
   assert.equal(replay.calls.some(c => Array.isArray(c) && c[0].startsWith('UPDATE')), false);
+});
+
+test('session profile returns only the authenticated user and contact verification state', async () => {
+  const token = 'C'.repeat(43);
+  const pool = { async execute(sql, args) { assert.match(sql, /r\.token_hash = \?/); assert.equal(Buffer.isBuffer(args[0]), true); return [[{ id: 'u', display_name: 'User', email: 'person@example.test', phone: null, email_verified: 0, phone_verified: null }], []]; } };
+  const user = await readSession(pool, token, now);
+  assert.deepEqual(user, { id: 'u', displayName: 'User', email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
 });

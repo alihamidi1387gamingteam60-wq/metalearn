@@ -78,15 +78,15 @@ export async function revokeSession(pool: Pool, token: string, now: Date): Promi
   await transaction(pool, async connection => { const row = await lockToken(connection, token); if (row) await revokeFamily(connection, row, now); });
 }
 
-interface SessionUserRow extends RowDataPacket { id: string; display_name: string; }
+interface SessionUserRow extends RowDataPacket { id: string; display_name: string; email: string | null; phone: string | null; email_verified: number | null; phone_verified: number | null; }
 /** A session is valid only while its current opaque token and account remain active. */
-export async function readSession(pool: Pool, token: string, now: Date): Promise<{ id: string; displayName: string } | null> {
+export async function readSession(pool: Pool, token: string, now: Date): Promise<{ id: string; displayName: string; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean } | null> {
   if (!TOKEN_PATTERN.test(token) || !Number.isFinite(now.getTime())) return null;
   const [rows] = await pool.execute<SessionUserRow[]>(
-    "SELECT u.id, u.display_name FROM refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id WHERE r.token_hash = ? AND r.consumed_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active' LIMIT 1",
+    "SELECT u.id, u.display_name, (SELECT c.value FROM user_contacts c WHERE c.user_id = u.id AND c.type = 'email' ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS email, (SELECT c.value FROM user_contacts c WHERE c.user_id = u.id AND c.type = 'phone' ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS phone, (SELECT c.verified_at IS NOT NULL FROM user_contacts c WHERE c.user_id = u.id AND c.type = 'email' ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS email_verified, (SELECT c.verified_at IS NOT NULL FROM user_contacts c WHERE c.user_id = u.id AND c.type = 'phone' ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1) AS phone_verified FROM refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id WHERE r.token_hash = ? AND r.consumed_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active' LIMIT 1",
     [tokenHash(token), now, now]
   );
-  return rows[0] ? { id: rows[0].id, displayName: rows[0].display_name } : null;
+  return rows[0] ? { id: rows[0].id, displayName: rows[0].display_name, email: rows[0].email ?? null, phone: rows[0].phone ?? null, emailVerified: Boolean(rows[0].email_verified), phoneVerified: Boolean(rows[0].phone_verified) } : null;
 }
 
 /** Revoke every session only when the supplied current token is still valid. */
