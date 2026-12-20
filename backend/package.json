@@ -43,6 +43,7 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts",
     "test:integration": "npm run build && node --test test/integration-mariadb.mjs",
-    "notifications:work": "tsx src/scripts/process-security-notifications.ts"
+    "notifications:work": "tsx src/scripts/process-security-notifications.ts",
+    "sms:test-live": "tsx src/scripts/test-sms.ts"
   }
 }
