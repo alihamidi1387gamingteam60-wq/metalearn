@@ -6,10 +6,11 @@ import { createRecoveryService } from '../dist/modules/auth/recovery-service.js'
 import { matchesChallengeCode } from '../dist/modules/auth/challenge-code.js';
 
 const base = { NODE_ENV: 'development', DB_HOST: '127.0.0.1', DB_NAME: 'metalearn_test_local', AUTH_LOCAL_FAKE_SMS: 'true' };
-test('fake SMS is opt-in and fails closed outside loopback development test databases', () => {
+test('fake SMS is opt-in and fails closed outside loopback development databases', () => {
   assert.equal(localFakeSmsEnabled({}, []), false);
   assert.equal(localFakeSmsEnabled(base, ['http://localhost:3000']), true);
-  for (const env of [{ ...base, NODE_ENV: 'production' }, { ...base, NODE_ENV: 'test' }, { ...base, DB_HOST: 'remote' }, { ...base, DB_NAME: 'metalearnAcademy' }, { ...base, AUTH_LOCAL_FAKE_SMS: 'TRUE' }]) {
+  assert.equal(localFakeSmsEnabled({ ...base, DB_NAME: 'metalearnAcademy' }, ['http://localhost:3000']), true);
+  for (const env of [{ ...base, NODE_ENV: 'production' }, { ...base, NODE_ENV: 'test' }, { ...base, DB_HOST: 'remote' }, { ...base, DB_NAME: '' }, { ...base, AUTH_LOCAL_FAKE_SMS: 'TRUE' }]) {
     assert.throws(() => localFakeSmsEnabled(env, ['http://localhost:3000']));
   }
   assert.throws(() => localFakeSmsEnabled(base, ['https://example.com']));
