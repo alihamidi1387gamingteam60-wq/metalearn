@@ -67,8 +67,20 @@ export function classifyGoogleExchangeError(error: unknown): string {
   return 'unclassified';
 }
 
+/** Extract only an HTTP status from a nested response; never expose its URL, headers or body. */
+export function googleExchangeHttpStatus(error: unknown): number | undefined {
+  let current = error;
+  for (let i = 0; i < 4 && current !== null && typeof current === 'object'; i += 1) {
+    if (current instanceof Response) return current.status >= 100 && current.status <= 599 ? current.status : undefined;
+    const item = current as { cause?: unknown; response?: unknown };
+    if (item.response instanceof Response && item.response.status >= 100 && item.response.status <= 599) return item.response.status;
+    current = item.cause;
+  }
+  return undefined;
+}
+
 export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string) => void): GoogleService {
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number) => void): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -130,7 +142,7 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
         // No email-based auto-linking, invented consent or automatic contact verification.
         stage = 'session_issue';
         return await issueGoogleSession(pool, userId, claims.sub, new Date());
-      } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined); throw error; }
+      } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined, stage === 'token_exchange' ? googleExchangeHttpStatus(error) : undefined); throw error; }
     }
   };
 }
