@@ -3,42 +3,21 @@
   margin: 0 0 10px;
   color: var(--text);
   font-family: var(--font-display);
-  font-size: clamp(19px, 2vw, 27px);
+  width: min(100%, 390px);
+  font-size: clamp(20px, 2.1vw, 28px);
   font-weight: 800;
   line-height: 1.5;
   text-align: start;
 }
 
 .hero-copy .hero-stats-wrap {
-  width: min(100%, 460px);
+  width: min(100%, 390px);
   margin-top: 23px;
-}
-.hero-copy .hero-stats-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: .02em;
-}
-.hero-copy .hero-stats-heading-line {
-  height: 1px;
-  flex: 1;
-  background: linear-gradient(to left, color-mix(in srgb, var(--accent) 32%, transparent), transparent);
-}
-html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
-.hero-copy .hero-stats-heading-mark {
-  color: color-mix(in srgb, var(--accent) 60%, var(--muted));
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: .13em;
-  direction: ltr;
 }
 .hero-copy .hero-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 122px));
+  justify-content: space-between;
   gap: 8px;
   width: 100%;
   margin: 0;
@@ -47,28 +26,18 @@ html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 11px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   min-width: 0;
-  min-height: 128px;
-  padding: 13px;
+  min-height: 108px;
+  padding: 10px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 14px;
   background: radial-gradient(circle at 90% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%), linear-gradient(145deg, color-mix(in srgb, var(--accent) 5%, var(--page-bg)), var(--page-bg));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 12%, transparent), 0 10px 28px rgba(0, 0, 0, .1);
-  text-align: start;
-}
-.hero-copy .hero-stat::after {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: 13px;
-  width: 26px;
-  height: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent);
-  content: '';
+  text-align: center;
 }
 .hero-copy .hero-stat svg {
   flex: none;
@@ -80,16 +49,39 @@ html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   filter: none;
 }
-.hero-copy .hero-stat-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.hero-copy .hero-stat-copy { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; }
 .hero-copy .hero-stat-number { font-size: clamp(20px, 2vw, 25px); line-height: 1.15; letter-spacing: -.02em; }
 .hero-copy .hero-stat-label { font-size: 11px; line-height: 1.5; white-space: normal; }
 
+@media (min-width: 901px) {
+  .hero-tagline { width: min(100%, 460px); }
+  .hero-copy .hero-stats-wrap { width: min(100%, 460px); }
+}
+
 @media (max-width: 680px) {
+  .hero-tagline { width: 100%; }
   .hero-copy .hero-stats-wrap { width: 100%; margin-top: 18px; }
   .hero-copy .hero-stats { gap: 6px; }
-  .hero-copy .hero-stat { min-height: 112px; gap: 9px; padding: 10px; border-radius: 12px; }
-  .hero-copy .hero-stat::after { inset-inline-start: 10px; }
+  .hero-copy .hero-stat { min-height: 100px; gap: 7px; padding: 8px; border-radius: 12px; }
   .hero-copy .hero-stat svg { width: 29px; height: 29px; padding: 5px; }
   .hero-copy .hero-stat-number { font-size: clamp(16px, 5vw, 22px); }
   .hero-copy .hero-stat-label { font-size: clamp(9px, 2.8vw, 11px); }
+}
+
+/* The same light sweep used by the site's buttons, without making statistics interactive controls. */
+.hero-copy .hero-stat::after {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  content: '';
+  opacity: 0;
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hero-copy .hero-stat:hover::after { animation: ui-button-sheen .68s ease-out; }
 }
