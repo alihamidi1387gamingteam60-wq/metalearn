@@ -4,6 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../sms/sms-provider.js';
 import { digestChallengeCode } from './challenge-code.js';
 import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
+import { issueVerifiedPhoneSession, type NewSession } from './session-store.js';
 import { verifyContact } from './verify-contact.js';
 import { classifyRegistrationError, type RegistrationDiagnostic } from './registration-diagnostic.js';
 
@@ -12,7 +13,7 @@ const validToken = (token: string) => /^[A-Za-z0-9_-]{43}$/.test(token);
 const hashToken = (token: string) => createHash('sha256').update(token, 'ascii').digest();
 export interface RegistrationService {
   start(input: RegistrationInput, ip: string): Promise<string>;
-  verify(token: string, code: string, ip: string): Promise<boolean>;
+  verify(token: string, code: string, ip: string): Promise<NewSession | null>;
   resend(token: string, ip: string): Promise<void>;
 }
 
@@ -41,12 +42,14 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       } catch (error) { diagnostic?.(stage, classifyRegistrationError(error)); throw error; }
     },
     async verify(token, code, ip) {
-      if (!validToken(token)) return false;
+      if (!validToken(token)) return null;
       const now = new Date();
       const flow = await findFlow(token, now);
-      if (!flow) return false;
-      try { return await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token) }); }
-      catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return false; throw error; }
+      if (!flow) return null;
+      try {
+        const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token) });
+        return verified ? await issueVerifiedPhoneSession(pool, flow.user_id, flow.contact_id, new Date()) : null;
+      } catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return null; throw error; }
     },
     async resend(token, ip) {
       if (!validToken(token)) return;

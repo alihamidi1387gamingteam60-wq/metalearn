@@ -3,7 +3,8 @@ import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hashPassword, verifyPassword } from './password.js';
-import { issueSession, readSession, revokeSession, revokeAllSessions, rotateSession, type NewSession } from './session-store.js';
+import { issueSession, readSession, readAccessSession, revokeSession, revokeAllSessions, rotateSession, type NewSession } from './session-store.js';
+import type { AccessTokens } from './access-token.js';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 
 interface Credential extends RowDataPacket { user_id: string; contact_id: string; password_hash: string; }
@@ -27,7 +28,7 @@ function normalizeIdentifier(value: string): { type: 'email' | 'phone'; value: s
 }
 
 /** Requires an independent 32-byte rate limit HMAC key and a shared database. */
-export async function createPasswordAuth(pool: Pool, rateKey: Buffer): Promise<PasswordAuth> {
+export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessTokens: AccessTokens): Promise<PasswordAuth> {
   if (rateKey.length < 32) throw new Error('Invalid rate limiting key.');
   const dummyHash = await hashPassword(`Aa1${randomBytes(32).toString('base64url')}`);
   return {
@@ -55,7 +56,7 @@ export async function createPasswordAuth(pool: Pool, rateKey: Buffer): Promise<P
       if (!user) { await revokeSession(pool, session.token, now); return null; }
       return { session, user };
     },
-    me(token) { return readSession(pool, token, new Date()); },
+    async me(token) { const claims = await accessTokens.verify(token); return claims ? readAccessSession(pool, claims.sessionId, claims.userId, new Date()) : null; },
     async refresh(token) {
       const now = new Date();
       const session = await rotateSession(pool, token, now);

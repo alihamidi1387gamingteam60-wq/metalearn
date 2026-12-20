@@ -14,10 +14,11 @@ import { createRecoveryRoutes } from './modules/auth/recovery-routes.js';
 import type { RecoveryService } from './modules/auth/recovery-service.js';
 import { createGoogleRoutes } from './modules/auth/google-routes.js';
 import type { GoogleService } from './modules/auth/google-service.js';
+import type { AccessTokens } from './modules/auth/access-token.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -26,12 +27,13 @@ export function createApp(origins: readonly string[], options: { registrationDia
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
-  if (options.google) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin));
+  if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
+  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
-  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.registrationDiagnostic));
-  if (options.passwordAuth && options.emailVerification) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false));
-  if (options.passwordAuth) {
-    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);
+  if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic));
+  if (options.passwordAuth && options.emailVerification && options.accessTokens) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false, options.accessTokens));
+  if (options.passwordAuth && options.accessTokens) {
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens);
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', auth.me);
   }

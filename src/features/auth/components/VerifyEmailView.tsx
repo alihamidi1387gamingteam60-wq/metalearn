@@ -19,7 +19,7 @@ export function VerifyEmailView() {
   async function send() { await authPost('email/send-code', {}); }
   async function begin() {
     setBusy(true); setError('');
-    try { await send(); setStep('code'); }
+    try { await send(); setStep('code'); showToast(language === 'fa' ? 'درخواست ثبت شد؛ در صورت واجد شرایط بودن کد ارسال می‌شود.' : 'Request received; a code is sent if eligible.', 'info'); }
     catch { const message = language === 'fa' ? 'ارسال کد در دسترس نیست؛ ابتدا وارد حساب شوید.' : 'Unable to request a code. Please sign in.'; setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }

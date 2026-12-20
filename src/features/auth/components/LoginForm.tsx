@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
@@ -19,6 +19,13 @@ type LoginMethod = 'phone' | 'email';
 export function LoginForm() {
   const { language } = useLocale();
   const { setAuthenticatedUser } = useAuthUI();
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('oauth') !== 'error') return;
+    url.searchParams.delete('oauth');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    showToast(language === 'fa' ? 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.' : 'Google sign-in failed. Please try again.', 'error');
+  }, [language]);
 
   const [method, setMethod] = useState<LoginMethod>('phone');
   const [phone, setPhone] = useState('');

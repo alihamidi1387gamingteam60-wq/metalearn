@@ -2,9 +2,17 @@
 export class AuthApiError extends Error {
   constructor(readonly status: number, readonly stage: 'csrf' | 'request' | 'unknown' = 'unknown') { super('Authentication request failed.'); this.name = 'AuthApiError'; }
 }
+let renewalTimer: ReturnType<typeof setTimeout> | undefined;
+function clearRenewal() { if (renewalTimer !== undefined) clearTimeout(renewalTimer); renewalTimer = undefined; }
+function scheduleRenewal(result: unknown) {
+  const duration = (result as { data?: { accessExpiresInMs?: unknown } })?.data?.accessExpiresInMs;
+  if (typeof window === 'undefined' || typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0 || duration > 600000) return;
+  clearRenewal();
+  renewalTimer = setTimeout(() => { renewalTimer = undefined; void refreshSession().catch(() => { /* A future request may retry; never retry a lost rotation automatically. */ }); }, duration + 1000);
+}
 export interface AuthUser { id: string; displayName: string; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
 
-export async function authPost<T>(path: string, body: unknown): Promise<T> {
+async function postOnce<T>(path: string, body: unknown): Promise<T> {
   let csrfResponse: Response;
   try { csrfResponse = await fetch('/api/v1/auth/csrf', { credentials: 'same-origin', cache: 'no-store' }); }
   catch { throw new AuthApiError(0, 'csrf'); }
@@ -16,15 +24,51 @@ export async function authPost<T>(path: string, body: unknown): Promise<T> {
   try { response = await fetch(`/api/v1/auth/${path}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(body) }); }
   catch { throw new AuthApiError(0, 'request'); }
   if (!response.ok) throw new AuthApiError(response.status, 'request');
-  if (response.status === 204) return undefined as T;
-  return await response.json() as T;
+  if (response.status === 204) { if (path === 'logout' || path === 'logout-all' || path === 'recovery/reset-password') clearRenewal(); return undefined as T; }
+  const result: unknown = await response.json();
+  scheduleRenewal(result);
+  return result as T;
 }
-export async function currentUser(): Promise<AuthUser | null> {
+
+async function readCurrentUser(): Promise<AuthUser | null> {
   const response = await fetch('/api/v1/me', { credentials: 'same-origin', cache: 'no-store' });
   if (response.status === 401 || response.status === 404) return null;
   if (!response.ok) throw new AuthApiError(response.status);
   const result: unknown = await response.json();
+  scheduleRenewal(result);
   const user = (result as { data?: { user?: Partial<AuthUser> } })?.data?.user;
   if (!user || typeof user.id !== 'string' || typeof user.displayName !== 'string') throw new AuthApiError(0);
   return { id: user.id, displayName: user.displayName, email: typeof user.email === 'string' ? user.email : null, phone: typeof user.phone === 'string' ? user.phone : null, emailVerified: user.emailVerified === true, phoneVerified: user.phoneVerified === true };
+}
+
+let refreshing: Promise<AuthUser | null> | undefined;
+async function refreshSession(): Promise<AuthUser | null> {
+  if (!refreshing) {
+    const work = async () => {
+      // Another tab may have rotated while this tab waited for the lock.
+      const existing = await readCurrentUser();
+      if (existing) return existing;
+      try { await postOnce('refresh', {}); }
+      catch (error) { if (error instanceof AuthApiError && error.stage === 'request' && error.status === 401) return null; throw error; }
+      return readCurrentUser();
+    };
+    // Browser without Web Locks must fail closed instead of risking simultaneous rotations.
+    const result = typeof navigator === 'undefined' ? work() : navigator.locks
+      ? navigator.locks.request<Promise<AuthUser | null>>('metalearn-auth-refresh', { mode: 'exclusive' }, work).then(async value => await value)
+      : Promise.resolve(null);
+    refreshing = result.finally(() => { refreshing = undefined; });
+  }
+  return refreshing;
+}
+export async function authPost<T>(path: string, body: unknown): Promise<T> {
+  try { return await postOnce<T>(path, body); }
+  catch (error) {
+    // Only endpoints authenticated with access cookies are retried; never replay a login or one-use code.
+    if (!path.startsWith('email/') || !(error instanceof AuthApiError) || error.stage !== 'request' || error.status !== 401) throw error;
+    if (!await refreshSession()) throw error;
+    return postOnce<T>(path, body);
+  }
+}
+export async function currentUser(): Promise<AuthUser | null> {
+  return await readCurrentUser() ?? await refreshSession();
 }

@@ -13,6 +13,7 @@ test('registration issues scoped flow, resends and verifies current challenge', 
       if (sql.startsWith('INSERT INTO registration_flows')) flow = { user_id: args[1], contact_id: args[2], challenge_id: args[3], phone: '+989121234567' };
       if (sql.startsWith('SELECT id, user_id, contact_id')) return [[challenge], []];
       if (sql.startsWith('SELECT user_id, contact_id, challenge_id FROM registration_flows')) return [[flow], []];
+      if (sql.startsWith('SELECT u.account_status FROM users')) return [[{ account_status: 'active' }], []];
       if (sql.startsWith('SELECT c.type')) return [[{ type: 'phone', account_status: 'pending' }], []];
       if (sql.startsWith('UPDATE registration_flows SET challenge_id')) flow.challenge_id = args[0];
       return [{ affectedRows: 1 }, []];
@@ -25,7 +26,7 @@ test('registration issues scoped flow, resends and verifies current challenge', 
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
   assert.equal(sms.length, 2); assert.notEqual(flow.challenge_id, previous);
-  assert.equal(await service.verify(token, '12345', '127.0.0.1'), true);
+  assert.ok((await service.verify(token, '12345', '127.0.0.1'))?.token);
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });
@@ -41,6 +42,7 @@ test('fixed phone challenge still creates and consumes a scoped flow', async () 
       if (sql.startsWith('INSERT INTO registration_flows')) flow = { user_id: args[1], contact_id: args[2], challenge_id: args[3], phone: '+989121234567' };
       if (sql.startsWith('SELECT id, user_id, contact_id')) return [[challenge], []];
       if (sql.startsWith('SELECT user_id, contact_id, challenge_id FROM registration_flows')) return [[flow], []];
+      if (sql.startsWith('SELECT u.account_status FROM users')) return [[{ account_status: 'active' }], []];
       if (sql.startsWith('SELECT c.type')) return [[{ type: 'phone', account_status: 'pending' }], []];
       if (sql.startsWith('UPDATE registration_flows SET challenge_id')) flow.challenge_id = args[0];
       return [{ affectedRows: 1 }, []];
@@ -54,7 +56,7 @@ test('fixed phone challenge still creates and consumes a scoped flow', async () 
   await service.resend(token, '127.0.0.1');
   assert.equal(sms.length, 2); assert.notEqual(flow.challenge_id, previous);
   assert.equal(sms[1].code, '012345');
-  assert.equal(await service.verify(token, '12345', '127.0.0.1'), true);
+  assert.ok((await service.verify(token, '12345', '127.0.0.1'))?.token);
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });

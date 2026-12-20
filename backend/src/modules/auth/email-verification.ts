@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import Joi from 'joi';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { EmailProvider } from '../email/email-provider.js';
@@ -10,7 +10,7 @@ interface Contact extends RowDataPacket { id: string; value: string; }
 interface SessionRow extends RowDataPacket { user_id: string; }
 interface Challenge extends RowDataPacket { id: string; contact_id: string; }
 export interface EmailVerification {
-  add(userId: string, token: string, address: string, ip: string): Promise<'accepted' | 'reauth'>;
+  add(userId: string, sessionId: string, address: string, ip: string): Promise<'accepted' | 'reauth'>;
   send(userId: string, ip: string): Promise<void>;
   verify(userId: string, code: string, ip: string): Promise<boolean>;
 }
@@ -24,8 +24,8 @@ export function createEmailVerification(pool: Pool, email: EmailProvider, otpKey
     return a && b;
   }
   return {
-    async add(userId, token, address, ip) {
-      if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return 'reauth';
+    async add(userId, sessionId, address, ip) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) return 'reauth';
       const normalized = address.trim().toLowerCase();
       if (Joi.string().email({ tlds: { allow: false } }).max(254).required().validate(normalized).error) throw new Error('Invalid email address.');
       const now = new Date();
@@ -33,7 +33,6 @@ export function createEmailVerification(pool: Pool, email: EmailProvider, otpKey
       const userOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-user', identifier: userId, max: 5, windowMs: 900000, now });
       const targetOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-contact', identifier: normalized, max: 5, windowMs: 3600000, now });
       if (!ipOk || !userOk || !targetOk) return 'accepted';
-      const tokenHash = createHash('sha256').update(token, 'ascii').digest();
       const contactId = randomUUID(), challengeId = randomUUID(), code = generateChallengeCode();
       const digest = digestChallengeCode(otpKey, { challengeId, contactId, purpose: 'email_verification' }, code);
       const connection = await pool.getConnection();
@@ -42,7 +41,7 @@ export function createEmailVerification(pool: Pool, email: EmailProvider, otpKey
         await connection.beginTransaction();
         try {
           // Session creation is the recent-auth event. Refresh does not extend this window.
-          const [sessions] = await connection.execute<SessionRow[]>("SELECT s.user_id FROM refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id WHERE r.token_hash = ? AND r.consumed_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > ? AND s.status = 'active' AND s.expires_at > ? AND s.created_at >= ? AND u.account_status = 'active' FOR UPDATE", [tokenHash, now, now, new Date(now.getTime() - 600000)]);
+          const [sessions] = await connection.execute<SessionRow[]>("SELECT s.user_id FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.status = 'active' AND s.expires_at > ? AND s.created_at >= ? AND u.account_status = 'active' FOR UPDATE", [sessionId, now, new Date(now.getTime() - 600000)]);
           if (!sessions[0] || sessions[0].user_id !== userId) { await connection.rollback(); return 'reauth'; }
           const [existing] = await connection.execute<Contact[]>("SELECT id, value FROM user_contacts WHERE user_id = ? AND type = 'email' LIMIT 1 FOR UPDATE", [userId]);
           if (!existing[0]) {

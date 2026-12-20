@@ -53,11 +53,11 @@ export const AUTH_TEXT = {
     verifyTitle: { fa: 'تایید شماره موبایل', en: 'Verify phone number' },
     verifySubtitle: { fa: 'کد آزمایشی ۵ رقمی را وارد کنید؛ پیامکی ارسال نمی‌شود.', en: 'Enter the 5-digit test code; no SMS is sent.' },
     doneTitle: { fa: 'ثبت‌نام با موفقیت تکمیل شد', en: 'Registration complete' },
-    doneBody: { fa: 'شماره موبایل تأیید شد. برای استفاده از حساب وارد شوید.', en: 'Your phone number is verified. Sign in to continue.' },
+    doneBody: { fa: 'ثبت‌نام انجام شد و وارد حساب شدید.', en: 'Registration is complete and you are signed in.' },
     emailPendingTitle: { fa: 'تایید ایمیل در انتظار است', en: 'Email verification pending' },
     emailPendingBody: {
-      fa: 'برای تأیید ایمیل ابتدا وارد حساب شوید و سپس درخواست کد تأیید بدهید.',
-      en: 'Sign in first, then request an email verification code.'
+      fa: 'برای تأیید ایمیل از بخش حساب کاربری درخواست کد تأیید بدهید.',
+      en: 'Request an email verification code from your account.'
     },
     noEmailNote: {
       fa: 'ایمیلی ثبت نشده است؛ بازیابی از طریق ایمیل در حال حاضر برای این حساب در دسترس نیست.',

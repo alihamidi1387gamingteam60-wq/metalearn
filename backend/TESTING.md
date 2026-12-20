@@ -64,4 +64,13 @@ Phone registration and phone recovery currently accept the fixed code `12345` fo
 
 In development, registration, recovery and Google emit safe diagnostic labels automatically; no debug switches are needed. They do not include submitted values, SQL, credentials, tokens or provider response bodies. In development the forms also show request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists. Diagnostics do not prove SMS delivery.
 
-All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit and OTP HMAC keys, Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.
+All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit, OTP and JWT HMAC keys, Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.
+
+
+### JWT access and refresh rotation
+
+`JWT_ACCESS_SECRET` in the ignored backend `.env` must be an independent canonical base64 encoding of at least 32 cryptographically random bytes; do not reuse the OTP or rate-limit keys and never commit or share it. For local setup, generate a value with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`, place it only in the local `.env`, then restart the backend. Retain it across restarts, otherwise access tokens become invalid. Install backend dependencies after pulling. No new database migration is required for this change.
+
+Access JWTs use an explicit HS256 algorithm, issuer, audience, type, subject, session ID and a maximum 10-minute lifetime. The API also checks the active account and session in the database for immediate revocation. The separate opaque refresh cookie is rotated transactionally; reuse revokes its family. Its maximum lifetime is 30 days and its inactivity limit is seven days. Browser auto-renewal serializes across tabs using Web Locks; browsers lacking Web Locks must sign in again when access expires. If a refresh response is lost, replay protection can require signing in again. Previous opaque session cookies can be rotated through the refresh endpoint, subject to the idle and absolute expiry limits.
+
+These changes have automated tests with mocked databases and HTTP requests, but require browser/proxy and disposable MariaDB tests, including concurrent refresh, revocation, expired tokens, registration and Google flows. Never run integration migrations against real data.

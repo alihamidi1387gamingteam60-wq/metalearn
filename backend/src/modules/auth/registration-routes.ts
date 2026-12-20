@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import Joi from 'joi';
+import { authCookies } from './auth-cookies.js';
+import type { AccessTokens } from './access-token.js';
 import type { RegistrationService } from './registration-service.js';
 import type { RegistrationDiagnostic } from './registration-diagnostic.js';
 import { InvalidRegistrationError } from './register-account.js';
@@ -16,8 +18,9 @@ const registration = Joi.object({
 }).unknown(false);
 const codeSchema = Joi.object({ code: Joi.string().valid('12345').required() }).unknown(false);
 const empty = Joi.object({}).unknown(false);
-export function createRegistrationRoutes(service: RegistrationService, secure: boolean, diagnostic?: RegistrationDiagnostic) {
+export function createRegistrationRoutes(service: RegistrationService, secure: boolean, access: AccessTokens, diagnostic?: RegistrationDiagnostic) {
   const router = Router();
+  const auth = authCookies(secure, access);
   const name = secure ? '__Host-metalearn-registration' : 'metalearn-registration';
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
@@ -42,10 +45,11 @@ export function createRegistrationRoutes(service: RegistrationService, secure: b
     const { error, value } = codeSchema.validate(req.body, { convert: false });
     if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
     const token = typeof req.cookies?.[name] === 'string' ? req.cookies[name] : '';
-    if (!await service.verify(token, value.code, req.ip ?? 'unknown')) return res.status(400).json({ error: { code: 'INVALID_CODE', message: 'Invalid or expired code.' } });
+    const session = await service.verify(token, value.code, req.ip ?? 'unknown');
+    if (!session) return res.status(400).json({ error: { code: 'INVALID_CODE', message: 'Invalid or expired code.' } });
+    const accessExpiresInMs = await auth.set(res, session);
     res.clearCookie(name, cookie);
-    // Verification activates the account; login remains a separate operation.
-    return res.json({ data: { verified: true, next: 'login' } });
+    return res.json({ data: { verified: true, next: 'home', accessExpiresInMs } });
   });
   router.post('/phone/send-code', async (req, res) => {
     if (empty.validate(req.body ?? {}).error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });

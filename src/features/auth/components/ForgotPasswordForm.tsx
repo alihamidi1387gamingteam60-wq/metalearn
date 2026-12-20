@@ -41,7 +41,7 @@ export function ForgotPasswordForm() {
   async function handleRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !validIdentifier) return;
     setBusy(true); setError('');
-    try { await requestCode(); setStep('code'); }
+    try { await requestCode(); setStep('code'); showToast(language === 'fa' ? 'درخواست ثبت شد؛ در صورت واجد شرایط بودن ادامه دهید.' : 'Request received; continue if eligible.', 'info'); }
     catch (error) { const message = failureMessage(error); setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }

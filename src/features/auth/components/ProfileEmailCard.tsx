@@ -40,6 +40,7 @@ export function ProfileEmailCard() {
     try {
       await authPost('email/add', { email: trimmed });
       setLinkSent(true); setAddingEmail(false); setEmailInput('');
+      showToast(language === 'fa' ? 'درخواست ثبت شد.' : 'Request received.', 'info');
       try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Generic acknowledgement; refresh can be retried. */ }
     } catch (error) {
       showToast(language === 'fa' ? 'درخواست انجام نشد.' : 'Request failed.', 'error');
@@ -51,7 +52,7 @@ export function ProfileEmailCard() {
 
   async function handleSendVerification() {
     setEmailError(''); setSubmitting(true);
-    try { await authPost('email/send-code', {}); setLinkSent(true); }
+    try { await authPost('email/send-code', {}); setLinkSent(true); showToast(language === 'fa' ? 'درخواست ثبت شد.' : 'Request received.', 'info'); }
     catch { const message = language === 'fa' ? 'ارسال کد در دسترس نیست.' : 'Requesting a code is unavailable.'; setEmailError(message); showToast(message, 'error'); }
     finally { setSubmitting(false); }
   }

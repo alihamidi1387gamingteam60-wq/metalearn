@@ -3,12 +3,14 @@ import { useState, type FormEvent } from 'react';
 import { showToast } from '@/components/ui/toast/toast';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
-import { authPost } from '@/features/auth/auth-api';
+import { authPost, currentUser } from '@/features/auth/auth-api';
 
 export function GoogleCompleteForm() {
   const { language } = useLocale();
   const router = useRouter();
+  const { setAuthenticatedUser } = useAuthUI();
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -16,7 +18,7 @@ export function GoogleCompleteForm() {
     event.preventDefault();
     if (!accepted || busy) return;
     setBusy(true); setError(false);
-    try { await authPost('google/complete', { termsAccepted: accepted }); showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.push('/'); router.refresh(); }
+    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.push('/'); router.refresh(); }
     catch { setError(true); setBusy(false); showToast(language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد.' : 'Registration could not be completed.', 'error'); }
   }
   return <>

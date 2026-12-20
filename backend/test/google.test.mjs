@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
 import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
 
+const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
+
 test('Google routes use fixed return targets, host-only cookies and generic failures', async () => {
   const calls = [];
   const service = {
     async start() { return { token: 'T'.repeat(43), url: 'https://accounts.google.com/o/oauth2/v2/auth?state=state' }; },
     async callback(token, state, query) { calls.push([token, state, query.get('code')]); return state === 'good' ? { token: 'session-secret', expiresAt: new Date(Date.now() + 60000) } : null; }
   };
-  const server = createApp(['http://localhost:3000'], { secureCookies: true, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
+  const server = createApp(['http://localhost:3000'], { accessTokens, secureCookies: true, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
@@ -119,7 +121,7 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
     async complete(token, accepted) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
   };
   const origin = 'http://localhost:3000';
-  const server = createApp([origin], { google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
+  const server = createApp([origin], { accessTokens, google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;

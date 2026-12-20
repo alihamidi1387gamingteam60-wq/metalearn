@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import type { GoogleService } from './google-service.js';
+import type { AccessTokens } from './access-token.js';
+import { authCookies } from './auth-cookies.js';
 
 /** Redirect targets are fixed at server startup; never accept a return URL from the browser. */
-export function createGoogleRoutes(service: GoogleService, secure: boolean, frontendOrigin: string) {
+export function createGoogleRoutes(service: GoogleService, secure: boolean, frontendOrigin: string, access: AccessTokens) {
   const router = Router();
   const flowName = secure ? '__Host-metalearn-google' : 'metalearn-google';
   const pendingName = secure ? '__Host-metalearn-google-pending' : 'metalearn-google-pending';
-  const sessionName = secure ? '__Host-metalearn-session' : 'metalearn-session';
+  const auth = authCookies(secure, access);
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   const fail = new URL('/login?oauth=error', frontendOrigin).href;
   const success = new URL('/', frontendOrigin).href;
@@ -30,7 +32,7 @@ export function createGoogleRoutes(service: GoogleService, secure: boolean, fron
         res.cookie(pendingName, session.pendingToken, { ...cookie, maxAge: 600000 });
         return res.redirect(303, new URL('/google-complete', frontendOrigin).href);
       }
-      res.cookie(sessionName, session.token, { ...cookie, expires: session.expiresAt });
+      await auth.set(res, session);
       return res.redirect(303, success);
     } catch {
       // OAuth and provider errors may contain codes, tokens, PII or internal details.
@@ -44,8 +46,8 @@ export function createGoogleRoutes(service: GoogleService, secure: boolean, fron
     const session = await service.complete(token, body.termsAccepted);
     if (!session) return res.status(400).json({ error: { code: 'INVALID_FLOW', message: 'Invalid or expired request.' } });
     res.clearCookie(pendingName, cookie);
-    res.cookie(sessionName, session.token, { ...cookie, expires: session.expiresAt });
-    return res.json({ data: { completed: true } });
+    const accessExpiresInMs = await auth.set(res, session);
+    return res.json({ data: { completed: true, accessExpiresInMs } });
   });
   return router;
 }

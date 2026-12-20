@@ -35,6 +35,7 @@ export function createRecoveryRoutes(service: RecoveryService, secure: boolean) 
     if (!await service.reset(grant, value.newPassword, req.ip ?? 'unknown')) return res.status(400).json({ error: { code: 'INVALID_GRANT', message: 'Invalid or expired request.' } });
     res.clearCookie(grantName, cookie);
     res.clearCookie(sessionName, cookie);
+    res.clearCookie(secure ? '__Host-metalearn-access' : 'metalearn-access', cookie);
     return res.status(204).end();
   });
   return router;

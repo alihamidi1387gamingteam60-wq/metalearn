@@ -7,8 +7,9 @@ import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { authPost, AuthApiError } from '@/features/auth/auth-api';
+import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
@@ -27,6 +28,7 @@ interface FormErrors {
 
 export function RegisterForm() {
   const { language } = useLocale();
+  const { setAuthenticatedUser } = useAuthUI();
 
   const [step, setStep] = useState<RegisterStep>('form');
   const [fullName, setFullName] = useState('');
@@ -95,7 +97,7 @@ export function RegisterForm() {
         <PhoneOtpStep
           phone={phone.trim()}
           onVerified={handlePhoneVerified}
-          onVerifyCode={async code => { await authPost('phone/verify-code', { code }); }}
+          onVerifyCode={async code => { await authPost('phone/verify-code', { code }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Cookies were issued; session hydration can be retried. */ } }}
           onResendCode={async () => { await authPost('phone/send-code', {}); }}
           onChangePhone={() => setStep('form')}
         />
@@ -119,7 +121,7 @@ export function RegisterForm() {
             </div>
             <p className="auth-banner__body">{AUTH_TEXT.register.emailPendingBody[language]}</p>
             <div className="auth-actions">
-              <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود با شماره برای تأیید ایمیل' : 'Sign in with phone to verify email'}</Link>
+              <Link className="auth-secondary" href="/profile">{language === 'fa' ? 'تأیید ایمیل در حساب کاربری' : 'Verify email in your account'}</Link>
             </div>
           </div>
         ) : (
@@ -133,8 +135,8 @@ export function RegisterForm() {
         )}
 
         <div className="auth-actions">
-          <Link className="auth-submit" href="/login">
-            {AUTH_TEXT.register.goLogin[language]}
+          <Link className="auth-submit" href="/profile">
+            {AUTH_TEXT.register.goToProfile[language]}
           </Link>
           <Link className="auth-secondary" href="/" style={{ width: '100%' }}>
             {AUTH_TEXT.backHome[language]}
