@@ -1,6 +1,6 @@
 # Test and local setup guide (experimental)
 
-The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and disabled by default. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
+The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and enabled without feature flags. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
 
 ## Offline tests (no database or real providers)
 
@@ -35,7 +35,7 @@ Run `npm run test:integration --prefix backend`. It refuses root accounts, non-t
 1. Review the migration SQL, back up anything important and coordinate separately before creating or migrating the application database. Never use the disposable integration database as the application database. The `db:migrate` command creates the configured database if absent (the migration account needs permission) and uses the Drizzle ORM migrator and migration account from `backend/.env`; `db:seed` uses the runtime account. Local development permits an explicitly empty migration password; production does not. Do not execute either without authorization.
 2. Copy `backend/.env.example` to `backend/.env` and populate it only on the target computer. Runtime credentials, migration credentials, OAuth client secret, provider keys and independently generated HMAC keys must remain private and out of Git. Confirm that the FarazSMS account supports the documented IranPayamak pattern API. Google callback, allowed origins, sending domains and provider templates must match the local configuration.
 3. Root `.env.example` documents the server-side proxy. Registration requires a checked acknowledgement but does not require a configured terms URL or version and does not persist a versioned consent record. Review published terms and applicable privacy and consent requirements before real use; no privacy consent is recorded. The frontend variables are public build configuration, never secrets.
-4. The route flags in the backend example default to `false`. Do not switch them on for real users until the unfinished security issues and integration tests are addressed. Starting the backend alone opens no connection until a feature uses the pool; the health endpoint is liveness, not readiness.
+4. Auth routes are always enabled; do not use real accounts until the unfinished security issues and integration tests are addressed. Startup runs a Google pending-registration cleanup against the database; the health endpoint is liveness, not readiness.
 5. Only after implementation and database review, coordinate actual SMS/Resend/Google testing. Provider acceptance is not proof of delivery or ownership. The Google OAuth flow requires outbound access from the backend machine. Never send keys or passwords in chat.
 
 ## Optional live SMS provider smoke test
@@ -48,7 +48,7 @@ Set `RESEND_API_KEY` and `EMAIL_FROM` in the ignored backend `.env` and optional
 
 ### Google first-time registration and terms
 
-Apply the reviewed `0006` migration only after a database backup. Existing Google identities sign in normally; a new verified Google identity must explicitly check the acknowledgement before an account is created. No terms URL or version is required and no versioned consent record is fabricated; publish real terms and review consent requirements before real use. Pending Google registrations expire after ten minutes; expired rows are removed by a ten-minute cleanup while the Google-enabled backend is running and when new pending registrations are created. If the backend is stopped, cleanup resumes on startup. Google key endpoint access is still needed; this change does not fix HTTP 403 connectivity.
+Apply the reviewed `0006` migration only after a database backup. Existing Google identities sign in normally; a new verified Google identity must explicitly check the acknowledgement before an account is created. No terms URL or version is required and no versioned consent record is fabricated; publish real terms and review consent requirements before real use. Pending Google registrations expire after ten minutes; expired rows are removed by a ten-minute cleanup while the backend is running and when new pending registrations are created. If the backend is stopped, cleanup resumes on startup. Google key endpoint access is still needed; this change does not fix HTTP 403 connectivity.
 
 ### New account and password validation
 
@@ -60,10 +60,8 @@ Phone registration and phone recovery currently accept the fixed code `12345` fo
 
 **TODO restore random six-digit codes and FarazSMS delivery before deployment.** Keep fake-verified accounts and data out of production; do not treat those contacts as verified. OTP and rate-limit secrets are still required. Recovery still requires configured email settings.
 
-### Registration diagnostics (local only)
+### Authentication diagnostics (development only)
 
-If registration fails, temporarily set `AUTH_REGISTRATION_DEBUG=true` in the ignored backend `.env` and restart the backend. Only fixed stage/field labels and allowlisted database error categories are logged; no form values, SQL, credentials, tokens or provider response bodies are logged. In development the registration form also shows the request stage and HTTP status. The diagnostic does not prove that any SMS was delivered, and duplicate contacts and rate-limited requests deliberately retain generic responses. Disable diagnostics after troubleshooting.
+In development, registration, recovery and Google emit safe diagnostic labels automatically; no debug switches are needed. They do not include submitted values, SQL, credentials, tokens or provider response bodies. In development the forms also show request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists. Diagnostics do not prove SMS delivery.
 
-### Recovery diagnostics (local only)
-
-Use `AUTH_RECOVERY_DEBUG=true` (or the existing registration diagnostic switch) in the local backend environment and restart. Startup reports only whether recovery is enabled; failures emit fixed stage and allowlisted database error category labels, never user input, credentials or SQL messages. The development form reports the request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists.
+All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit and OTP HMAC keys, Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.

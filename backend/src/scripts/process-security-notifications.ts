@@ -3,7 +3,6 @@ import { createDatabase } from '../database/connection.js';
 import { createFarazSecurityNoticeProvider } from '../modules/sms/faraz-security-notice.js';
 import { processSecurityNotification } from '../modules/notifications/security-worker.js';
 
-if (process.env.SECURITY_NOTIFICATIONS_WORKER_ENABLED !== 'true') throw new Error('Security notification worker is disabled.');
 const provider = createFarazSecurityNoticeProvider();
 const { pool } = createDatabase();
 try {
