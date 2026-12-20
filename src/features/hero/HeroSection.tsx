@@ -33,7 +33,7 @@ export function HeroSection() {
           <span data-fa="جستجو در دوره‌ها" data-en="Search courses">جستجو در دوره‌ها</span>
         </button>
         <div className="hero-stats-wrap">
-          <div className="hero-stats-heading" aria-hidden="true"><span data-fa="متا لرن در یک نگاه" data-en="MetaLearn at a glance">متا لرن در یک نگاه</span><span className="hero-stats-heading-line" /><span className="hero-stats-heading-mark">ML / 01</span></div>
+          <div className="hero-stats-heading" aria-hidden="true"><span className="hero-stats-heading-line" /><span className="hero-stats-heading-mark">ML / 01</span></div>
         <div className="hero-stats" id="heroStats" aria-label="آمار آموزشی">
           <div className="hero-stat" data-reveal="start" data-counter data-target="17" data-prefix="">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5.5c3.2-.8 6.1-.3 8.5 1.5v12c-2.4-1.8-5.3-2.3-8.5-1.5zM20.5 5.5c-3.2-.8-6.1-.3-8.5 1.5v12c2.4-1.8 5.3-2.3 8.5-1.5z" /><path d="M6.5 9h2.8M6.5 12h2.8M14.7 9h2.8M14.7 12h2.8" /></svg>

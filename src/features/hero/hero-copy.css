@@ -38,7 +38,8 @@ html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
 }
 .hero-copy .hero-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 122px));
+  justify-content: space-between;
   gap: 8px;
   width: 100%;
   margin: 0;
@@ -60,17 +61,6 @@ html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 12%, transparent), 0 10px 28px rgba(0, 0, 0, .1);
   text-align: center;
 }
-.hero-copy .hero-stat::after {
-  position: absolute;
-  inset-block-end: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 26px;
-  height: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 50%, transparent);
-  content: '';
-}
 .hero-copy .hero-stat svg {
   flex: none;
   width: 32px;
@@ -85,8 +75,12 @@ html[dir='ltr'] .hero-copy .hero-stats-heading-line { transform: scaleX(-1); }
 .hero-copy .hero-stat-number { font-size: clamp(20px, 2vw, 25px); line-height: 1.15; letter-spacing: -.02em; }
 .hero-copy .hero-stat-label { font-size: 11px; line-height: 1.5; white-space: normal; }
 
+@media (min-width: 901px) {
+  .hero-copy .hero-stats-wrap { width: min(100%, 460px); }
+}
+
 @media (max-width: 680px) {
-  .hero-copy .hero-stats-wrap { width: min(100%, 390px); margin-top: 18px; }
+  .hero-copy .hero-stats-wrap { width: 100%; margin-top: 18px; }
   .hero-copy .hero-stats { gap: 6px; }
   .hero-copy .hero-stat { min-height: 100px; gap: 7px; padding: 8px; border-radius: 12px; }
   .hero-copy .hero-stat svg { width: 29px; height: 29px; padding: 5px; }
