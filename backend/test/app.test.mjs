@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../dist/app.js';
-import { readAppConfig, readDatabaseConfig } from '../dist/config/env.js';
+import { readAppConfig, readDatabaseConfig, readMigrationDatabaseConfig } from '../dist/config/env.js';
 
 test('validates explicit origins and production credentials', () => {
   assert.throws(() => readAppConfig({ NODE_ENV: 'production', CORS_ORIGINS: '*' }));
   assert.throws(() => readAppConfig({ NODE_ENV: 'production', CORS_ORIGINS: 'http://localhost:3000' }));
   assert.deepEqual(readAppConfig({ NODE_ENV: 'development', CORS_ORIGINS: 'http://localhost:3000' }).origins, ['http://localhost:3000']);
   assert.throws(() => readDatabaseConfig({ NODE_ENV: 'production', DB_HOST: 'localhost', DB_PORT: '3306', DB_NAME: 'db', DB_USER: 'root', DB_PASSWORD: '' }));
+});
+
+test('migration config permits an explicitly blank local password but fails closed in production', () => {
+  const local = { NODE_ENV: 'development', DB_HOST: '127.0.0.1', DB_PORT: '3306', DB_NAME: 'test', DB_MIGRATION_USER: 'local-user', DB_MIGRATION_PASSWORD: '' };
+  assert.equal(readMigrationDatabaseConfig(local).password, '');
+  assert.throws(() => readMigrationDatabaseConfig({ ...local, DB_MIGRATION_PASSWORD: undefined }));
+  assert.throws(() => readMigrationDatabaseConfig({ ...local, NODE_ENV: 'production' }));
+  assert.throws(() => readMigrationDatabaseConfig({ ...local, NODE_ENV: 'production', DB_MIGRATION_USER: 'ROOT', DB_MIGRATION_PASSWORD: 'not-empty' }));
+  assert.throws(() => readMigrationDatabaseConfig({ ...local, DB_PORT: '0' }));
 });
 
 test('health is liveness only and unknown routes return 404', async () => {

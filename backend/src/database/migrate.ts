@@ -1,0 +1,25 @@
+import 'dotenv/config';
+import mysql from 'mysql2/promise';
+import { drizzle } from 'drizzle-orm/mysql2';
+import { migrate } from 'drizzle-orm/mysql2/migrator';
+import { readMigrationDatabaseConfig } from '../config/env.js';
+
+// Drizzle Kit rejects empty passwords; mysql2 and the ORM migrator support them.
+// DDL on MariaDB may partially commit. Always back up and inspect failures before retrying.
+const config = readMigrationDatabaseConfig();
+const connection = await mysql.createConnection({ ...config, timezone: 'Z' });
+try {
+  const [rows] = await connection.execute<mysql.RowDataPacket[]>(
+    'SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?', [config.database]
+  );
+  const names = rows.map(row => String(row.name));
+  if (names.length > 0 && !names.includes('__drizzle_migrations')) {
+    throw new Error('Database has existing tables but no migration history. Stop and inspect before migrating.');
+  }
+  if (names.includes('__drizzle_migrations') && names.length > 1) {
+    const [history] = await connection.query<mysql.RowDataPacket[]>('SELECT COUNT(*) AS count FROM `__drizzle_migrations`');
+    if (Number(history[0]?.count) === 0) throw new Error('Existing tables with empty migration history may indicate a partial migration. Stop and inspect.');
+  }
+  await migrate(drizzle(connection), { migrationsFolder: './drizzle' });
+  console.log('Database migrations completed.');
+} finally { await connection.end(); }
