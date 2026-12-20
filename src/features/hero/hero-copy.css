@@ -1,0 +1,62 @@
+/* Text column of the opening header (see HeroSection.tsx): the fixed line under the typed headline and the compact row of figures. Base rules are in app/globals.css. */
+
+/* The fixed line under the typed headline. */
+.hero-tagline {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2vw, 27px);
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: start;
+}
+
+/*
+ * Figures as one compact row — icon, number and label side by side — instead of
+ * three tall columns. Each figure keeps its own fixed share of the row, so a
+ * number that is still counting up never pushes its neighbours. Phones keep the
+ * stacked layout of globals.css.
+ */
+@media (min-width: 681px) {
+  .hero-copy .hero-stats {
+    grid-template-columns: 0.85fr 1fr 1.25fr;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .hero-copy .hero-stat {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    text-align: start;
+  }
+
+  .hero-copy .hero-stat svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    filter: none;
+  }
+
+  .hero-copy .hero-stat-number {
+    font-size: clamp(14.5px, 1.25vw, 16px);
+    line-height: 1.5;
+  }
+
+  .hero-copy .hero-stat-label {
+    font-size: clamp(11px, 0.95vw, 12px);
+    line-height: 1.5;
+  }
+
+  /* English labels are longer: the figures flow in a row and wrap when they do not fit. */
+  html[dir='ltr'] .hero-copy .hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+  }
+
+  html[dir='ltr'] .hero-copy .hero-stat {
+    flex: none;
+  }
+}

@@ -1,0 +1,21 @@
+/*
+ * Site settings drawer (the gear in the corner): the two controls are stacked and
+ * the drawer is exactly as wide as the theme button. The language button is a
+ * small column: the globe, with the language code under it.
+ */
+#siteSettings .floating-dock__tray {
+  align-items: stretch;
+}
+
+#siteSettings .language-button {
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 0 5px;
+  line-height: 1;
+}
+
+/* Letter-spacing leaves a space after the last letter; the same space before the first keeps the code centred. */
+#siteSettings .language-button span {
+  padding-inline-start: 0.08em;
+}

@@ -1,0 +1,139 @@
+/* Generic carousel — see Carousel.tsx. Size slides with the two custom properties. */
+.carousel {
+  --carousel-slide-width: 320px;
+  --carousel-gap: 20px;
+  position: relative;
+  min-width: 0;
+}
+
+.carousel__viewport {
+  overflow: hidden;
+  /* Room for hover lift and glow of the slides, without changing the layout. */
+  margin: -14px;
+  padding: 14px;
+  touch-action: pan-y;
+}
+
+.carousel[data-scrollable='true'] .carousel__viewport {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.carousel__viewport[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+/* While dragging, slide content must not react to the pointer. */
+.carousel__viewport[data-dragging='true'] .carousel__slide {
+  pointer-events: none;
+}
+
+.carousel__track {
+  display: flex;
+  gap: var(--carousel-gap);
+  will-change: transform;
+}
+
+.carousel__slide {
+  flex: 0 0 auto;
+  width: min(var(--carousel-slide-width), 100%);
+  min-width: 0;
+}
+
+.carousel__slide > * {
+  height: 100%;
+}
+
+.carousel__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.carousel__arrow {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.carousel__arrow:hover,
+.carousel__arrow:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  outline: none;
+}
+
+.carousel__arrow-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The chevron is drawn pointing right; "next" points along the reading direction. */
+.carousel[data-direction='ltr'] .carousel__arrow-icon--previous,
+.carousel[data-direction='rtl'] .carousel__arrow-icon:not(.carousel__arrow-icon--previous) {
+  transform: scaleX(-1);
+}
+
+.carousel__arrow {
+  flex: none;
+}
+
+/* With many slides the dots shrink instead of pushing the arrows out of the row. */
+.carousel__pagination {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: clamp(3px, 0.9vw, 7px);
+  min-width: 0;
+}
+
+.carousel__dot {
+  flex: 0 1 8px;
+  width: 8px;
+  min-width: 3px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  cursor: pointer;
+  transition: width 0.3s, background 0.3s, box-shadow 0.3s;
+}
+
+.carousel__dot:hover,
+.carousel__dot:focus-visible {
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+  outline: none;
+}
+
+.carousel__dot[aria-current='true'] {
+  flex: 0 1 24px;
+  width: 24px;
+  min-width: 10px;
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carousel__arrow,
+  .carousel__dot {
+    transition: none;
+  }
+}

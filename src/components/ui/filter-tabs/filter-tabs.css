@@ -1,0 +1,101 @@
+/* Pill filter — see FilterTabs.tsx. */
+.filter-tabs {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  /* Room for the focus ring and glow, which the scroll container would clip. */
+  margin: -14px;
+  padding: 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-tabs__tab {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 20px;
+  border: 1px solid color-mix(in srgb, var(--crystal) 18%, transparent);
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.25s, border-color 0.25s, background 0.25s;
+}
+
+.filter-tabs__tab:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+
+.filter-tabs__tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.filter-tabs__tab[aria-selected='true'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--page-bg);
+  font-weight: 700;
+}
+
+/* Before the highlight is measured (and without JavaScript) the selected pill is filled directly. */
+.filter-tabs:not([data-ready='true']) .filter-tabs__tab[aria-selected='true'] {
+  background: var(--accent);
+}
+
+.filter-tabs__highlight {
+  position: absolute;
+  z-index: 0;
+  top: 14px;
+  left: 0;
+  width: var(--filter-tabs-width, 0);
+  height: 42px;
+  border-radius: 99px;
+  background: var(--accent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 42%, transparent);
+  opacity: 0;
+  transform: translateX(var(--filter-tabs-x, 0));
+  pointer-events: none;
+}
+
+.filter-tabs[data-ready='true'] .filter-tabs__highlight {
+  opacity: 1;
+  transition: transform 0.42s cubic-bezier(0.22, 0.8, 0.26, 1), width 0.42s cubic-bezier(0.22, 0.8, 0.26, 1), background 0.3s;
+}
+
+@media (max-width: 680px) {
+  .filter-tabs {
+    gap: 8px;
+  }
+
+  .filter-tabs__tab {
+    min-height: 38px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .filter-tabs__highlight {
+    height: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-tabs__highlight,
+  .filter-tabs__tab {
+    transition: none;
+  }
+}

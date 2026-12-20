@@ -1,0 +1,55 @@
+/* Theme picker (see ThemeDialog.tsx). The dialog frame itself is in app/globals.css. */
+
+.theme-dialog__title {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 31px; /* level with the close button */
+}
+
+.theme-dialog .presets {
+  margin: 16px 0 0;
+}
+
+.theme-dialog .preset {
+  min-height: 56px;
+  padding: 9px 11px;
+  direction: ltr; /* the names are Latin in both languages */
+  font-size: 12.5px;
+}
+
+/* The language's tile: its two letters on its main colour, like the logo. */
+.preset__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.preset__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Primary and secondary colour, at the far end of the tile. */
+.theme-dialog .swatches {
+  flex: none;
+  margin-left: auto;
+  padding-left: 3px;
+}
+
+@media (max-width: 420px) {
+  .theme-dialog .presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

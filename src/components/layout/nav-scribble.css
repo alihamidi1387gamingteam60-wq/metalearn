@@ -1,0 +1,50 @@
+/*
+ * Scribble loop behind the header links (see components/layout/scribble-loop.js).
+ * The script adds `.has-scribble` to the link row on devices with a mouse and a wide
+ * enough header; everywhere else the links keep their plain underline hover.
+ */
+
+.nav-scribble {
+  display: none;
+}
+
+.nav-links.has-scribble {
+  position: relative;
+}
+
+.nav-links.has-scribble .nav-scribble {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The labels stay above the stroke, so a line passing through never hurts legibility. */
+.nav-links.has-scribble a {
+  z-index: 1;
+}
+
+.nav-links.has-scribble a::after {
+  display: none;
+}
+
+.nav-scribble g {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-scribble__line {
+  stroke-width: 1.6;
+}
+
+/* A wide faint copy of the stroke: the glow of the site's neon lines without a filter to repaint. */
+.nav-scribble__glow {
+  stroke-width: 5.5;
+  opacity: 0.16;
+}

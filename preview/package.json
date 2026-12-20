@@ -1,0 +1,12 @@
+{
+  "name": "portfolio-preview",
+  "private": true,
+  "description": "Builds preview/portfolio.html, a single-file offline snapshot of the root Next.js project.",
+  "type": "module",
+  "scripts": {
+    "build": "node make-preview.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
