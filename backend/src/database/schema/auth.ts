@@ -94,3 +94,12 @@ export const googleOauthFlows = mysqlTable('google_oauth_flows', {
   expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
   consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
 }, t => [index('google_oauth_flows_expiry_idx').on(t.expiresAt)]);
+
+export const securityNotifications = mysqlTable('security_notifications', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
+  event: mysqlEnum('event', ['password_changed']).notNull(),
+  status: mysqlEnum('status', ['pending', 'processing', 'accepted', 'needs_review', 'failed']).notNull().default('pending'),
+  attempts: int('attempts').notNull().default(0), availableAt: datetime('available_at', { fsp: 3 }).notNull(),
+  leaseToken: id('lease_token'), leaseUntil: datetime('lease_until', { fsp: 3 }),
+  createdAt: created(), updatedAt: updated()
+}, t => [index('security_notifications_poll_idx').on(t.status, t.availableAt), index('security_notifications_user_idx').on(t.userId)]);

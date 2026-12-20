@@ -6,14 +6,14 @@ import Link from 'next/link';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { authPost } from '@/features/auth/auth-api';
+import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { isValidEmail } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 
 export function ProfileEmailCard() {
   const { language } = useLocale();
-  const { isSignedIn, profile, signOut } = useAuthUI();
+  const { isSignedIn, profile, signOut, setAuthenticatedUser } = useAuthUI();
 
   const [addingEmail, setAddingEmail] = useState(false);
   const [emailInput, setEmailInput] = useState('');
@@ -35,8 +35,16 @@ export function ProfileEmailCard() {
       setEmailError(AUTH_TEXT.errors.emailInvalid[language]);
       return;
     }
-    setEmailError('');
-    setEmailError(language === 'fa' ? 'افزودن ایمیل هنوز در دسترس نیست.' : 'Adding an email is not available yet.');
+    setEmailError(''); setSubmitting(true);
+    try {
+      await authPost('email/add', { email: trimmed });
+      setLinkSent(true); setAddingEmail(false); setEmailInput('');
+      try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Generic acknowledgement; refresh can be retried. */ }
+    } catch (error) {
+      setEmailError(error instanceof AuthApiError && error.status === 403
+        ? (language === 'fa' ? 'برای افزودن ایمیل دوباره وارد حساب شوید.' : 'Please sign in again before adding an email.')
+        : (language === 'fa' ? 'درخواست در دسترس نیست؛ دوباره تلاش کنید.' : 'Request unavailable. Please try again.'));
+    } finally { setSubmitting(false); }
   }
 
   async function handleSendVerification() {
@@ -137,7 +145,7 @@ export function ProfileEmailCard() {
             </div>
           </form>
         ) : (
-          <button className="auth-submit" type="button" onClick={() => setAddingEmail(true)}>
+          <button className="auth-submit" type="button" disabled={!isSignedIn} onClick={() => setAddingEmail(true)}>
             {AUTH_TEXT.profile.addEmail[language]}
           </button>
         )
@@ -161,6 +169,7 @@ export function ProfileEmailCard() {
             <Icon name="mail" />
             <span>{language === 'fa' ? 'اگر ایمیل واجد شرایط باشد، کد ارسال می‌شود.' : 'If the email is eligible, a code will be sent.'}</span>
           </div>
+          <Link className="auth-secondary" href="/verify-email">{language === 'fa' ? 'وارد کردن کد تأیید' : 'Enter verification code'}</Link>
         </div>
       ) : null}
 

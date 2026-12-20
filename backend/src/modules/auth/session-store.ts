@@ -48,7 +48,7 @@ export async function issueSession(pool: Pool, userId: string, now: Date, proof:
       'SELECT p.password_hash FROM password_credentials p JOIN user_contacts c ON c.user_id = p.user_id WHERE p.user_id = ? AND c.id = ? AND c.verified_at IS NOT NULL FOR UPDATE', [userId, proof.contactId]
     );
     if (!credentials[0] || credentials[0].password_hash !== proof.passwordHash) throw new Error('Credential changed.');
-    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [sessionId, userId, now, expiresAt]);
+    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
     await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
     return { token, sessionId, userId, expiresAt };
   });
@@ -109,7 +109,7 @@ export async function issueGoogleSession(pool: Pool, userId: string, subject: st
   return transaction(pool, async connection => {
     const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN external_identities e ON e.user_id = u.id WHERE u.id = ? AND e.provider = 'google' AND e.provider_subject = ? FOR UPDATE", [userId, Buffer.from(subject)]);
     if (rows[0]?.account_status !== 'active') throw new Error('External account is not active.');
-    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [sessionId, userId, now, expiresAt]);
+    await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
     await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
     return { token, sessionId, userId, expiresAt };
   });

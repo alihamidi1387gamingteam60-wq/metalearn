@@ -67,4 +67,5 @@ test('recovery binds channel, single-use grant and session revocation to one use
   const revoke = calls.find(([sql]) => sql.startsWith('UPDATE auth_sessions SET status'));
   assert.equal(revoke[1][1], 'u');
   assert.ok(calls.some(([sql]) => sql.startsWith('UPDATE recovery_flows SET consumed_at') && sql.includes('WHERE user_id')));
+  assert.ok(calls.some(([sql]) => sql.startsWith('INSERT INTO security_notifications')));
 });

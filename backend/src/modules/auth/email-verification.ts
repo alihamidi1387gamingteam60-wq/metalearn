@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import Joi from 'joi';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { EmailProvider } from '../email/email-provider.js';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
@@ -6,8 +7,10 @@ import { digestChallengeCode, generateChallengeCode } from './challenge-code.js'
 import { verifyContact } from './verify-contact.js';
 
 interface Contact extends RowDataPacket { id: string; value: string; }
+interface SessionRow extends RowDataPacket { user_id: string; }
 interface Challenge extends RowDataPacket { id: string; contact_id: string; }
 export interface EmailVerification {
+  add(userId: string, token: string, address: string, ip: string): Promise<'accepted' | 'reauth'>;
   send(userId: string, ip: string): Promise<void>;
   verify(userId: string, code: string, ip: string): Promise<boolean>;
 }
@@ -21,6 +24,42 @@ export function createEmailVerification(pool: Pool, email: EmailProvider, otpKey
     return a && b;
   }
   return {
+    async add(userId, token, address, ip) {
+      if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return 'reauth';
+      const normalized = address.trim().toLowerCase();
+      if (Joi.string().email({ tlds: { allow: false } }).max(254).required().validate(normalized).error) throw new Error('Invalid email address.');
+      const now = new Date();
+      const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-ip', identifier: ip, max: 20, windowMs: 900000, now });
+      const userOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-user', identifier: userId, max: 5, windowMs: 900000, now });
+      const targetOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-contact', identifier: normalized, max: 5, windowMs: 3600000, now });
+      if (!ipOk || !userOk || !targetOk) return 'accepted';
+      const tokenHash = createHash('sha256').update(token, 'ascii').digest();
+      const contactId = randomUUID(), challengeId = randomUUID(), code = generateChallengeCode();
+      const digest = digestChallengeCode(otpKey, { challengeId, contactId, purpose: 'email_verification' }, code);
+      const connection = await pool.getConnection();
+      let deliver = false;
+      try {
+        await connection.beginTransaction();
+        try {
+          // Session creation is the recent-auth event. Refresh does not extend this window.
+          const [sessions] = await connection.execute<SessionRow[]>("SELECT s.user_id FROM refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id JOIN users u ON u.id = s.user_id WHERE r.token_hash = ? AND r.consumed_at IS NULL AND r.revoked_at IS NULL AND r.expires_at > ? AND s.status = 'active' AND s.expires_at > ? AND s.created_at >= ? AND u.account_status = 'active' FOR UPDATE", [tokenHash, now, now, new Date(now.getTime() - 600000)]);
+          if (!sessions[0] || sessions[0].user_id !== userId) { await connection.rollback(); return 'reauth'; }
+          const [existing] = await connection.execute<Contact[]>("SELECT id, value FROM user_contacts WHERE user_id = ? AND type = 'email' LIMIT 1 FOR UPDATE", [userId]);
+          if (!existing[0]) {
+            await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, is_primary) VALUES (?, ?, 'email', ?, ?, 0)", [contactId, userId, normalized, Buffer.from(normalized)]);
+            await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'email_verification', ?, ?, 0, 5)", [challengeId, userId, contactId, Buffer.from(digest), new Date(now.getTime() + 600000)]);
+            deliver = true;
+          }
+          await connection.commit();
+        } catch (error) {
+          try { await connection.rollback(); } catch { /* Preserve original failure. */ }
+          if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY') return 'accepted';
+          throw error;
+        }
+      } finally { connection.release(); }
+      if (deliver) { try { await email.sendVerificationCode(normalized, code); } catch { /* Never expose provider details. */ } }
+      return 'accepted';
+    },
     async send(userId, ip) {
       const now = new Date();
       if (!await allowed(userId, ip, now, 'send')) return;

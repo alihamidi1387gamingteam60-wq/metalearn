@@ -99,6 +99,8 @@ export function createRecoveryService(pool: Pool, sms: SmsProvider, email: Email
           await connection.execute("UPDATE auth_challenges SET consumed_at = COALESCE(consumed_at, ?) WHERE user_id = ? AND purpose = 'password_recovery'", [now, userId]);
           await connection.execute('UPDATE refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id SET r.revoked_at = COALESCE(r.revoked_at, ?) WHERE s.user_id = ?', [now, userId]);
           await connection.execute("UPDATE auth_sessions SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?) WHERE user_id = ?", [now, userId]);
+          // Record an event atomically. A separate worker resolves a verified phone and sends it.
+          await connection.execute("INSERT INTO security_notifications (id, user_id, event, status, attempts, available_at) VALUES (?, ?, 'password_changed', 'pending', 0, ?)", [randomUUID(), userId, now]);
           await connection.commit();
           return true;
         } catch (error) { try { await connection.rollback(); } catch { /* Preserve error. */ } throw error; }
