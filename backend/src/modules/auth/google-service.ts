@@ -38,8 +38,37 @@ export async function createGoogleProvider(clientId: string, clientSecret: strin
   };
 }
 
+/** Only classify allowlisted error codes. Never log raw errors, provider bodies or token responses. */
+export function classifyGoogleExchangeError(error: unknown): string {
+  if (error instanceof oidc.ResponseBodyError) {
+    const allowed = new Set(['invalid_client', 'invalid_grant', 'invalid_request', 'unauthorized_client', 'access_denied']);
+    return allowed.has(error.error) ? `oauth_${error.error}` : 'oauth_response_error';
+  }
+  const codes: Record<string, string> = {
+    OAUTH_TIMEOUT: 'timeout', OAUTH_ABORT: 'aborted',
+    OAUTH_JWT_TIMESTAMP_CHECK_FAILED: 'token_time_invalid',
+    OAUTH_JWT_CLAIM_COMPARISON_FAILED: 'token_claim_mismatch',
+    OAUTH_KEY_SELECTION_FAILED: 'signing_key_unavailable',
+    OAUTH_INVALID_RESPONSE: 'invalid_provider_response',
+    OAUTH_RESPONSE_IS_NOT_JSON: 'invalid_provider_response',
+    OAUTH_RESPONSE_IS_NOT_CONFORM: 'unexpected_http_response',
+    OAUTH_PARSE_ERROR: 'invalid_provider_response',
+    UND_ERR_CONNECT_TIMEOUT: 'network_timeout', ETIMEDOUT: 'network_timeout',
+    ENOTFOUND: 'network_dns', EAI_AGAIN: 'network_dns',
+    ECONNREFUSED: 'network_connection', ECONNRESET: 'network_connection',
+    UND_ERR_SOCKET: 'network_connection'
+  };
+  let current = error;
+  for (let i = 0; i < 4 && current !== null && typeof current === 'object'; i += 1) {
+    const item = current as { code?: unknown; cause?: unknown };
+    if (typeof item.code === 'string' && Object.hasOwn(codes, item.code)) return codes[item.code];
+    current = item.cause;
+  }
+  return 'unclassified';
+}
+
 export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic) => void): GoogleService {
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string) => void): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -101,7 +130,7 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
         // No email-based auto-linking, invented consent or automatic contact verification.
         stage = 'session_issue';
         return await issueGoogleSession(pool, userId, claims.sub, new Date());
-      } catch (error) { diagnostic?.(stage); throw error; }
+      } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined); throw error; }
     }
   };
 }

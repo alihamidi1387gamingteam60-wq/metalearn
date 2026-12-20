@@ -42,7 +42,7 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const provider = await createGoogleProvider(process.env.GOOGLE_CLIENT_ID ?? '', process.env.GOOGLE_CLIENT_SECRET ?? '', callback);
     // Opt-in local diagnostics contain only a fixed stage name, never provider data or URLs.
     const diagnostic = config.nodeEnv !== 'production' && process.env.AUTH_GOOGLE_DEBUG === 'true'
-      ? (stage: string) => console.warn(`Google login diagnostic: ${stage}`) : undefined;
+      ? (stage: string, detail?: string) => console.warn(`Google login diagnostic: ${stage}${detail ? ` / ${detail}` : ''}`) : undefined;
     google = { service: createGoogleService(pool, key, provider, callback, diagnostic), frontendOrigin: frontend };
   }
   if (registrationEnabled || emailEnabled || recoveryEnabled) {

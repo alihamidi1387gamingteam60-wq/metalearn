@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createGoogleService } from '../dist/modules/auth/google-service.js';
+import { createGoogleService, classifyGoogleExchangeError } from '../dist/modules/auth/google-service.js';
 
 test('Google routes use fixed return targets, host-only cookies and generic failures', async () => {
   const calls = [];
@@ -74,4 +74,10 @@ test('Google diagnostics expose only fixed stages and never callback secrets', a
   await assert.rejects(service.callback(token, state, query));
   assert.deepEqual(diagnostics, ['missing_flow_cookie', 'token_exchange']);
   assert.equal(JSON.stringify(diagnostics).includes('private'), false);
+});
+
+test('Google exchange classifier uses only allowlisted safe codes', () => {
+  assert.equal(classifyGoogleExchangeError({ code: 'OAUTH_JWT_TIMESTAMP_CHECK_FAILED', message: 'private' }), 'token_time_invalid');
+  assert.equal(classifyGoogleExchangeError({ cause: { code: 'ENOTFOUND', message: 'private' } }), 'network_dns');
+  assert.equal(classifyGoogleExchangeError({ code: 'user-provided-secret', message: 'private' }), 'unclassified');
 });
