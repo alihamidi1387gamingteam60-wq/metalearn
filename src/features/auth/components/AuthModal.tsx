@@ -1,14 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Icon } from '@/components/ui/icon/Icon';
-import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { useLocale } from '@/hooks/use-locale';
-import { AuthSurface } from './AuthSurface';
-import './auth.css';
+import { AuthBackButton, AuthSurface } from './AuthSurface';
 
 export interface AuthModalProps {
   children: ReactNode;
@@ -16,13 +12,12 @@ export interface AuthModalProps {
 }
 
 /**
- * Route-based modal overlay rendered in the `@modal` parallel slot. Closing
- * restores the previous route via `router.back()` when opened inside the SPA,
- * or navigates to `/` if no prior in-app entry exists.
+ * Fullscreen route-based modal overlay rendered in the `@modal` parallel slot.
+ * Returning via the top-corner back button or Escape restores the previous
+ * route via `router.back()` when opened inside the SPA, or navigates to `/`.
  */
 export function AuthModal({ children, ariaLabel }: AuthModalProps) {
   const router = useRouter();
-  const { language } = useLocale();
   const { consumeModalOpenedInApp } = useAuthUI();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
@@ -73,12 +68,8 @@ export function AuthModal({ children, ariaLabel }: AuthModalProps) {
     }
   }
 
-  function handleBackdropClick(event: MouseEvent<HTMLDivElement>) {
-    if (event.target === event.currentTarget) closeModal();
-  }
-
   return (
-    <div className="auth-backdrop" onMouseDown={handleBackdropClick} onKeyDown={handleKeyDown}>
+    <div className="auth-backdrop" onKeyDown={handleKeyDown}>
       <div
         className="auth-modal"
         role="dialog"
@@ -87,14 +78,7 @@ export function AuthModal({ children, ariaLabel }: AuthModalProps) {
         ref={dialogRef}
         tabIndex={-1}
       >
-        <button
-          className="auth-modal__close"
-          type="button"
-          onClick={closeModal}
-          aria-label={AUTH_TEXT.closeModal[language]}
-        >
-          <Icon name="x" />
-        </button>
+        <AuthBackButton onClick={closeModal} />
         <AuthSurface>{children}</AuthSurface>
       </div>
     </div>

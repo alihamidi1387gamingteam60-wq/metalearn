@@ -50,6 +50,7 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: 
 
   const digits = Array.from({ length: OTP_LENGTH }, (_, index) => code[index] ?? '');
   const formattedSeconds = new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fa-IR').format(secondsLeft);
+  const canSubmit = isValidOtp(sanitizeOtp(code));
 
   function updateDigit(index: number, raw: string) {
     if (submitting || verified) return;
@@ -193,7 +194,7 @@ export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: 
         </div>
       ) : null}
 
-      <button className="auth-submit" type="submit" disabled={submitting || verified} aria-busy={submitting}>
+      <button className="auth-submit" type="submit" disabled={!canSubmit || submitting || verified} aria-busy={submitting}>
         {submitting ? AUTH_TEXT.submitting[language] : submitLabel ?? AUTH_TEXT.otp.submit[language]}
       </button>
 

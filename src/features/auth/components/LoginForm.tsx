@@ -31,6 +31,8 @@ export function LoginForm() {
 
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
+  const canSubmitPhone = isValidPhone(phone);
+  const canSubmitEmail = isValidEmail(email.trim()) && password.length > 0;
 
   async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -187,7 +189,7 @@ export function LoginForm() {
               error={phoneError}
               disabled={submitting}
             />
-            <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+            <button className="auth-submit" type="submit" disabled={!canSubmitPhone || submitting} aria-busy={submitting}>
               {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.login.sendCode[language]}
             </button>
           </form>
@@ -255,12 +257,12 @@ export function LoginForm() {
           ) : null}
 
           <div className="auth-inline-row">
-            <Link className="auth-link" href="/forgot-password">
+            <Link className="auth-link" href="/forgot-password" prefetch={true}>
               {AUTH_TEXT.login.forgot[language]}
             </Link>
           </div>
 
-          <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+          <button className="auth-submit" type="submit" disabled={!canSubmitEmail || submitting} aria-busy={submitting}>
             {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.login.submitEmail[language]}
           </button>
         </form>
@@ -268,7 +270,7 @@ export function LoginForm() {
 
       <footer className="auth-footer">
         <span>{AUTH_TEXT.login.noAccount[language]}</span>
-        <Link className="auth-link" href="/register">
+        <Link className="auth-link" href="/register" prefetch={true}>
           {AUTH_TEXT.login.goRegister[language]}
         </Link>
       </footer>

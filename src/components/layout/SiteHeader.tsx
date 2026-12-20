@@ -44,17 +44,17 @@ export function SiteHeader() {
             <span className="visually-hidden">{language === 'en' ? 'Shopping cart' : 'سبد خرید'}</span>
           </button>
           {isSignedIn ? (
-            <Link className="auth-button auth-button--link" href="/profile">
+            <Link className="auth-button auth-button--link" href="/profile" prefetch={true}>
               <Icon name="user" />
               <span>{AUTH_TEXT.profileLink[language]}</span>
             </Link>
           ) : (
             <div className="auth-button">
-              <Link className="auth-button__link" href="/login" onClick={markModalOpenedInApp}>
+              <Link className="auth-button__link auth-button__primary" href="/login" prefetch={true} onClick={markModalOpenedInApp}>
                 {language === 'en' ? 'Log in' : 'ورود'}
               </Link>
               <i className="auth-button__divider" aria-hidden="true" />
-              <Link className="auth-button__link auth-button__more" href="/register" onClick={markModalOpenedInApp}>
+              <Link className="auth-button__link auth-button__more" href="/register" prefetch={true} onClick={markModalOpenedInApp}>
                 {language === 'en' ? 'Sign up' : 'ثبت نام'}
               </Link>
             </div>

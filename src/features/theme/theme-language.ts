@@ -60,19 +60,20 @@ export function initThemeLanguage(): Cleanup {
     announceThemeChange();
   }
 
-  function setLanguage(nextEnglish: boolean): void {
+  function setLanguage(nextEnglish: boolean, announce = true): void {
     english = Boolean(nextEnglish);
     const lang = english ? 'en' : 'fa';
     const dir = english ? 'ltr' : 'rtl';
-    root.lang = lang;
-    root.dir = dir;
+    if (root.lang !== lang) root.lang = lang;
+    if (root.dir !== dir) root.dir = dir;
     document.querySelectorAll<HTMLElement>('[data-fa][data-en]').forEach(element => {
       const value = english ? element.dataset.en : element.dataset.fa;
-      if (value !== undefined) element.textContent = value;
+      if (value !== undefined && element.textContent !== value) element.textContent = value;
     });
-    languageLabel.textContent = english ? 'فا' : 'EN';
+    const nextLabel = english ? 'فا' : 'EN';
+    if (languageLabel.textContent !== nextLabel) languageLabel.textContent = nextLabel;
     languageButton.setAttribute('aria-label', english ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
-    dispatchLanguageChange({ english, lang, dir });
+    if (announce) dispatchLanguageChange({ english, lang, dir });
   }
 
   function openDialog(): void {
@@ -118,8 +119,16 @@ export function initThemeLanguage(): Cleanup {
   });
   languageButton.addEventListener('click', () => setLanguage(!english), { signal });
 
-  setLanguage(english);
-  applyTheme(DEFAULT_THEME_ID);
+  setLanguage(english, false);
+  const initialTheme = root.dataset.theme || DEFAULT_THEME_ID;
+  presets.forEach(button => {
+    const active = button.dataset.preset === initialTheme;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  if (initialTheme !== DEFAULT_THEME_ID) {
+    applyTheme(initialTheme);
+  }
 
   return () => {
     controller.abort();

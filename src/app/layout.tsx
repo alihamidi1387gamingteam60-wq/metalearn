@@ -3,6 +3,7 @@ import { preload } from 'react-dom';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import '@/components/ui/reveal/reveal.css';
+import '@/features/auth/components/auth.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { SiteSettings } from '@/components/layout/SiteSettings';
 import { ThemeDialog } from '@/features/theme/ThemeDialog';

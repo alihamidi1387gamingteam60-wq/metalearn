@@ -1,16 +1,12 @@
-/* Authentication & SPA route-modal surface. Uses existing theme variables only. */
+/* Fullscreen authentication & SPA route-modal surface. Uses existing theme variables only. */
 
 .auth-backdrop {
   position: fixed;
-  z-index: 40;
+  z-index: 42;
   inset: 0;
-  display: grid;
-  place-items: center;
-  padding: clamp(12px, 3vw, 28px);
   overflow-y: auto;
-  background: color-mix(in srgb, var(--page-bg) 78%, #000);
-  backdrop-filter: blur(14px) saturate(125%);
-  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  overflow-x: hidden;
+  background: var(--page-bg);
   animation: authFadeIn 0.2s ease-out;
 }
 
@@ -21,80 +17,95 @@
 
 .auth-modal {
   position: relative;
-  width: min(1040px, 100%);
-  max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  border: 1px solid color-mix(in srgb, var(--crystal) 20%, transparent);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--page-bg) 96%, #000);
-  box-shadow: 0 32px 110px rgba(0, 0, 0, 0.62), 0 0 60px color-mix(in srgb, var(--visual-accent) 9%, transparent);
-  animation: authSurfaceIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 100%;
+  min-height: 100dvh;
+  background: var(--page-bg);
+  outline: none;
+  animation: authSurfaceIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes authSurfaceIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.auth-modal__close {
-  position: absolute;
-  z-index: 5;
-  top: 16px;
-  inset-inline-end: 16px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.035);
-  color: var(--muted);
-  font-size: 16px;
-  cursor: pointer;
-  transition: color 0.2s, border-color 0.2s, background 0.2s;
-}
-
-.auth-modal__close:hover,
-.auth-modal__close:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--text);
-  outline: none;
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .auth-page {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  min-height: 100svh;
-  padding: calc(var(--header-offset, 90px) + 28px) clamp(16px, 5vw, 48px) 48px;
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--page-bg);
 }
 
 .auth-page__card {
-  width: min(1040px, 100%);
-  border: 1px solid color-mix(in srgb, var(--crystal) 18%, transparent);
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--page-bg) 90%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 32px 110px rgba(0, 0, 0, 0.45), 0 0 60px color-mix(in srgb, var(--visual-accent) 8%, transparent);
-  overflow: hidden;
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+}
+
+.auth-back {
+  position: fixed;
+  z-index: 45;
+  top: clamp(18px, 2.8vh, 28px);
+  inset-inline-start: clamp(18px, 3vw, 36px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 15px 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--page-bg) 74%, rgba(255, 255, 255, 0.05));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.2s;
+}
+
+.auth-back__icon {
+  display: inline-flex;
+  font-size: 17px;
+  transition: transform 0.2s;
+}
+
+html[dir='rtl'] .auth-back__icon {
+  transform: scaleX(-1);
+}
+
+.auth-back:hover,
+.auth-back:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--page-bg));
+  color: var(--accent);
+  outline: none;
+}
+
+html[dir='rtl'] .auth-back:hover .auth-back__icon {
+  transform: scaleX(-1) translateX(-2px);
+}
+
+html[dir='ltr'] .auth-back:hover .auth-back__icon {
+  transform: translateX(-2px);
 }
 
 /*
- * Two-column layout inspired by the reference design:
- *   start column (RIGHT in Persian / RTL, LEFT in English / LTR) -> form fields
- *   opposite column (LEFT in Persian / RTL, RIGHT in English / LTR) -> ambient halo
+ * Fullscreen two-column layout:
+ *   start column (RIGHT in Persian / RTL, LEFT in English / LTR) -> forms anchored to edge
+ *   opposite column (LEFT in Persian / RTL, RIGHT in English / LTR) -> halo flush against viewport edge
  */
 .auth-surface {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  min-height: 560px;
+  grid-template-columns: minmax(420px, 50%) minmax(0, 1fr);
+  width: 100%;
+  min-height: 100dvh;
   overflow: hidden;
-  border-radius: inherit;
+  background: var(--page-bg);
 }
 
 .auth-surface__form-col {
@@ -103,61 +114,80 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: clamp(28px, 4.5vw, 52px) clamp(22px, 4vw, 48px);
+  align-items: flex-start;
+  padding: 96px clamp(28px, 5.5vw, 84px) 52px;
+}
+
+.auth-surface__form-inner {
+  width: min(100%, 440px);
 }
 
 .auth-surface__halo-col {
   position: relative;
+  min-height: 100dvh;
   overflow: hidden;
-  display: grid;
-  place-items: center;
-  border-inline-start: 1px solid color-mix(in srgb, var(--crystal) 11%, transparent);
-  background: radial-gradient(circle at var(--halo-x, 50%) var(--halo-y, 50%), color-mix(in srgb, var(--visual-accent) 18%, transparent), transparent 62%);
+  pointer-events: none;
   isolation: isolate;
+  --halo-edge-x: 0%;
+  --halo-shift-x: -34%;
+  background: radial-gradient(
+    ellipse 95% 80% at var(--halo-x, var(--halo-edge-x)) var(--halo-y, 50%),
+    color-mix(in srgb, var(--visual-accent) 28%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 10%, transparent) 34%,
+    transparent 74%
+  );
+}
+
+html[dir='ltr'] .auth-surface__halo-col {
+  --halo-edge-x: 100%;
+  --halo-shift-x: 34%;
 }
 
 .auth-halo {
-  position: relative;
-  width: min(74%, 340px);
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 0;
+  width: clamp(500px, 54vw, 840px);
   aspect-ratio: 1;
   border-radius: 50%;
+  transform: translate(var(--halo-shift-x), -50%);
   pointer-events: none;
 }
 
 .auth-halo__core {
   position: absolute;
-  inset: 8%;
+  inset: 6%;
   border-radius: 50%;
   background: radial-gradient(
-    circle at 46% 44%,
-    color-mix(in srgb, var(--crystal) 38%, transparent) 0%,
-    color-mix(in srgb, var(--accent) 26%, transparent) 24%,
-    color-mix(in srgb, var(--visual-accent) 24%, transparent) 52%,
-    transparent 74%
+    circle at 50% 50%,
+    color-mix(in srgb, var(--crystal) 44%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 30%, transparent) 24%,
+    color-mix(in srgb, var(--visual-accent) 28%, transparent) 52%,
+    transparent 76%
   );
-  filter: blur(28px);
-  opacity: 0.9;
+  filter: blur(42px);
+  opacity: 0.94;
   animation: authHaloPulse 7s ease-in-out infinite alternate;
 }
 
 .auth-halo__orbit {
   position: absolute;
-  inset: 0;
-  border: 1px solid color-mix(in srgb, var(--crystal) 18%, transparent);
+  inset: 2%;
+  border: 1px solid color-mix(in srgb, var(--crystal) 22%, transparent);
   border-radius: 50%;
   transform: rotateX(66deg) rotate(-18deg);
-  box-shadow: 0 0 38px color-mix(in srgb, var(--visual-accent) 18%, transparent);
+  box-shadow: 0 0 56px color-mix(in srgb, var(--visual-accent) 22%, transparent);
 }
 
 .auth-halo__orbit--two {
-  inset: 12%;
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  inset: 14%;
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
   transform: rotateX(66deg) rotate(36deg);
 }
 
 @keyframes authHaloPulse {
-  from { transform: scale(0.95) translate(-4px, 6px); opacity: 0.72; }
-  to { transform: scale(1.08) translate(6px, -8px); opacity: 0.96; }
+  from { transform: scale(0.95) translate(-4px, 8px); opacity: 0.78; }
+  to { transform: scale(1.08) translate(6px, -8px); opacity: 1; }
 }
 
 .auth-header {
@@ -256,7 +286,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 46px;
+  width: 42px;
+  margin-inline-start: 4px;
   color: color-mix(in srgb, var(--text) 78%, var(--muted));
   font-size: 19px;
   pointer-events: none;
@@ -266,8 +297,7 @@
   flex: 1;
   min-width: 0;
   height: 50px;
-  padding: 0;
-  padding-inline-end: 14px;
+  padding: 0 14px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -277,8 +307,14 @@
 }
 
 .auth-field__input[dir='ltr'] {
-  text-align: start;
+  direction: ltr;
+  text-align: left;
   font-family: var(--font-number);
+}
+
+html[dir='rtl'] .auth-field__input[dir='ltr'] {
+  direction: ltr;
+  text-align: right;
 }
 
 html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
@@ -401,7 +437,10 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
 }
 
 .auth-submit:disabled {
-  opacity: 0.65;
+  opacity: 0.4;
+  filter: grayscale(0.32);
+  box-shadow: none;
+  transform: none;
   cursor: not-allowed;
 }
 
@@ -456,8 +495,8 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
 }
 
 .auth-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  text-decoration: none;
+  opacity: 0.82;
 }
 
 .auth-link:focus-visible {
@@ -644,7 +683,12 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
 @media (max-width: 860px) {
   .auth-surface {
     grid-template-columns: minmax(0, 1fr);
-    min-height: auto;
+    min-height: 100dvh;
+  }
+
+  .auth-surface__form-col {
+    align-items: center;
+    padding: 84px 20px 36px;
   }
 
   .auth-surface__halo-col {
@@ -654,7 +698,7 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
 
 @media (max-width: 480px) {
   .auth-surface__form-col {
-    padding: 24px 18px;
+    padding: 78px 18px 28px;
   }
 
   .auth-otp__boxes {
@@ -674,6 +718,8 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
     animation: none;
   }
 
+  .auth-back,
+  .auth-back__icon,
   .auth-field__control,
   .auth-submit,
   .auth-secondary,

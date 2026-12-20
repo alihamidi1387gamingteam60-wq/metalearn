@@ -42,6 +42,9 @@ export function ForgotPasswordForm() {
 
   const [submitting, setSubmitting] = useState(false);
   const checks = getPasswordChecks(newPassword, confirmPassword);
+  const canSubmitEmail = isValidEmail(email.trim());
+  const canSubmitPhone = isValidPhone(phone);
+  const canSubmitPassword = isPasswordChecklistComplete(checks);
 
   function switchMethod(next: RecoveryMethod) {
     if (next === method || submitting) return;
@@ -217,7 +220,7 @@ export function ForgotPasswordForm() {
               </button>
             </div>
           ) : null}
-          <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+          <button className="auth-submit" type="submit" disabled={!canSubmitEmail || submitting} aria-busy={submitting}>
             {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendEmail[language]}
           </button>
         </form>
@@ -263,7 +266,7 @@ export function ForgotPasswordForm() {
             disabled={submitting}
           />
           <PasswordChecklist checks={checks} />
-          <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+          <button className="auth-submit" type="submit" disabled={!canSubmitPassword || submitting} aria-busy={submitting}>
             {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.savePassword[language]}
           </button>
         </form>
@@ -287,7 +290,7 @@ export function ForgotPasswordForm() {
             error={phoneError}
             disabled={submitting}
           />
-          <button className="auth-submit" type="submit" disabled={submitting} aria-busy={submitting}>
+          <button className="auth-submit" type="submit" disabled={!canSubmitPhone || submitting} aria-busy={submitting}>
             {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendCode[language]}
           </button>
         </form>

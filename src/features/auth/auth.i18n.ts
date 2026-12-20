@@ -2,6 +2,7 @@ import type { Localized } from '@/hooks/use-locale';
 
 export const AUTH_TEXT = {
   closeModal: { fa: 'بستن پنجره', en: 'Close dialog' },
+  back: { fa: 'بازگشت', en: 'Back' },
   backHome: { fa: 'بازگشت به صفحه اصلی', en: 'Back to home' },
   profileLink: { fa: 'حساب کاربری', en: 'Account' },
   signOut: { fa: 'خروج', en: 'Sign out' },
