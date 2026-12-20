@@ -40,7 +40,10 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const callback = new URL('/api/v1/auth/google/callback', backend).href;
     if (process.env.GOOGLE_CALLBACK_URL !== callback) throw new Error('GOOGLE_CALLBACK_URL must match BACKEND_URL and the fixed callback path.');
     const provider = await createGoogleProvider(process.env.GOOGLE_CLIENT_ID ?? '', process.env.GOOGLE_CLIENT_SECRET ?? '', callback);
-    google = { service: createGoogleService(pool, key, provider, callback), frontendOrigin: frontend };
+    // Opt-in local diagnostics contain only a fixed stage name, never provider data or URLs.
+    const diagnostic = config.nodeEnv !== 'production' && process.env.AUTH_GOOGLE_DEBUG === 'true'
+      ? (stage: string) => console.warn(`Google login diagnostic: ${stage}`) : undefined;
+    google = { service: createGoogleService(pool, key, provider, callback, diagnostic), frontendOrigin: frontend };
   }
   if (registrationEnabled || emailEnabled || recoveryEnabled) {
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);

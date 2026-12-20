@@ -61,3 +61,17 @@ test('Google service binds one-use state and does not link equal email or fabric
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_contacts')), false);
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_consents')), false);
 });
+
+test('Google diagnostics expose only fixed stages and never callback secrets', async () => {
+  const diagnostics = [];
+  const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async execute(sql) { if (sql.startsWith('SELECT nonce')) return [[{ nonce: 'private nonce', code_verifier: 'private verifier' }], []]; return [{ affectedRows: 1 }, []]; } };
+  const pool = { async getConnection() { return connection; } };
+  const provider = { async exchange() { throw new Error('private provider response'); } };
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', reason => diagnostics.push(reason));
+  const state = 'S'.repeat(43), token = 'T'.repeat(43), query = new URLSearchParams({ state, code: 'private-code' });
+  assert.equal(await service.callback('', state, query), null);
+  await assert.rejects(service.callback(token, state, query));
+  assert.deepEqual(diagnostics, ['missing_flow_cookie', 'token_exchange']);
+  assert.equal(JSON.stringify(diagnostics).includes('private'), false);
+});

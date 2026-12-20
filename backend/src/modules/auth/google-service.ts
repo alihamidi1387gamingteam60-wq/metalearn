@@ -38,7 +38,8 @@ export async function createGoogleProvider(clientId: string, clientSecret: strin
   };
 }
 
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string): GoogleService {
+export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic) => void): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -52,46 +53,55 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
       return { token, url };
     },
     async callback(token, state, query) {
-      if (!validToken(token) || !validToken(state) || query.getAll('state').length !== 1 || query.get('state') !== state || query.getAll('code').length !== 1 || !query.get('code')) return null;
-      const now = new Date(), connection = await pool.getConnection();
-      let flow: FlowRow | undefined;
+      if (!validToken(token)) { diagnostic?.('missing_flow_cookie'); return null; }
+      if (query.has('error')) { diagnostic?.('provider_denied'); return null; }
+      if (!validToken(state) || query.getAll('state').length !== 1 || query.get('state') !== state || query.getAll('code').length !== 1 || !query.get('code')) { diagnostic?.('invalid_callback'); return null; }
+      let stage: GoogleDiagnostic = 'flow_database';
       try {
-        await connection.beginTransaction();
+        const now = new Date(), connection = await pool.getConnection();
+        let flow: FlowRow | undefined;
         try {
-          const [rows] = await connection.execute<FlowRow[]>('SELECT nonce, code_verifier FROM google_oauth_flows WHERE token_hash = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ? FOR UPDATE', [hash(token), hash(state), now]);
-          flow = rows[0];
-          if (!flow) { await connection.rollback(); return null; }
-          await connection.execute("UPDATE google_oauth_flows SET consumed_at = ?, nonce = '', code_verifier = '' WHERE token_hash = ?", [now, hash(token)]);
-          await connection.commit();
-        } catch (error) { try { await connection.rollback(); } catch { /* Preserve failure. */ } throw error; }
-      } finally { connection.release(); }
-      const callback = new URL(fixedCallback); callback.search = query.toString();
-      const claims = await provider.exchange(callback, state, flow.nonce, flow.code_verifier);
-      if (!claims.sub || Buffer.byteLength(claims.sub) > 255) return null;
-      const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
-      let userId = existing[0]?.user_id;
-      if (!userId) {
-        const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
-        const email = claims.email && !Joi.string().email({ tlds: { allow: false } }).max(254).validate(claims.email).error ? claims.email : null;
-        const db = await pool.getConnection();
-        try {
-          await db.beginTransaction();
+          await connection.beginTransaction();
           try {
-            const candidate = randomUUID();
-            await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [candidate, displayName]);
-            await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), candidate, Buffer.from(claims.sub), email, claims.email_verified ?? null]);
-            await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [candidate]);
-            await db.commit(); userId = candidate;
-          } catch (error) { try { await db.rollback(); } catch { /* Preserve failure. */ } throw error; }
-        } catch (error) {
-          if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
-          const [retry] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
-          userId = retry[0]?.user_id;
-        } finally { db.release(); }
-      }
-      if (!userId) return null;
-      // No email-based auto-linking, invented consent or automatic contact verification.
-      return issueGoogleSession(pool, userId, claims.sub, new Date());
+            const [rows] = await connection.execute<FlowRow[]>('SELECT nonce, code_verifier FROM google_oauth_flows WHERE token_hash = ? AND state_hash = ? AND consumed_at IS NULL AND expires_at > ? FOR UPDATE', [hash(token), hash(state), now]);
+            flow = rows[0];
+            if (!flow) { await connection.rollback(); diagnostic?.('flow_missing_or_expired'); return null; }
+            await connection.execute("UPDATE google_oauth_flows SET consumed_at = ?, nonce = '', code_verifier = '' WHERE token_hash = ?", [now, hash(token)]);
+            await connection.commit();
+          } catch (error) { try { await connection.rollback(); } catch { /* Preserve failure. */ } throw error; }
+        } finally { connection.release(); }
+        const callback = new URL(fixedCallback); callback.search = query.toString();
+        stage = 'token_exchange';
+        const claims = await provider.exchange(callback, state, flow.nonce, flow.code_verifier);
+        if (!claims.sub || Buffer.byteLength(claims.sub) > 255) { diagnostic?.('invalid_identity'); return null; }
+        stage = 'identity_lookup';
+        const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
+        let userId = existing[0]?.user_id;
+        if (!userId) {
+          stage = 'identity_create';
+          const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
+          const email = claims.email && !Joi.string().email({ tlds: { allow: false } }).max(254).validate(claims.email).error ? claims.email : null;
+          const db = await pool.getConnection();
+          try {
+            await db.beginTransaction();
+            try {
+              const candidate = randomUUID();
+              await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [candidate, displayName]);
+              await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), candidate, Buffer.from(claims.sub), email, claims.email_verified ?? null]);
+              await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [candidate]);
+              await db.commit(); userId = candidate;
+            } catch (error) { try { await db.rollback(); } catch { /* Preserve failure. */ } throw error; }
+          } catch (error) {
+            if (!(error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')) throw error;
+            const [retry] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
+            userId = retry[0]?.user_id;
+          } finally { db.release(); }
+        }
+        if (!userId) return null;
+        // No email-based auto-linking, invented consent or automatic contact verification.
+        stage = 'session_issue';
+        return await issueGoogleSession(pool, userId, claims.sub, new Date());
+      } catch (error) { diagnostic?.(stage); throw error; }
     }
   };
 }
