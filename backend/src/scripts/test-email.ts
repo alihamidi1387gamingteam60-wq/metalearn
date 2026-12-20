@@ -8,10 +8,16 @@ import { createResendEmailProvider, EmailConfigurationError } from '../modules/e
 // One manually confirmed test email. No database writes and no usable auth challenge.
 if (!stdin.isTTY || !stdout.isTTY) throw new Error('This test requires an interactive terminal.');
 let provider;
-try { provider = createResendEmailProvider(); }
+try {
+  provider = createResendEmailProvider(process.env, undefined, (name, status, detail) => {
+    console.error(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`);
+  });
+}
 catch (error) {
   if (!(error instanceof EmailConfigurationError)) throw error;
-  console.error('Email configuration is missing or invalid. Check the local .env settings.');
+  if (!process.env.RESEND_API_KEY?.trim()) console.error('RESEND_API_KEY is missing or empty in backend/.env.');
+  else if (!process.env.EMAIL_FROM?.trim()) console.error('EMAIL_FROM is missing or empty in backend/.env.');
+  else console.error('EMAIL_FROM or EMAIL_REPLY_TO is invalid. Check backend/.env.');
   process.exit(1);
 }
 const prompt = createInterface({ input: stdin, output: stdout });
@@ -26,12 +32,26 @@ try {
     console.log('Cancelled. No email was sent.');
   } else {
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await provider.sendVerificationCode(address, code);
+    // Resend's SDK converts fetch exceptions to a generic error; retain only a safe
+    // network error code here to distinguish DNS, TLS and connectivity failures.
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (...args) => {
+      try { return await originalFetch(...args); }
+      catch (error) {
+        const cause = error instanceof Error && error.cause && typeof error.cause === 'object' ? error.cause as { code?: unknown } : undefined;
+        const allowed = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'ERR_TLS_CERT_ALTNAME_INVALID']);
+        const reason = typeof cause?.code === 'string' && allowed.has(cause.code) ? cause.code : 'unknown_network_error';
+        console.error(`Network diagnostic: ${reason}`);
+        throw error;
+      }
+    };
+    try { await provider.sendVerificationCode(address, code); }
+    finally { globalThis.fetch = originalFetch; }
     console.log('Provider accepted the request. Check inbox and spam; acceptance does not guarantee delivery.');
     console.log('This is a test code only; it cannot be used to sign in. Do not share it.');
   }
 } catch {
-  // Never print provider details, email address, credentials or generated code.
-  console.error('Email request could not be confirmed. Check Resend settings and your inbox before retrying.');
+  // Provider diagnostics above are redacted; no token, contact or code is intentionally printed.
+  console.error('Email request failed. See diagnostic above.');
   process.exitCode = 1;
 } finally { prompt.close(); }

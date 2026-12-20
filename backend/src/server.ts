@@ -61,7 +61,7 @@ const authorization = createAuthorization(createPrincipalResolver(pool, accessTo
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
 const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
 const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
-  ? (name, status) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}`) : undefined;
+  ? (name, status, detail) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`) : undefined;
 const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);
 const registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic, lifetimes);
 const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv !== 'production'
