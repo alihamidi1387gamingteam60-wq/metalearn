@@ -71,3 +71,26 @@ test('adding email needs a recent matching session and creates only an unverifie
   assert.equal(await service.add('user', '11111111-1111-4111-8111-111111111111', 'other@example.test', '127.0.0.1'), 'reauth');
   assert.equal(sent.length, 0);
 });
+
+test('development diagnostics distinguish delivery outcomes without exposing contact or provider details', async () => {
+  let contact = { id: 'contact', value: 'private@example.test' }, attempts = 1, failProvider = false;
+  const events = [];
+  const connection = {
+    async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
+    async execute(sql) {
+      if (sql.startsWith('SELECT attempts')) return [[{ attempts }], []];
+      if (sql.startsWith('SELECT c.id')) return [contact ? [contact] : [], []];
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+  const pool = { async getConnection() { return connection; } };
+  const provider = { async sendVerificationCode() { if (failProvider) throw new Error('secret provider data'); } };
+  const service = createEmailVerification(pool, provider, Buffer.alloc(32, 1), Buffer.alloc(32, 2), event => events.push(event));
+  await service.send('user', '127.0.0.1');
+  failProvider = true; await service.send('user', '127.0.0.1');
+  contact = null; await service.send('user', '127.0.0.1');
+  attempts = 100; await service.send('user', '127.0.0.1');
+  assert.deepEqual(events, ['send_provider_accepted', 'send_provider_error', 'send_no_unverified_contact', 'send_limited']);
+  assert.equal(JSON.stringify(events).includes('private'), false);
+  assert.equal(JSON.stringify(events).includes('secret'), false);
+});

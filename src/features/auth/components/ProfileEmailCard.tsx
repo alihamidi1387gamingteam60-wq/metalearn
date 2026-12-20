@@ -167,7 +167,7 @@ export function ProfileEmailCard() {
               ? AUTH_TEXT.profile.resendLink[language]
               : AUTH_TEXT.profile.verifyNow[language]}
           </button>
-          <Link className="auth-secondary" href="/verify-email?state=verifying" style={{ width: '100%' }}>
+          <Link className="auth-secondary" href="/verify-email" style={{ width: '100%' }}>
             {AUTH_TEXT.profile.openVerifyScreen[language]}
           </Link>
         </div>
@@ -180,7 +180,7 @@ export function ProfileEmailCard() {
             <Icon name="mail" />
             <span>{language === 'fa' ? 'اگر ایمیل واجد شرایط باشد، کد ارسال می‌شود.' : 'If the email is eligible, a code will be sent.'}</span>
           </div>
-          <Link className="auth-secondary" href="/verify-email">{language === 'fa' ? 'وارد کردن کد تأیید' : 'Enter verification code'}</Link>
+          <Link className="auth-secondary" href="/verify-email?state=verifying">{language === 'fa' ? 'وارد کردن کد تأیید' : 'Enter verification code'}</Link>
         </div>
       ) : null}
 

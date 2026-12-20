@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { showToast } from '@/components/ui/toast/toast';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, currentUser } from '@/features/auth/auth-api';
@@ -13,7 +14,8 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 export function VerifyEmailView() {
   const { language } = useLocale();
   const { profile, isSignedIn, setAuthenticatedUser } = useAuthUI();
-  const [step, setStep] = useState<'start' | 'code' | 'success'>('start');
+  const params = useSearchParams();
+  const [step, setStep] = useState<'start' | 'code' | 'success'>(() => params.get('state') === 'verifying' ? 'code' : 'start');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function send() { await authPost('email/send-code', {}); }
