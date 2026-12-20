@@ -8,7 +8,7 @@ import type { RegistrationDiagnostic } from './modules/auth/registration-diagnos
 import { readChallengeKey } from './modules/auth/challenge-code.js';
 import { createEmailVerification } from './modules/auth/email-verification.js';
 import { createResendEmailProvider } from './modules/email/resend-email-provider.js';
-import { createRecoveryService } from './modules/auth/recovery-service.js';
+import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/recovery-service.js';
 import { createGoogleProvider, createGoogleService } from './modules/auth/google-service.js';
 
 const config = readAppConfig();
@@ -21,6 +21,9 @@ if (registrationEnabled || recoveryEnabled) console.warn('WARNING: fixed phone v
 const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production' && process.env.AUTH_REGISTRATION_DEBUG === 'true'
   ? (stage, detail) => console.warn(`Registration diagnostic: ${stage} / ${detail}`) : undefined;
 if (registrationDiagnostic) console.warn(`Registration diagnostic: configuration / ${registrationEnabled ? 'enabled' : 'disabled'}`);
+const recoveryDiagnostic: RecoveryDiagnostic | undefined = config.nodeEnv !== 'production' && (process.env.AUTH_RECOVERY_DEBUG === 'true' || process.env.AUTH_REGISTRATION_DEBUG === 'true')
+  ? (stage, detail) => console.warn(`Recovery diagnostic: ${stage} / ${detail}`) : undefined;
+if (recoveryDiagnostic) console.warn(`Recovery diagnostic: configuration / ${recoveryEnabled ? 'enabled' : 'disabled'}`);
 if (googleEnabled && !passwordEnabled) throw new Error('Google login requires session routes to be enabled.');
 if (emailEnabled && !passwordEnabled) throw new Error('Email verification requires password authentication.');
 let passwordAuth;
@@ -60,7 +63,7 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
     if (registrationEnabled && sms) registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic);
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
-    if (recoveryEnabled && sms) recovery = createRecoveryService(pool, sms, createResendEmailProvider(), otpKey, key);
+    if (recoveryEnabled && sms) recovery = createRecoveryService(pool, sms, createResendEmailProvider(), otpKey, key, recoveryDiagnostic);
   }
 }
 createApp(config.origins, { registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {

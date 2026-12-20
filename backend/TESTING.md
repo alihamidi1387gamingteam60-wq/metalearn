@@ -63,3 +63,7 @@ Phone registration and phone recovery currently accept the fixed code `12345` fo
 ### Registration diagnostics (local only)
 
 If registration fails, temporarily set `AUTH_REGISTRATION_DEBUG=true` in the ignored backend `.env` and restart the backend. Only fixed stage/field labels and allowlisted database error categories are logged; no form values, SQL, credentials, tokens or provider response bodies are logged. In development the registration form also shows the request stage and HTTP status. The diagnostic does not prove that any SMS was delivered, and duplicate contacts and rate-limited requests deliberately retain generic responses. Disable diagnostics after troubleshooting.
+
+### Recovery diagnostics (local only)
+
+Use `AUTH_RECOVERY_DEBUG=true` (or the existing registration diagnostic switch) in the local backend environment and restart. Startup reports only whether recovery is enabled; failures emit fixed stage and allowlisted database error category labels, never user input, credentials or SQL messages. The development form reports the request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists.

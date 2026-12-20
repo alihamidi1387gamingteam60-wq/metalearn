@@ -109,3 +109,15 @@ test('phone recovery consumes a scoped fixed challenge and one-use grant', async
   assert.ok(calls.some(([sql]) => sql.startsWith('UPDATE recovery_flows SET consumed_at') && sql.includes('WHERE user_id')));
   assert.ok(calls.some(([sql]) => sql.startsWith('INSERT INTO security_notifications')));
 });
+
+test('recovery diagnostics emit only safe stage and allowlisted database category', async () => {
+  const reports = [];
+  const pool = { async getConnection() { throw Object.assign(new Error('private sql and number'), { code: 'ECONNREFUSED' }); } };
+  const sms = { async sendVerificationCode() {} };
+  const email = { async sendRecoveryCode() {} };
+  const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2), (...args) => reports.push(args));
+  await assert.rejects(service.request('09121234567', 'phone', '127.0.0.1'));
+  assert.deepEqual(reports, [['rate_limit', 'database_connection_refused']]);
+  assert.equal(JSON.stringify(reports).includes('private'), false);
+  assert.equal(JSON.stringify(reports).includes('09121234567'), false);
+});
