@@ -46,6 +46,7 @@
     "test:integration": "npm run build && node --test test/integration-mariadb.mjs",
     "notifications:work": "tsx src/scripts/process-security-notifications.ts",
     "sms:test-live": "tsx src/scripts/test-sms.ts",
-    "email:test-live": "tsx src/scripts/test-email.ts"
+    "email:test-live": "tsx src/scripts/test-email.ts",
+    "email:diagnose": "tsx src/scripts/diagnose-email.ts"
   }
 }
