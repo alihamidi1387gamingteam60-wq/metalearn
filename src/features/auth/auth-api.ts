@@ -6,7 +6,7 @@ let renewalTimer: ReturnType<typeof setTimeout> | undefined;
 function clearRenewal() { if (renewalTimer !== undefined) clearTimeout(renewalTimer); renewalTimer = undefined; }
 function scheduleRenewal(result: unknown) {
   const duration = (result as { data?: { accessExpiresInMs?: unknown } })?.data?.accessExpiresInMs;
-  if (typeof window === 'undefined' || typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0 || duration > 600000) return;
+  if (typeof window === 'undefined' || typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0 || duration > 86400000) return;
   clearRenewal();
   renewalTimer = setTimeout(() => { renewalTimer = undefined; void refreshSession().catch(() => { /* A future request may retry; never retry a lost rotation automatically. */ }); }, duration + 1000);
 }

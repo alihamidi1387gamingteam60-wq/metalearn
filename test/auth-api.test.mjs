@@ -130,3 +130,23 @@ test('a live browser schedules renewal when access lifetime elapses', async () =
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
 });
+
+test('browser accepts configured access lifetimes above the old ten-minute limit', async () => {
+  const oldFetch = globalThis.fetch, previousWindow = globalThis.window, oldSetTimeout = globalThis.setTimeout, oldClearTimeout = globalThis.clearTimeout;
+  const delays = [];
+  globalThis.window = {};
+  globalThis.setTimeout = (_fn, delay) => { delays.push(delay); return 123; };
+  globalThis.clearTimeout = () => {};
+  try {
+    globalThis.fetch = async url => {
+      if (url === '/api/v1/auth/csrf') return new Response(JSON.stringify({ data: { csrfToken: 'J'.repeat(43) } }), { status: 200 });
+      if (url === '/api/v1/auth/login') return new Response(JSON.stringify({ data: { accessExpiresInMs: 1200000 } }), { status: 200 });
+      throw new Error('unexpected URL');
+    };
+    await authPost('login', {});
+    assert.deepEqual(delays, [1201000]);
+  } finally {
+    globalThis.fetch = oldFetch; globalThis.setTimeout = oldSetTimeout; globalThis.clearTimeout = oldClearTimeout;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  }
+});

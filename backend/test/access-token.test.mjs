@@ -21,3 +21,13 @@ test('access secret must be independent high entropy material in canonical encod
   assert.throws(() => createAccessTokens('bad'));
   assert.throws(() => createAccessTokens(Buffer.alloc(31).toString('base64')));
 });
+test('custom access lifetime controls issuance, verification and session cap', async () => {
+  const access = createAccessTokens(key.toString('base64'), 42);
+  const issued = await access.issue(session, now);
+  assert.equal(issued.expiresAt.getTime(), now.getTime() + 42000);
+  assert.ok(await access.verify(issued.token, new Date(now.getTime() + 41000)));
+  assert.equal(await access.verify(issued.token, new Date(now.getTime() + 42000)), null);
+  const shortened = await access.issue({ ...session, expiresAt: new Date(now.getTime() + 10000) }, now);
+  assert.equal(shortened.expiresAt.getTime(), now.getTime() + 10000);
+  assert.equal(await createAccessTokens(key.toString('base64'), 5).verify(issued.token, new Date(now.getTime() + 6000)), null);
+});

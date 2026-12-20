@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { readAppConfig } from './config/env.js';
+import { readTokenLifetimes } from './config/token-lifetimes.js';
 import { createDatabase } from './database/connection.js';
 import { createAuthorization, createPrincipalResolver } from './modules/authorization/authorization.js';
 import { createAccessTokens } from './modules/auth/access-token.js';
@@ -14,6 +15,7 @@ import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/r
 import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/google-service.js';
 
 const config = readAppConfig();
+const lifetimes = readTokenLifetimes();
 console.warn('WARNING: fixed phone verification code is active; SMS delivery is disabled. Do not deploy.');
 // Diagnostics contain fixed labels only; no submitted values, secrets or provider responses.
 const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production'
@@ -50,19 +52,19 @@ const googleProvider: GoogleProvider = {
   async authorization(...args) { return (await provider()).authorization(...args); },
   async exchange(...args) { return (await provider()).exchange(...args); }
 };
-const accessTokens = createAccessTokens(process.env.JWT_ACCESS_SECRET);
+const accessTokens = createAccessTokens(process.env.JWT_ACCESS_SECRET, lifetimes.accessSeconds);
 const jwtKey = Buffer.from(process.env.JWT_ACCESS_SECRET!, 'base64');
 if (jwtKey.equals(otpKey) || jwtKey.equals(key)) throw new Error('JWT, OTP and rate limit keys must be independent.');
 const { pool } = createDatabase();
-const passwordAuth = await createPasswordAuth(pool, key, accessTokens);
+const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
 const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
 const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
 const email = createResendEmailProvider();
-const registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic);
+const registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic, lifetimes);
 const emailVerification = createEmailVerification(pool, email, otpKey, key);
 const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDiagnostic);
-const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic), frontendOrigin: frontend };
+const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend };
 const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();

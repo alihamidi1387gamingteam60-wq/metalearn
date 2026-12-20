@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../config/token-lifetimes.js';
 import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -28,7 +29,7 @@ function normalizeIdentifier(value: string): { type: 'email' | 'phone'; value: s
 }
 
 /** Requires an independent 32-byte rate limit HMAC key and a shared database. */
-export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessTokens: AccessTokens): Promise<PasswordAuth> {
+export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessTokens: AccessTokens, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<PasswordAuth> {
   if (rateKey.length < 32) throw new Error('Invalid rate limiting key.');
   const dummyHash = await hashPassword(`Aa1${randomBytes(32).toString('base64url')}`);
   return {
@@ -47,7 +48,7 @@ export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessToke
       const matches = await verifyPassword(credential?.password_hash ?? dummyHash, password);
       if (!contactAllowed || !matches || !credential) return null;
       let session: NewSession;
-      try { session = await issueSession(pool, credential.user_id, now, { contactId: credential.contact_id, passwordHash: credential.password_hash }); }
+      try { session = await issueSession(pool, credential.user_id, now, { contactId: credential.contact_id, passwordHash: credential.password_hash }, lifetimes); }
       catch (error) {
         if (error instanceof Error && ['Account is not active.', 'Credential changed.'].includes(error.message)) return null;
         throw error;
@@ -59,7 +60,7 @@ export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessToke
     async me(token) { const claims = await accessTokens.verify(token); return claims ? readAccessSession(pool, claims.sessionId, claims.userId, new Date()) : null; },
     async refresh(token) {
       const now = new Date();
-      const session = await rotateSession(pool, token, now);
+      const session = await rotateSession(pool, token, now, lifetimes);
       if (!session) return null;
       const user = await readSession(pool, session.token, now);
       if (!user) { await revokeSession(pool, session.token, now); return null; }

@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../config/token-lifetimes.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../sms/sms-provider.js';
@@ -18,7 +19,7 @@ export interface RegistrationService {
 }
 
 /** This is experimental until real policy versions, MariaDB concurrency and delivery are tested. */
-export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, diagnostic?: RegistrationDiagnostic): RegistrationService {
+export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: Buffer, rateKey: Buffer, diagnostic?: RegistrationDiagnostic, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): RegistrationService {
   if (otpKey.length < 32 || rateKey.length < 32) throw new Error('Invalid registration configuration.');
   async function findFlow(token: string, now: Date): Promise<Flow | undefined> {
     const [rows] = await pool.execute<Flow[]>("SELECT f.user_id, f.contact_id, f.challenge_id, c.value AS phone FROM registration_flows f JOIN user_contacts c ON c.id = f.contact_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.consumed_at IS NULL AND f.expires_at > ? AND c.type = 'phone' AND u.account_status = 'pending' LIMIT 1", [hashToken(token), now]);
@@ -48,7 +49,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       if (!flow) return null;
       try {
         const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token) });
-        return verified ? await issueVerifiedPhoneSession(pool, flow.user_id, flow.contact_id, new Date()) : null;
+        return verified ? await issueVerifiedPhoneSession(pool, flow.user_id, flow.contact_id, new Date(), lifetimes) : null;
       } catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return null; throw error; }
     },
     async resend(token, ip) {

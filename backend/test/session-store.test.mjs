@@ -76,3 +76,29 @@ test('inactive refresh family expires and is revoked', async () => {
   assert.ok(calls.some(c => Array.isArray(c) && c[0].includes('WHERE family_id = ?')));
   assert.equal(calls.some(c => Array.isArray(c) && c[0].startsWith('INSERT INTO refresh_tokens')), false);
 });
+
+test('configured session and idle lifetimes apply to password, Google and registration', async () => {
+  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/session-store.js');
+  const lifetimes = { accessSeconds: 10, sessionSeconds: 120, refreshIdleSeconds: 30 };
+  for (const issue of [
+    (pool) => issueSession(pool, 'user-id', now, { contactId: 'contact-id', passwordHash: 'hash' }, lifetimes),
+    (pool) => issueGoogleSession(pool, 'user-id', 'subject', now, lifetimes),
+    (pool) => issueVerifiedPhoneSession(pool, 'user-id', 'contact-id', now, lifetimes)
+  ]) {
+    const calls = [];
+    const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {}, async execute(sql, args) {
+      calls.push([sql, args]);
+      if (sql.startsWith('SELECT account_status') || sql.startsWith('SELECT u.account_status')) return [[{ account_status: 'active' }], []];
+      if (sql.startsWith('SELECT p.password_hash')) return [[{ password_hash: 'hash' }], []];
+      return [{ affectedRows: 1 }, []];
+    } };
+    const result = await issue({ async getConnection() { return connection; } });
+    assert.equal(result.expiresAt.getTime(), now.getTime() + 120000);
+    assert.equal(calls.find(([sql]) => sql.startsWith('INSERT INTO refresh_tokens'))[1][4].getTime(), now.getTime() + 120000);
+  }
+  const valid = fixture({ session_last_seen_at: new Date(now.getTime() - 29000) });
+  assert.ok(await rotateSession(valid.pool, token, now, lifetimes));
+  const expired = fixture({ session_last_seen_at: new Date(now.getTime() - 30000) });
+  assert.equal(await rotateSession(expired.pool, token, now, lifetimes), null);
+  assert.ok(expired.calls.some(c => Array.isArray(c) && c[0].includes('WHERE family_id = ?')));
+});

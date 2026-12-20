@@ -78,3 +78,7 @@ These changes have automated tests with mocked databases and HTTP requests, but 
 ### Migration 0007: retire the unused consent table
 
 Stop application/worker writers, take and verify a database backup, and review both pending migrations (including 0006 if it has not yet been applied). The standard `npm run db:migrate` checks the old `user_consents` table and refuses to migrate if it contains any rows; inspect and decide how to preserve those records rather than bypassing the check. Migration 0007 drops the table and is destructive. A fresh install also creates it in the immutable original migration and drops it in 0007. Do not run migrations while writers are active or through an alternate runner that skips the check. MariaDB DDL may partially commit. No migration was applied by the code change itself.
+
+### Token lifetimes
+
+`ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_SESSION_TTL_SECONDS`, and `REFRESH_IDLE_TTL_SECONDS` are backend-only integer seconds. Defaults are 600, 2592000 and 604800 respectively. See `backend/README.md` for ranges, restart behavior and existing-session effects. The frontend schedules renewal based on the server-provided access duration. Unit tests use mocked sessions; a real MariaDB and browser test with shortened lifetimes is still required.
