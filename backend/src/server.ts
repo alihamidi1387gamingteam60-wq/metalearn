@@ -46,7 +46,7 @@ if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled ||
     const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
     if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
     if (registrationEnabled) registration = createRegistrationService(pool, createFarazSmsProvider(), otpKey, key, {
-      termsVersion: process.env.TERMS_VERSION ?? '', privacyVersion: process.env.PRIVACY_VERSION ?? ''
+      termsVersion: process.env.TERMS_VERSION ?? ''
     });
     if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
     if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);

@@ -21,7 +21,6 @@ interface FormErrors {
   email?: string;
   password?: string;
   terms?: string;
-  privacy?: string;
   form?: string;
 }
 
@@ -35,15 +34,12 @@ export function RegisterForm() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const termsVersion = process.env.NEXT_PUBLIC_TERMS_VERSION ?? '';
-  const privacyVersion = process.env.NEXT_PUBLIC_PRIVACY_VERSION ?? '';
   const termsUrl = process.env.NEXT_PUBLIC_TERMS_URL ?? '';
-  const privacyUrl = process.env.NEXT_PUBLIC_PRIVACY_URL ?? '';
   const safePolicyUrl = (url: string) => /^\/(?!\/)/.test(url) || /^https:\/\//.test(url);
-  const policyReady = /^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) && /^[A-Za-z0-9._-]{1,64}$/.test(privacyVersion) && safePolicyUrl(termsUrl) && safePolicyUrl(privacyUrl);
+  const policyReady = /^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) && safePolicyUrl(termsUrl);
 
   const checks = getPasswordChecks(password, confirmPassword);
   const hasEmail = email.trim().length > 0;
@@ -52,7 +48,7 @@ export function RegisterForm() {
     && isValidPhone(phone)
     && (!hasEmail || isValidEmail(email))
     && isPasswordChecklistComplete(checks)
-    && acceptedTerms && acceptedPrivacy;
+    && acceptedTerms;
 
   async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,7 +61,6 @@ export function RegisterForm() {
     if (hasEmail && !isValidEmail(email)) nextErrors.email = AUTH_TEXT.errors.emailInvalid[language];
     if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak[language];
     if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired[language];
-    if (!acceptedPrivacy) nextErrors.privacy = language === 'fa' ? 'پذیرش سیاست حریم خصوصی لازم است.' : 'Privacy policy acceptance is required.';
     if (!policyReady) nextErrors.form = language === 'fa' ? 'ثبت‌نام تا انتشار سیاست‌های سایت در دسترس نیست.' : 'Registration is unavailable until site policies are published.';
 
     setErrors(nextErrors);
@@ -73,7 +68,7 @@ export function RegisterForm() {
 
     setSubmitting(true);
     try {
-      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, termsAccepted: true, privacyAccepted: true, termsVersion, privacyVersion });
+      await authPost('register', { fullName: fullName.trim(), phone: normalizePhone(phone), ...(hasEmail ? { email: email.trim() } : {}), password, termsAccepted: true, termsVersion });
       setPassword(''); setConfirmPassword(''); setStep('otp');
     } catch { setErrors(previous => ({ ...previous, form: language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.' })); }
     finally { setSubmitting(false); }
@@ -263,13 +258,6 @@ export function RegisterForm() {
           ) : null}
         </div>
 
-        <div>
-          <label className="auth-checkbox">
-            <input type="checkbox" checked={acceptedPrivacy} onChange={event => { setAcceptedPrivacy(event.target.checked); if (errors.privacy) setErrors(previous => ({ ...previous, privacy: undefined })); }} aria-required="true" aria-invalid={Boolean(errors.privacy)} disabled={submitting} />
-            <span>{language === 'fa' ? 'سیاست حریم خصوصی را می‌پذیرم.' : 'I accept the privacy policy.'} {policyReady ? <a href={privacyUrl} target="_blank" rel="noopener noreferrer">{language === 'fa' ? 'مشاهده' : 'View'}</a> : null}</span>
-          </label>
-          {errors.privacy ? <p className="auth-field__error" role="alert">{errors.privacy}</p> : null}
-        </div>
         {errors.form ? <p className="auth-field__error" role="alert">{errors.form}</p> : null}
         <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.register.submit[language]}
