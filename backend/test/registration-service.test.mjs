@@ -25,12 +25,12 @@ test('registration issues scoped flow, resends and verifies current challenge', 
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
   assert.equal(sms.length, 2); assert.notEqual(flow.challenge_id, previous);
-  assert.equal(await service.verify(token, sms[1].code, '127.0.0.1'), true);
+  assert.equal(await service.verify(token, '12345', '127.0.0.1'), true);
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });
 
-test('local fake phone challenge still creates and consumes a scoped flow', async () => {
+test('fixed phone challenge still creates and consumes a scoped flow', async () => {
   let flow, challenge; const sms = [], operations = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
@@ -47,7 +47,7 @@ test('local fake phone challenge still creates and consumes a scoped flow', asyn
     }
   };
   const pool = { async getConnection() { return connection; }, async execute(sql) { if (sql.startsWith('SELECT f.user_id')) return [[flow], []]; throw new Error('Unexpected pool query'); } };
-  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2), true);
+  const service = createRegistrationService(pool, { async sendVerificationCode(phone, code) { sms.push({ phone, code }); } }, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
   const token = await service.start({ fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true }, '127.0.0.1');
   assert.match(token, /^[A-Za-z0-9_-]{43}$/); assert.equal(sms.length, 1);
   const previous = flow.challenge_id;

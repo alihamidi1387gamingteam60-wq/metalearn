@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { SmsProvider } from '../sms/sms-provider.js';
-import { digestChallengeCode, generateChallengeCode } from './challenge-code.js';
+import { digestChallengeCode } from './challenge-code.js';
 import { hashPassword, isValidPassword } from './password.js';
 
 export interface RegistrationInput {
@@ -16,7 +16,7 @@ const emailSchema = Joi.string().email({ tlds: { allow: false } }).max(254).requ
 
 /** Requires an explicit checkbox; no unpublished policy version is recorded. */
 export async function registerAccount(options: {
-  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; now: Date; flowTokenHash?: Buffer; codeGenerator?: () => string;
+  pool: Pool; sms: SmsProvider; key: Buffer; input: RegistrationInput; now: Date; flowTokenHash?: Buffer;
 }): Promise<{ userId: string; phoneId: string; challengeId: string }> {
   const { pool, sms, key, input, now, flowTokenHash } = options;
   if (!input || typeof input.fullName !== 'string' || typeof input.phone !== 'string' || typeof input.password !== 'string' ||
@@ -32,7 +32,8 @@ export async function registerAccount(options: {
   const email = input.email?.trim().toLowerCase() || undefined;
   if (email && emailSchema.validate(email).error) throw new InvalidRegistrationError();
   const userId = randomUUID(), phoneId = randomUUID(), challengeId = randomUUID();
-  const passwordId = randomUUID(), code = (options.codeGenerator ?? generateChallengeCode)();
+  // TODO: replace the fixed phone challenge with a random SMS code before deployment.
+  const passwordId = randomUUID(), code = '012345';
   const digest = digestChallengeCode(key, { challengeId, contactId: phoneId, purpose: 'phone_verification' }, code);
   const passwordHash = await hashPassword(input.password);
   const expires = new Date(now.getTime() + 10 * 60_000);

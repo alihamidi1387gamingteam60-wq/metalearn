@@ -6,7 +6,7 @@ test('registration endpoints use CSRF, a restricted HttpOnly cookie and strict b
   const calls = [];
   const registration = {
     async start(input) { calls.push(['start', input]); return 'T'.repeat(43); },
-    async verify(token, code) { calls.push(['verify', token, code]); return code === '123456'; },
+    async verify(token, code) { calls.push(['verify', token, code]); return code === '12345'; },
     async resend(token) { calls.push(['resend', token]); }
   };
   const server = createApp(['http://localhost:3000'], { secureCookies: true, registration }).listen(0, '127.0.0.1');
@@ -33,7 +33,7 @@ test('registration endpoints use CSRF, a restricted HttpOnly cookie and strict b
     const headersWithFlow = { ...headers, Cookie: `${csrfCookie}; ${cookie.split(';')[0]}` };
     assert.equal((await post('phone/send-code', {}, headersWithFlow)).status, 202);
     assert.equal((await post('phone/verify-code', { code: '000000' }, headersWithFlow)).status, 400);
-    const verified = await post('phone/verify-code', { code: '123456' }, headersWithFlow);
+    const verified = await post('phone/verify-code', { code: '12345' }, headersWithFlow);
     assert.equal(verified.status, 200); assert.deepEqual((await verified.json()).data, { verified: true, next: 'login' });
     assert.ok(calls.some(call => call[0] === 'verify' && call[1] === 'T'.repeat(43)));
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }

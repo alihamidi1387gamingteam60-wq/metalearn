@@ -17,7 +17,7 @@ import type { GoogleService } from './modules/auth/google-service.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { registrationDiagnostic?: RegistrationDiagnostic; localFakeSms?: boolean; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -27,8 +27,8 @@ export function createApp(origins: readonly string[], options: { registrationDia
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
   if (options.google) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin));
-  if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false, options.localFakeSms ?? false));
-  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.localFakeSms ?? false, options.registrationDiagnostic));
+  if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
+  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.registrationDiagnostic));
   if (options.passwordAuth && options.emailVerification) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false));
   if (options.passwordAuth) {
     const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);

@@ -70,7 +70,7 @@ test('recovery binds channel, single-use grant and session revocation to one use
   assert.ok(calls.some(([sql]) => sql.startsWith('INSERT INTO security_notifications')));
 });
 
-test('local fake phone recovery consumes a real challenge and one-use grant', async () => {
+test('phone recovery consumes a scoped fixed challenge and one-use grant', async () => {
   let flow, challenge, grantHash, grantUsed = false; const calls = [], sent = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
@@ -96,7 +96,7 @@ test('local fake phone recovery consumes a real challenge and one-use grant', as
   } };
   const sms = { async sendVerificationCode(to, code) { sent.push([to, code]); } };
   const email = { async sendRecoveryCode() { throw new Error('wrong channel'); } };
-  const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2), true);
+  const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
   const flowToken = await service.request('+989121234567', 'phone', '127.0.0.1');
   assert.equal(sent[0][0], '+989121234567');
   assert.equal(sent[0][1], '012345');

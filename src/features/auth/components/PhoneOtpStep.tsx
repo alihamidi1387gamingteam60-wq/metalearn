@@ -25,8 +25,8 @@ export interface PhoneOtpStepProps {
  */
 export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
-  const fakeSms = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_LOCAL_FAKE_SMS === 'true' && contactType === 'phone';
-  const codeLength = fakeSms ? 5 : OTP_LENGTH;
+  const phoneCode = contactType === 'phone';
+  const codeLength = phoneCode ? 5 : OTP_LENGTH;
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [edited, setEdited] = useState(false);
@@ -174,10 +174,10 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
             />
           ))}
         </div>
-        <p className="auth-hint">{fakeSms ? (language === 'fa' ? 'حالت آزمایشی محلی؛ هیچ پیامکی ارسال نمی‌شود.' : 'Local test mode; no SMS is sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
+        <p className="auth-hint">{phoneCode ? (language === 'fa' ? 'در حال حاضر پیامکی ارسال نمی‌شود.' : 'No SMS is currently sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
         {error || (edited && !canSubmit) ? (
           <p className="auth-field__error" id="otp-error" role="alert">
-            {error || (fakeSms ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
+            {error || (phoneCode ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
           </p>
         ) : null}
       </div>
@@ -195,7 +195,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="check" />
-            <span>{fakeSms ? (language === 'fa' ? 'حالت آزمایشی: پیامکی ارسال نشد.' : 'Test mode: no SMS was sent.') : AUTH_TEXT.otp.resent[language]}</span>
+            <span>{phoneCode ? (language === 'fa' ? 'پیامکی ارسال نشد.' : 'No SMS was sent.') : AUTH_TEXT.otp.resent[language]}</span>
           </div>
         </div>
       ) : null}

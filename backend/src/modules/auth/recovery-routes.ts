@@ -2,9 +2,9 @@ import { Router } from 'express';
 import Joi from 'joi';
 import type { RecoveryService } from './recovery-service.js';
 const requestSchema = Joi.object({ identifier: Joi.string().max(254).required(), channel: Joi.string().valid('phone', 'email').required() }).unknown(false);
-const verifySchema = Joi.object({ code: Joi.string().pattern(/^\d{6}$/).required() }).unknown(false);
+const verifySchema = Joi.object({ code: Joi.string().pattern(/^(?:12345|\d{6})$/).required() }).unknown(false);
 const resetSchema = Joi.object({ newPassword: Joi.string().min(15).max(512).required() }).unknown(false);
-export function createRecoveryRoutes(service: RecoveryService, secure: boolean, localFakeSms = false) {
+export function createRecoveryRoutes(service: RecoveryService, secure: boolean) {
   const router = Router();
   const flowName = secure ? '__Host-metalearn-recovery' : 'metalearn-recovery';
   const grantName = secure ? '__Host-metalearn-reset' : 'metalearn-reset';
@@ -19,7 +19,7 @@ export function createRecoveryRoutes(service: RecoveryService, secure: boolean, 
     return res.status(202).json({ data: { message: 'If eligible, a code will be sent.' } });
   });
   router.post('/recovery/verify', async (req, res) => {
-    const { error, value } = (localFakeSms && req.body?.code === '12345' ? Joi.object({ code: Joi.string().valid('12345').required() }).unknown(false) : verifySchema).validate(req.body, { convert: false });
+    const { error, value } = verifySchema.validate(req.body, { convert: false });
     if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
     const flow = typeof req.cookies?.[flowName] === 'string' ? req.cookies[flowName] : '';
     const grant = await service.verify(flow, value.code, req.ip ?? 'unknown');
