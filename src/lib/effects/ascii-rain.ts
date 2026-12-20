@@ -38,6 +38,19 @@ export function initAsciiRain(): Cleanup {
   const { signal } = controller;
   const glyphs = 'ｱｲｳｴｵｶｷｸ0123456789ABCDEFｸｿﾝ';
   const settings: RainSettings = { glyphSize: 22, trail: 18, density: 34, speed: 5, angle: 0, shuffle: true, head: '#9DEBFF', tail: '#367BFF' };
+  const streamLength = settings.trail + 1;
+  const radians = (settings.angle * Math.PI) / 180;
+  const directionX = Math.sin(radians);
+  const directionY = Math.cos(radians);
+  const stepX = directionX * settings.glyphSize;
+  const stepY = directionY * settings.glyphSize;
+  const fontSpec = `${settings.glyphSize}px monospace`;
+
+  // Precompute tail opacity curve once instead of calling Math.pow per glyph per frame.
+  const tailAlphas = new Float64Array(streamLength);
+  for (let index = 1; index < streamLength; index++) {
+    tailAlphas[index] = Math.pow(1 - index / streamLength, 1.35) * 0.76;
+  }
 
   let width = 0;
   let height = 0;
@@ -62,6 +75,13 @@ export function initAsciiRain(): Cleanup {
     settings.tail = styles.getPropertyValue('--visual-accent').trim() || '#367BFF';
   }
 
+  function applyTextState(): void {
+    if (!context) return;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = fontSpec;
+  }
+
   function reset(): void {
     if (!canvas || !context) return;
     const nextWidth = document.documentElement.clientWidth;
@@ -73,21 +93,19 @@ export function initAsciiRain(): Cleanup {
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    applyTextState();
     // Only the height changed (a phone's address bar sliding away): keep the streams as they are.
     if (sameWidth && streams.length > 0) return;
     const columnCount = Math.max(8, Math.round((width / settings.glyphSize) * settings.density / 100));
     const spacing = width / columnCount;
-    streams = Array.from({ length: columnCount }, (_, index) => {
-      const length = settings.trail + 1;
-      return {
-        x: index * spacing + Math.random() * spacing,
-        y: Math.random() * (height + length * settings.glyphSize) - length * settings.glyphSize,
-        speed: settings.glyphSize * (2.6 + settings.speed * 0.45) * (0.65 + Math.random() * 0.7),
-        length,
-        characters: Array.from({ length }, randomGlyph),
-        nextShuffle: 0
-      };
-    });
+    streams = Array.from({ length: columnCount }, (_, index) => ({
+      x: index * spacing + Math.random() * spacing,
+      y: Math.random() * (height + streamLength * settings.glyphSize) - streamLength * settings.glyphSize,
+      speed: settings.glyphSize * (2.6 + settings.speed * 0.45) * (0.65 + Math.random() * 0.7),
+      length: streamLength,
+      characters: Array.from({ length: streamLength }, randomGlyph),
+      nextShuffle: 0
+    }));
     start();
   }
 
@@ -125,17 +143,19 @@ export function initAsciiRain(): Cleanup {
     const delta = lastFrame ? Math.min((now - lastFrame) / 1000, 0.06) : 0.033;
     lastFrame = now;
     lastDraw = now;
-    context.clearRect(0, 0, width, height);
-    const radians = (settings.angle * Math.PI) / 180;
-    const directionX = Math.sin(radians);
-    const directionY = Math.cos(radians);
-    const stepX = directionX * settings.glyphSize;
-    const stepY = directionY * settings.glyphSize;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.font = `${settings.glyphSize}px monospace`;
+    const glyphSize = settings.glyphSize;
+    const trailPx = settings.trail * glyphSize;
+    const minBound = -glyphSize;
+    const maxX = width + glyphSize;
+    const maxY = height + glyphSize;
 
-    for (const stream of streams) {
+    context.clearRect(0, 0, width, height);
+
+    // Pass 1: advance streams and draw all unblurred tail glyphs with a single fillStyle/shadowBlur state.
+    context.fillStyle = settings.tail;
+    context.shadowBlur = 0;
+    for (let s = 0; s < streams.length; s++) {
+      const stream = streams[s];
       stream.x += directionX * stream.speed * delta;
       stream.y += directionY * stream.speed * delta;
       if (settings.shuffle && now >= stream.nextShuffle) {
@@ -145,28 +165,30 @@ export function initAsciiRain(): Cleanup {
         }
         stream.nextShuffle = now + 90 + Math.random() * 180;
       }
-      for (let index = stream.length - 1; index >= 0; index--) {
+      for (let index = stream.length - 1; index >= 1; index--) {
         const x = stream.x - stepX * index;
         const y = stream.y - stepY * index;
-        if (x < -settings.glyphSize || x > width + settings.glyphSize || y < -settings.glyphSize || y > height + settings.glyphSize) continue;
-        if (index === 0) {
-          context.globalAlpha = 0.98;
-          context.fillStyle = settings.head;
-          context.shadowColor = settings.head;
-          context.shadowBlur = 8;
-        } else {
-          context.globalAlpha = Math.pow(1 - index / stream.length, 1.35) * 0.76;
-          context.fillStyle = settings.tail;
-          context.shadowColor = settings.tail;
-          context.shadowBlur = 0;
-        }
+        if (x < minBound || x > maxX || y < minBound || y > maxY) continue;
+        context.globalAlpha = tailAlphas[index];
         context.fillText(stream.characters[index], x, y);
       }
+    }
+
+    // Pass 2: draw all glowing head glyphs in one batched shadow state, then recycle exited streams.
+    context.globalAlpha = 0.98;
+    context.fillStyle = settings.head;
+    context.shadowColor = settings.head;
+    context.shadowBlur = 8;
+    for (let s = 0; s < streams.length; s++) {
+      const stream = streams[s];
+      if (stream.x >= minBound && stream.x <= maxX && stream.y >= minBound && stream.y <= maxY) {
+        context.fillText(stream.characters[0], stream.x, stream.y);
+      }
       // A stream starts again as soon as its tail has left, a little above the top: the rain never thins out.
-      if (stream.y - settings.trail * settings.glyphSize * directionY > height + settings.glyphSize || stream.x < -settings.trail * settings.glyphSize || stream.x > width + settings.trail * settings.glyphSize) {
+      if (stream.y - trailPx * directionY > maxY || stream.x < -trailPx || stream.x > width + trailPx) {
         stream.x = Math.random() * width;
-        stream.y = -Math.random() * height * 0.3 - settings.glyphSize;
-        stream.speed = settings.glyphSize * (2.6 + settings.speed * 0.45) * (0.65 + Math.random() * 0.7);
+        stream.y = -Math.random() * height * 0.3 - glyphSize;
+        stream.speed = glyphSize * (2.6 + settings.speed * 0.45) * (0.65 + Math.random() * 0.7);
       }
     }
     context.globalAlpha = 1;
