@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPasswordAuth } from '../dist/modules/auth/password-login.js';
-import { hashPassword } from '../dist/modules/auth/password.js';
+import argon2 from 'argon2';
 
 async function fixture({ found = true, proofMatches = true } = {}) {
-  const hash = await hashPassword('correct long password');
+  // Existing passwords remain usable even if they predate the new composition policy.
+  const hash = await argon2.hash('correct long password', { type: argon2.argon2id });
   const calls = [];
   const connection = {
     async beginTransaction() { calls.push('begin'); }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); },

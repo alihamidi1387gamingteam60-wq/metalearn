@@ -7,11 +7,10 @@ import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost } from '@/features/auth/auth-api';
-import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
+import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
-import { PasswordChecklist } from './PasswordChecklist';
 import { PhoneOtpStep } from './PhoneOtpStep';
 
 type RegisterStep = 'form' | 'otp' | 'done';
@@ -45,7 +44,7 @@ export function RegisterForm() {
   const checks = getPasswordChecks(password, confirmPassword);
   const hasEmail = email.trim().length > 0;
   const canSubmit =
-    fullName.trim().length > 0
+    isValidFullName(fullName)
     && isValidPhone(phone)
     && (!hasEmail || isValidEmail(email))
     && isPasswordChecklistComplete(checks)
@@ -56,7 +55,7 @@ export function RegisterForm() {
     if (submitting) return;
 
     const nextErrors: FormErrors = {};
-    if (!fullName.trim()) nextErrors.fullName = AUTH_TEXT.errors.fullNameRequired[language];
+    if (!isValidFullName(fullName)) nextErrors.fullName = validationMessage.name(language);
     if (!phone.trim()) nextErrors.phone = AUTH_TEXT.errors.phoneRequired[language];
     else if (!isValidPhone(phone)) nextErrors.phone = AUTH_TEXT.errors.phoneInvalid[language];
     if (hasEmail && !isValidEmail(email)) nextErrors.email = AUTH_TEXT.errors.emailInvalid[language];
@@ -149,6 +148,7 @@ export function RegisterForm() {
       <form className="auth-form" onSubmit={handleFormSubmit} noValidate>
         <AuthField
           id="register-full-name"
+          validate={value => isValidFullName(value) ? undefined : validationMessage.name(language)}
           name="fullName"
           label={AUTH_TEXT.fields.fullName[language]}
           value={fullName}
@@ -165,6 +165,7 @@ export function RegisterForm() {
 
         <AuthField
           id="register-phone"
+          validate={value => isValidPhone(value) ? undefined : validationMessage.phone(language)}
           name="phone"
           type="tel"
           inputMode="tel"
@@ -184,6 +185,7 @@ export function RegisterForm() {
 
         <AuthField
           id="register-email"
+          validate={value => !value.trim() || isValidEmail(value) ? undefined : validationMessage.email(language)}
           name="email"
           type="email"
           inputMode="email"
@@ -203,6 +205,7 @@ export function RegisterForm() {
 
         <AuthField
           id="register-password"
+          validate={value => validNewPassword(value) ? undefined : validationMessage.password(language)}
           name="password"
           type="password"
           dir="ltr"
@@ -220,6 +223,7 @@ export function RegisterForm() {
 
         <AuthField
           id="register-confirm-password"
+          validate={value => value && value === password ? undefined : validationMessage.confirm(language)}
           name="confirmPassword"
           type="password"
           dir="ltr"
@@ -232,11 +236,10 @@ export function RegisterForm() {
           icon="lock"
           required
           autoComplete="new-password"
-          error={errors.password}
+          error={errors.password && !confirmPassword ? errors.password : undefined}
           disabled={submitting}
         />
 
-        <PasswordChecklist checks={checks} />
 
         <div>
           <label className="auth-checkbox">

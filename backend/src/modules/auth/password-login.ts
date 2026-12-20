@@ -29,7 +29,7 @@ function normalizeIdentifier(value: string): { type: 'email' | 'phone'; value: s
 /** Requires an independent 32-byte rate limit HMAC key and a shared database. */
 export async function createPasswordAuth(pool: Pool, rateKey: Buffer): Promise<PasswordAuth> {
   if (rateKey.length < 32) throw new Error('Invalid rate limiting key.');
-  const dummyHash = await hashPassword(randomBytes(32).toString('base64url'));
+  const dummyHash = await hashPassword(`Aa1${randomBytes(32).toString('base64url')}`);
   return {
     async login(identifier, password, ip) {
       const now = new Date();

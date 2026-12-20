@@ -9,10 +9,9 @@ import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost } from '@/features/auth/auth-api';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { getPasswordChecks, isPasswordChecklistComplete } from '@/features/auth/validation';
+import { getPasswordChecks, isPasswordChecklistComplete, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
-import { PasswordChecklist } from './PasswordChecklist';
 
 export function ResetPasswordForm() {
   const { language } = useLocale();
@@ -98,6 +97,7 @@ export function ResetPasswordForm() {
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <AuthField
           id="reset-new-password"
+          validate={value => validNewPassword(value) ? undefined : validationMessage.password(language)}
           name="newPassword"
           type="password"
           dir="ltr"
@@ -114,6 +114,7 @@ export function ResetPasswordForm() {
         />
         <AuthField
           id="reset-confirm-password"
+          validate={value => value && value === newPassword ? undefined : validationMessage.confirm(language)}
           name="confirmNewPassword"
           type="password"
           dir="ltr"
@@ -129,7 +130,6 @@ export function ResetPasswordForm() {
           error={error}
           disabled={submitting}
         />
-        <PasswordChecklist checks={checks} />
         <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.reset.submit[language]}
         </button>

@@ -27,6 +27,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
   const { language } = useLocale();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [edited, setEdited] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [verified, setVerified] = useState(false);
   const [resentNotice, setResentNotice] = useState(false);
@@ -56,6 +57,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
 
   function updateDigit(index: number, raw: string) {
     if (submitting || verified) return;
+    setEdited(true);
     const cleaned = sanitizeOtp(raw);
     setError('');
     setResentNotice(false);
@@ -91,6 +93,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
   function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
     event.preventDefault();
     if (submitting || verified) return;
+    setEdited(true);
     const pasted = sanitizeOtp(event.clipboardData.getData('text'));
     if (!pasted) return;
     setError('');
@@ -107,7 +110,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       if (!onResendCode) throw new Error('not available');
       await onResendCode();
       if (!mountedRef.current) return;
-      setCode(''); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
+      setCode(''); setEdited(false); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
       inputRefs.current[0]?.focus();
     } catch {
       if (mountedRef.current) setError(language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.');
@@ -148,7 +151,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         <span className="visually-hidden" id="otp-group-label">
           {AUTH_TEXT.otp.label[language]}
         </span>
-        <div className="auth-otp__boxes" role="group" aria-labelledby="otp-group-label">
+        <div className="auth-otp__boxes" role="group" aria-labelledby="otp-group-label" aria-describedby={error || (edited && !canSubmit) ? "otp-error" : undefined}>
           {digits.map((digit, index) => (
             <input
               key={index}
@@ -170,9 +173,9 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
           ))}
         </div>
         <p className="auth-hint">{AUTH_TEXT.otp.pasteHint[language]}</p>
-        {error ? (
-          <p className="auth-field__error" role="alert">
-            {error}
+        {error || (edited && !canSubmit) ? (
+          <p className="auth-field__error" id="otp-error" role="alert">
+            {error || AUTH_TEXT.errors.otpIncomplete[language]}
           </p>
         ) : null}
       </div>

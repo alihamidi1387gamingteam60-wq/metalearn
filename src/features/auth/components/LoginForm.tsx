@@ -8,7 +8,7 @@ import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { authPost, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
-import { isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
+import { isValidEmail, isValidPhone, normalizePhone, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
@@ -161,6 +161,7 @@ export function LoginForm() {
           <form className="auth-form" onSubmit={handlePhoneSubmit} noValidate>
             <AuthField
               id="login-phone"
+              validate={value => isValidPhone(value) ? undefined : validationMessage.phone(language)}
               name="phone"
               type="tel"
               inputMode="tel"
@@ -177,7 +178,7 @@ export function LoginForm() {
               error={phoneError}
               disabled={submitting}
             />
-            <AuthField id="login-phone-password" name="password" type="password" dir="ltr"
+            <AuthField id="login-phone-password" validate={value => value ? undefined : validationMessage.required(language)} name="password" type="password" dir="ltr"
               label={AUTH_TEXT.fields.password[language]} value={phonePassword} onChange={value => { setPhonePassword(value); if (phonePasswordError) setPhonePasswordError(''); }}
               icon="lock" required autoComplete="current-password" error={phonePasswordError} disabled={submitting} />
             <div className="auth-inline-row"><AuthNavigationLink href="/forgot-password">{AUTH_TEXT.login.forgot[language]}</AuthNavigationLink></div>
@@ -189,6 +190,7 @@ export function LoginForm() {
         <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
           <AuthField
             id="login-email"
+            validate={value => isValidEmail(value) ? undefined : validationMessage.email(language)}
             name="email"
             type="email"
             inputMode="email"
@@ -207,6 +209,7 @@ export function LoginForm() {
           />
           <AuthField
             id="login-password"
+            validate={value => value ? undefined : validationMessage.required(language)}
             name="password"
             type="password"
             dir="ltr"

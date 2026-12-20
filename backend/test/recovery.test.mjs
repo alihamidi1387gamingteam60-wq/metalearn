@@ -62,8 +62,8 @@ test('recovery binds channel, single-use grant and session revocation to one use
   const flowToken = await service.request('person@example.test', 'email', '127.0.0.1');
   assert.equal(sent[0][0], 'person@example.test');
   const grant = await service.verify(flowToken, sent[0][1], '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
-  assert.equal(await service.reset(grant, 'a long password phrase', '127.0.0.1'), true);
-  assert.equal(await service.reset(grant, 'a long password phrase', '127.0.0.1'), false);
+  assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), true);
+  assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), false);
   const revoke = calls.find(([sql]) => sql.startsWith('UPDATE auth_sessions SET status'));
   assert.equal(revoke[1][1], 'u');
   assert.ok(calls.some(([sql]) => sql.startsWith('UPDATE recovery_flows SET consumed_at') && sql.includes('WHERE user_id')));

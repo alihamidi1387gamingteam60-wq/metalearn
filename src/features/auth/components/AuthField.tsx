@@ -21,6 +21,7 @@ export interface AuthFieldProps {
   inputMode?: 'text' | 'tel' | 'email' | 'numeric';
   dir?: 'rtl' | 'ltr';
   error?: string;
+  validate?: (value: string) => string | undefined;
   disabled?: boolean;
   maxLength?: number;
 }
@@ -44,21 +45,25 @@ export function AuthField({
   inputMode,
   dir,
   error,
+  validate,
   disabled = false,
   maxLength
 }: AuthFieldProps) {
   const { language } = useLocale();
   const [visible, setVisible] = useState(false);
+  const [edited, setEdited] = useState(false);
+  const displayedError = (edited ? validate?.(value) : undefined) || error;
   const isPassword = type === 'password';
   const resolvedType: HTMLInputTypeAttribute = isPassword && visible ? 'text' : type;
   const errorId = `${id}-error`;
 
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
+    setEdited(true);
     onChange(event.target.value);
   }
 
   return (
-    <div className={error ? 'auth-field auth-field--invalid' : 'auth-field'}>
+    <div className={displayedError ? 'auth-field auth-field--invalid' : 'auth-field'}>
       <label className="visually-hidden" htmlFor={id}>
         {label}
         {optional ? ` (${AUTH_TEXT.optional[language]})` : required ? ` (${AUTH_TEXT.required[language]})` : ''}
@@ -77,8 +82,8 @@ export function AuthField({
           placeholder={label}
           required={required}
           aria-required={required}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
+          aria-invalid={Boolean(displayedError)}
+          aria-describedby={displayedError ? errorId : undefined}
           autoComplete={autoComplete}
           inputMode={inputMode}
           dir={dir}
@@ -98,9 +103,9 @@ export function AuthField({
           </button>
         ) : null}
       </div>
-      {error ? (
+      {displayedError ? (
         <p className="auth-field__error" id={errorId} role="alert">
-          {error}
+          {displayedError}
         </p>
       ) : null}
     </div>

@@ -28,7 +28,7 @@ export async function registerAccount(options: {
       input.termsVersion !== policy.termsVersion ||
       !Number.isFinite(now.getTime()) || key.length < 32 || (flowTokenHash !== undefined && flowTokenHash.length !== 32)) throw new InvalidRegistrationError();
   const fullName = input.fullName.trim();
-  if (Array.from(fullName).length < 1 || Array.from(fullName).length > 120 || !isValidPassword(input.password)) throw new InvalidRegistrationError();
+  if (Array.from(fullName).length <= 5 || Array.from(fullName).length > 120 || !isValidPassword(input.password)) throw new InvalidRegistrationError();
   const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
   if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid()) throw new InvalidRegistrationError();
   const phoneValue = phone.number;

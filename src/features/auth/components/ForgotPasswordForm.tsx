@@ -7,10 +7,9 @@ import { AuthNavigationLink } from './AuthNavigationLink';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost } from '@/features/auth/auth-api';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
+import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
-import { PasswordChecklist } from './PasswordChecklist';
 import { PhoneOtpStep } from './PhoneOtpStep';
 
 type Channel = 'phone' | 'email';
@@ -64,7 +63,7 @@ export function ForgotPasswordForm() {
             <button className="auth-tab" type="button" role="tab" aria-selected={method === 'email'} onClick={() => selectMethod('email')}>{AUTH_TEXT.forgot.tabEmail[language]}</button>
           </div>
           <form className="auth-form" onSubmit={handleRequest} noValidate>
-            <AuthField id="recovery-identifier" name="identifier" type={method === 'email' ? 'email' : 'tel'} inputMode={method === 'email' ? 'email' : 'tel'} dir="ltr" label={method === 'email' ? AUTH_TEXT.fields.email[language] : AUTH_TEXT.fields.phone[language]} value={identifier} onChange={value => { setIdentifier(value); setError(''); }} icon={method === 'email' ? 'mail' : 'phone'} required error={error} disabled={busy} />
+            <AuthField key={method} id="recovery-identifier" validate={value => (method === 'email' ? isValidEmail(value) : isValidPhone(value)) ? undefined : (method === 'email' ? validationMessage.email(language) : validationMessage.phone(language))} name="identifier" type={method === 'email' ? 'email' : 'tel'} inputMode={method === 'email' ? 'email' : 'tel'} dir="ltr" label={method === 'email' ? AUTH_TEXT.fields.email[language] : AUTH_TEXT.fields.phone[language]} value={identifier} onChange={value => { setIdentifier(value); setError(''); }} icon={method === 'email' ? 'mail' : 'phone'} required error={error} disabled={busy} />
             <button className="auth-submit" type="submit" disabled={!validIdentifier || busy} aria-busy={busy}>{busy ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.sendCode[language]}</button>
           </form>
         </>
@@ -72,9 +71,8 @@ export function ForgotPasswordForm() {
         <PhoneOtpStep phone={normalized} contactType={method} onVerified={() => setStep('password')} onVerifyCode={async code => { await authPost('recovery/verify', { code }); }} onResendCode={requestCode} onChangePhone={() => setStep('request')} />
       ) : (
         <form className="auth-form" onSubmit={handleReset} noValidate>
-          <AuthField id="recovery-password" name="newPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.newPassword[language]} value={newPassword} onChange={value => { setNewPassword(value); setError(''); }} icon="lock" required autoComplete="new-password" disabled={busy} />
-          <AuthField id="recovery-confirm" name="confirmPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.confirmNewPassword[language]} value={confirm} onChange={value => { setConfirm(value); setError(''); }} icon="lock" required autoComplete="new-password" error={error} disabled={busy} />
-          <PasswordChecklist checks={checks} />
+          <AuthField id="recovery-password" validate={value => validNewPassword(value) ? undefined : validationMessage.password(language)} name="newPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.newPassword[language]} value={newPassword} onChange={value => { setNewPassword(value); setError(''); }} icon="lock" required autoComplete="new-password" disabled={busy} />
+          <AuthField id="recovery-confirm" validate={value => value && value === newPassword ? undefined : validationMessage.confirm(language)} name="confirmPassword" type="password" dir="ltr" label={AUTH_TEXT.fields.confirmNewPassword[language]} value={confirm} onChange={value => { setConfirm(value); setError(''); }} icon="lock" required autoComplete="new-password" error={error} disabled={busy} />
           <button className="auth-submit" type="submit" disabled={!isPasswordChecklistComplete(checks) || busy} aria-busy={busy}>{busy ? AUTH_TEXT.submitting[language] : AUTH_TEXT.forgot.savePassword[language]}</button>
         </form>
       )}
