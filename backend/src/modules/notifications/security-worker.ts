@@ -14,9 +14,14 @@ export async function processSecurityNotification(pool: Pool, sms: SecurityNotic
   try {
     await connection.beginTransaction();
     try {
-      const [rows] = await connection.execute<EventRow[]>("SELECT id, user_id, attempts FROM security_notifications WHERE (status = 'pending' AND available_at <= ?) OR (status = 'processing' AND lease_until <= ?) ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED", [now, now]);
+      const [rows] = await connection.execute<EventRow[]>("SELECT id, user_id, attempts FROM security_notifications WHERE event = 'password_changed' AND ((status = 'pending' AND available_at <= ?) OR (status = 'processing' AND lease_until <= ?)) ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED", [now, now]);
       event = rows[0];
       if (!event) { await connection.commit(); return 'empty'; }
+      // Crashes after claim consume an attempt too; do not retry indefinitely.
+      if (event.attempts >= 5) {
+        await connection.execute("UPDATE security_notifications SET status = 'failed', lease_token = NULL, lease_until = NULL, updated_at = ? WHERE id = ?", [now, event.id]);
+        await connection.commit(); return 'failed';
+      }
       const [phones] = await connection.execute<PhoneRow[]>("SELECT c.value FROM user_contacts c JOIN users u ON u.id = c.user_id WHERE c.user_id = ? AND c.type = 'phone' AND c.verified_at IS NOT NULL AND u.account_status = 'active' ORDER BY c.is_primary DESC, c.created_at, c.id LIMIT 1", [event.user_id]);
       phone = phones[0]?.value;
       if (!phone) {

@@ -41,3 +41,10 @@ test('delivery errors are retried and eventually marked failed', async () => {
   assert.equal(await processSecurityNotification(b.pool, b.sms), 'failed');
   const c = fixture({ affectedRows: 0 }); assert.equal(await processSecurityNotification(c.pool, c.sms), 'lost_lease');
 });
+
+test('expired leases cannot retry indefinitely after worker crashes', async () => {
+  const { calls, notices, pool, sms } = fixture({ attempts: 5 });
+  assert.equal(await processSecurityNotification(pool, sms), 'failed');
+  assert.equal(notices.length, 0);
+  assert.ok(calls.some(c => Array.isArray(c) && c[0].includes("status = 'failed'")));
+});
