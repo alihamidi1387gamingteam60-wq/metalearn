@@ -1,0 +1,55 @@
+import { sql } from 'drizzle-orm';
+import { boolean, char, check, datetime, index, int, mysqlEnum, mysqlTable, primaryKey, uniqueIndex, varbinary, varchar } from 'drizzle-orm/mysql-core';
+
+const id = (name: string) => char(name, { length: 36 });
+const created = () => datetime('created_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`);
+const updated = () => datetime('updated_at', { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`).$onUpdate(() => new Date());
+
+export const users = mysqlTable('users', {
+  id: id('id').primaryKey(), displayName: varchar('display_name', { length: 120 }).notNull(),
+  accountStatus: mysqlEnum('account_status', ['pending', 'active', 'suspended', 'deleted']).notNull().default('pending'),
+  onboardingCompletedAt: datetime('onboarding_completed_at', { fsp: 3 }), createdAt: created(), updatedAt: updated()
+});
+export const userContacts = mysqlTable('user_contacts', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
+  type: mysqlEnum('type', ['email', 'phone']).notNull(), value: varchar('value', { length: 254 }).notNull(),
+  normalizedValue: varbinary('normalized_value', { length: 254 }).notNull(), verifiedAt: datetime('verified_at', { fsp: 3 }),
+  isPrimary: boolean('is_primary').notNull().default(false), createdAt: created(), updatedAt: updated()
+}, t => [uniqueIndex('contacts_type_value_unique').on(t.type, t.normalizedValue), index('contacts_user_idx').on(t.userId)]);
+export const externalIdentities = mysqlTable('external_identities', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
+  provider: varchar('provider', { length: 32 }).notNull(), providerSubject: varbinary('provider_subject', { length: 255 }).notNull(),
+  providerEmail: varchar('provider_email', { length: 254 }), providerEmailVerified: boolean('provider_email_verified'),
+  createdAt: created(), updatedAt: updated()
+}, t => [uniqueIndex('external_provider_subject_unique').on(t.provider, t.providerSubject), index('external_user_idx').on(t.userId)]);
+export const passwordCredentials = mysqlTable('password_credentials', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id), passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  passwordChangedAt: datetime('password_changed_at', { fsp: 3 }).notNull(), createdAt: created(), updatedAt: updated()
+}, t => [uniqueIndex('password_user_unique').on(t.userId)]);
+export const roles = mysqlTable('roles', { id: varchar('id', { length: 32 }).primaryKey() });
+export const userRoleAssignments = mysqlTable('user_role_assignments', {
+  userId: id('user_id').notNull().references(() => users.id), roleId: varchar('role_id', { length: 32 }).notNull().references(() => roles.id), createdAt: created()
+}, t => [primaryKey({ columns: [t.userId, t.roleId] })]);
+export const platformOwner = mysqlTable('platform_owner', {
+  singleton: int('singleton').notNull().primaryKey().default(1), userId: id('user_id').notNull().references(() => users.id), createdAt: created()
+}, t => [check('owner_singleton_check', sql`${t.singleton} = 1`), uniqueIndex('owner_user_unique').on(t.userId)]);
+export const authSessions = mysqlTable('auth_sessions', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id), status: mysqlEnum('status', ['active', 'revoked']).notNull().default('active'),
+  userAgent: varchar('user_agent', { length: 255 }), lastSeenAt: datetime('last_seen_at', { fsp: 3 }).notNull(), expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  revokedAt: datetime('revoked_at', { fsp: 3 }), createdAt: created()
+}, t => [index('sessions_user_status_idx').on(t.userId, t.status), index('sessions_expiry_idx').on(t.expiresAt)]);
+export const refreshTokens = mysqlTable('refresh_tokens', {
+  id: id('id').primaryKey(), sessionId: id('session_id').notNull().references(() => authSessions.id), familyId: id('family_id').notNull(),
+  tokenHash: varbinary('token_hash', { length: 64 }).notNull(), consumedAt: datetime('consumed_at', { fsp: 3 }), replacedById: id('replaced_by_id'),
+  revokedAt: datetime('revoked_at', { fsp: 3 }), expiresAt: datetime('expires_at', { fsp: 3 }).notNull(), createdAt: created()
+}, t => [uniqueIndex('refresh_hash_unique').on(t.tokenHash), index('refresh_family_idx').on(t.familyId), index('refresh_session_idx').on(t.sessionId)]);
+export const authChallenges = mysqlTable('auth_challenges', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id), contactId: id('contact_id').notNull().references(() => userContacts.id),
+  purpose: mysqlEnum('purpose', ['phone_verification', 'email_verification', 'password_recovery']).notNull(),
+  codeDigest: varbinary('code_digest', { length: 64 }).notNull(), expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
+  attemptsCount: int('attempts_count').notNull().default(0), maxAttempts: int('max_attempts').notNull(), consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
+}, t => [index('challenge_contact_purpose_idx').on(t.contactId, t.purpose), index('challenge_expiry_idx').on(t.expiresAt)]);
+export const userConsents = mysqlTable('user_consents', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id), consentType: mysqlEnum('consent_type', ['terms', 'privacy']).notNull(),
+  policyVersion: varchar('policy_version', { length: 64 }).notNull(), acceptedAt: datetime('accepted_at', { fsp: 3 }).notNull()
+}, t => [uniqueIndex('consent_user_type_version_unique').on(t.userId, t.consentType, t.policyVersion)]);

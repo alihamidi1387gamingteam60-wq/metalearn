@@ -1,0 +1,24 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { randomUUID } from 'node:crypto';
+import type { ErrorRequestHandler } from 'express';
+
+export function createApp(origins: readonly string[]) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
+  app.use(helmet({ strictTransportSecurity: false })); // Enable HSTS only after HTTPS deployment is verified.
+  app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.includes(origin)), credentials: true }));
+  app.use(express.json({ limit: '16kb' }));
+  // Liveness only; it does not claim database or authentication readiness.
+  app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
+  app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));
+  const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    const badJson = error instanceof SyntaxError && 'status' in error && error.status === 400;
+    const tooLarge = error instanceof Error && 'status' in error && error.status === 413;
+    res.status(badJson ? 400 : tooLarge ? 413 : 500).json({ error: { code: badJson ? 'BAD_REQUEST' : tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INTERNAL_ERROR', message: badJson || tooLarge ? 'Invalid request.' : 'Internal error.' } });
+  };
+  app.use(handleError);
+  return app;
+}

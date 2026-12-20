@@ -1,6 +1,6 @@
 # Initial identity data model — proposed
 
-No tables/migrations exist yet. Types, indexes, limits, collation, identifier encoding, UTC precision, MySQL version and exact deletion behavior require migration review against the actual server. Use stable random UUID or UUIDv7 only after checking MySQL/Drizzle support and indexing tradeoffs; never use contact as user ID. All IDs in the API are opaque strings.
+A preliminary TypeScript schema and generated initial migration now exist, but have not been applied or validated against MariaDB; they are draft, not the final authentication model. Types, indexes, limits, collation, identifier encoding, UTC precision, MySQL version and exact deletion behavior require migration review against the actual server. Use stable random UUID or UUIDv7 only after checking MySQL/Drizzle support and indexing tradeoffs; never use contact as user ID. All IDs in the API are opaque strings.
 
 | Table | Fields / invariants |
 |---|---|
