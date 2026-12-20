@@ -1,6 +1,12 @@
+'use client';
+
+import Link from 'next/link';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Icon } from '@/components/ui/icon/Icon';
 import { HOME_SECTIONS } from '@/config/sections';
+import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { useAuthUI } from '@/features/auth/auth-ui-context';
+import { useLocale } from '@/hooks/use-locale';
 import './nav-scribble.css';
 import './header-actions.css';
 
@@ -8,16 +14,21 @@ import './header-actions.css';
 const NAV_SECTIONS = HOME_SECTIONS.slice(1);
 
 export function SiteHeader() {
+  const { language } = useLocale();
+  const { isSignedIn, markModalOpenedInApp } = useAuthUI();
+
   return (
     <header className="site-header">
       <nav className="nav-shell" aria-label="منوی اصلی">
-        <BrandLogo />
+        <BrandLogo href="/#home" />
         <button className="mobile-toggle" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="primary-links">
           <span /><span /><span />
         </button>
         <div className="nav-links" id="primary-links">
           {NAV_SECTIONS.map(section => (
-            <a key={section.id} href={`#${section.id}`} data-fa={section.label.fa} data-en={section.label.en}>{section.label.fa}</a>
+            <Link key={section.id} href={`/#${section.id}`}>
+              {section.label[language]}
+            </Link>
           ))}
           {/* Stroke of the hover effect; the path is written by components/layout/scribble-loop.ts. */}
           <svg className="nav-scribble" aria-hidden="true" focusable="false">
@@ -30,13 +41,24 @@ export function SiteHeader() {
         <div className="nav-actions">
           <button className="cart-button" type="button">
             <Icon name="cart" />
-            <span className="visually-hidden" data-fa="سبد خرید" data-en="Shopping cart">سبد خرید</span>
+            <span className="visually-hidden">{language === 'en' ? 'Shopping cart' : 'سبد خرید'}</span>
           </button>
-          <button className="auth-button" type="button">
-            <span data-fa="ورود" data-en="Log in">ورود</span>
-            <i className="auth-button__divider" aria-hidden="true" />
-            <span className="auth-button__more" data-fa="ثبت نام" data-en="Sign up">ثبت نام</span>
-          </button>
+          {isSignedIn ? (
+            <Link className="auth-button auth-button--link" href="/profile">
+              <Icon name="user" />
+              <span>{AUTH_TEXT.profileLink[language]}</span>
+            </Link>
+          ) : (
+            <div className="auth-button">
+              <Link className="auth-button__link" href="/login" onClick={markModalOpenedInApp}>
+                {language === 'en' ? 'Log in' : 'ورود'}
+              </Link>
+              <i className="auth-button__divider" aria-hidden="true" />
+              <Link className="auth-button__link auth-button__more" href="/register" onClick={markModalOpenedInApp}>
+                {language === 'en' ? 'Sign up' : 'ثبت نام'}
+              </Link>
+            </div>
+          )}
         </div>
       </nav>
     </header>

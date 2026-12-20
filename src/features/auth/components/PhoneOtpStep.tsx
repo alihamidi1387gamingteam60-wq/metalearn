@@ -1,0 +1,218 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
+import { Icon } from '@/components/ui/icon/Icon';
+import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { waitUiFeedback } from '@/features/auth/auth-ui-context';
+import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, isValidOtp, sanitizeOtp } from '@/features/auth/validation';
+import { useLocale } from '@/hooks/use-locale';
+
+export interface PhoneOtpStepProps {
+  phone: string;
+  submitLabel?: string;
+  onVerified: () => void;
+  onChangePhone?: () => void;
+}
+
+/**
+ * Reusable 6-digit phone OTP verification component used across Registration,
+ * Phone Login, and Phone Password Recovery. Supports single-digit typing,
+ * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
+ * resend countdown, loading, invalid, and success states.
+ */
+export function PhoneOtpStep({ phone, submitLabel, onVerified, onChangePhone }: PhoneOtpStepProps) {
+  const { language } = useLocale();
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [resentNotice, setResentNotice] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
+  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    inputRefs.current[0]?.focus();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (secondsLeft <= 0 || verified) return;
+    const timer = window.setInterval(() => {
+      setSecondsLeft(previous => (previous <= 1 ? 0 : previous - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [secondsLeft, verified]);
+
+  const digits = Array.from({ length: OTP_LENGTH }, (_, index) => code[index] ?? '');
+  const formattedSeconds = new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fa-IR').format(secondsLeft);
+
+  function updateDigit(index: number, raw: string) {
+    if (submitting || verified) return;
+    const cleaned = sanitizeOtp(raw);
+    setError('');
+    setResentNotice(false);
+
+    if (cleaned.length > 1) {
+      // Handles mobile SMS autofill or multi-character input cleanly.
+      setCode(cleaned);
+      const targetIndex = Math.min(OTP_LENGTH - 1, cleaned.length - 1);
+      inputRefs.current[targetIndex]?.focus();
+      return;
+    }
+
+    const nextDigits = [...digits];
+    nextDigits[index] = cleaned;
+    setCode(nextDigits.join(''));
+    if (cleaned && index < OTP_LENGTH - 1) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  }
+
+  function handleKeyDown(index: number, event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Backspace' && !digits[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowLeft' && index > 0) {
+      event.preventDefault();
+      inputRefs.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+      event.preventDefault();
+      inputRefs.current[index + 1]?.focus();
+    }
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    if (submitting || verified) return;
+    const pasted = sanitizeOtp(event.clipboardData.getData('text'));
+    if (!pasted) return;
+    setError('');
+    setResentNotice(false);
+    setCode(pasted);
+    const focusIndex = Math.min(OTP_LENGTH - 1, pasted.length - 1);
+    inputRefs.current[focusIndex]?.focus();
+  }
+
+  async function handleResend() {
+    if (secondsLeft > 0 || submitting || verified) return;
+    setError('');
+    setCode('');
+    setSecondsLeft(RESEND_COOLDOWN_SECONDS);
+    setResentNotice(true);
+    inputRefs.current[0]?.focus();
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting || verified) return;
+
+    const normalized = sanitizeOtp(code);
+    if (!isValidOtp(normalized)) {
+      setError(AUTH_TEXT.errors.otpIncomplete[language]);
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    await waitUiFeedback(480);
+    if (!mountedRef.current) return;
+
+    if (normalized === '000000') {
+      setSubmitting(false);
+      setError(AUTH_TEXT.errors.otpInvalid[language]);
+      return;
+    }
+
+    setSubmitting(false);
+    setVerified(true);
+    await waitUiFeedback(320);
+    if (mountedRef.current) onVerified();
+  }
+
+  return (
+    <form className="auth-form" onSubmit={handleSubmit} noValidate>
+      <div className="auth-header" style={{ marginBottom: 8 }}>
+        <span className="auth-otp__phone-chip" dir="ltr">
+          <Icon name="phone" />
+          <span>{phone}</span>
+        </span>
+      </div>
+
+      <div className="auth-field">
+        <span className="visually-hidden" id="otp-group-label">
+          {AUTH_TEXT.otp.label[language]}
+        </span>
+        <div className="auth-otp__boxes" role="group" aria-labelledby="otp-group-label">
+          {digits.map((digit, index) => (
+            <input
+              key={index}
+              ref={element => {
+                inputRefs.current[index] = element;
+              }}
+              className="auth-otp__digit"
+              type="text"
+              inputMode="numeric"
+              autoComplete={index === 0 ? 'one-time-code' : 'off'}
+              maxLength={OTP_LENGTH}
+              value={digit}
+              onChange={event => updateDigit(index, event.target.value)}
+              onKeyDown={event => handleKeyDown(index, event)}
+              onPaste={handlePaste}
+              aria-label={`${AUTH_TEXT.otp.label[language]} ${index + 1}`}
+              disabled={submitting || verified}
+            />
+          ))}
+        </div>
+        <p className="auth-hint">{AUTH_TEXT.otp.pasteHint[language]}</p>
+        {error ? (
+          <p className="auth-field__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+
+      {verified ? (
+        <div className="auth-banner auth-banner--accent" role="status">
+          <div className="auth-banner__head">
+            <Icon name="check" />
+            <span>{AUTH_TEXT.otp.verified[language]}</span>
+          </div>
+        </div>
+      ) : null}
+
+      {resentNotice && !error && !verified ? (
+        <div className="auth-banner auth-banner--accent" role="status">
+          <div className="auth-banner__head">
+            <Icon name="check" />
+            <span>{AUTH_TEXT.otp.resent[language]}</span>
+          </div>
+        </div>
+      ) : null}
+
+      <button className="auth-submit" type="submit" disabled={submitting || verified} aria-busy={submitting}>
+        {submitting ? AUTH_TEXT.submitting[language] : submitLabel ?? AUTH_TEXT.otp.submit[language]}
+      </button>
+
+      <div className="auth-otp__meta">
+        {secondsLeft > 0 ? (
+          <span aria-live="polite">{AUTH_TEXT.otp.resendIn(formattedSeconds)[language]}</span>
+        ) : (
+          <button className="auth-link" type="button" onClick={handleResend} disabled={submitting || verified}>
+            {AUTH_TEXT.otp.resend[language]}
+          </button>
+        )}
+        {onChangePhone ? (
+          <button className="auth-link" type="button" onClick={onChangePhone} disabled={submitting || verified}>
+            {AUTH_TEXT.otp.changePhone[language]}
+          </button>
+        ) : null}
+      </div>
+
+      <p className="auth-hint">{AUTH_TEXT.previewHint.otpInvalidTip[language]}</p>
+    </form>
+  );
+}

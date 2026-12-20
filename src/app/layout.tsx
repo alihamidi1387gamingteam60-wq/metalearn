@@ -1,9 +1,15 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { preload } from 'react-dom';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import '@/components/ui/reveal/reveal.css';
+import { SiteHeader } from '@/components/layout/SiteHeader';
+import { SiteSettings } from '@/components/layout/SiteSettings';
+import { ThemeDialog } from '@/features/theme/ThemeDialog';
+import { CourseSearchDialog } from '@/features/search/CourseSearchDialog';
+import { AuthUIProvider } from '@/features/auth/auth-ui-context';
 import { DEFAULT_THEME, themeVariables } from '@/features/theme/themes';
+import { AppShellEffects } from '@/app/_components/AppShellEffects';
 
 const rootThemeStyle: CSSProperties & Record<`--${string}`, string> = themeVariables(DEFAULT_THEME);
 
@@ -33,7 +39,13 @@ export const viewport: Viewport = {
   colorScheme: 'dark'
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+  modal
+}: Readonly<{
+  children: ReactNode;
+  modal: ReactNode;
+}>) {
   preload('/fonts/Estedad-Variable.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
   preload('/fonts/NotoKufiArabic-Variable.woff2', { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
 
@@ -43,7 +55,19 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Scroll reveal hides elements until its script shows them; without scripts nothing may stay hidden. */}
         <noscript><style>{'[data-reveal],[data-reveal-item]{opacity:1!important;pointer-events:auto!important}'}</style></noscript>
       </head>
-      <body>{children}</body>
+      <body>
+        <canvas id="asciiRain" aria-hidden="true" />
+        <canvas id="cursorField" aria-hidden="true" />
+        <AuthUIProvider>
+          <SiteHeader />
+          <SiteSettings />
+          {children}
+          {modal}
+        </AuthUIProvider>
+        <ThemeDialog />
+        <CourseSearchDialog />
+        <AppShellEffects />
+      </body>
     </html>
   );
 }
