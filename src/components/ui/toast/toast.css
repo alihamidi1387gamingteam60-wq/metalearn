@@ -1,0 +1,7 @@
+.toast-viewport { position: fixed; top: 18px; left: 18px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100vw - 36px)); pointer-events: none; }
+.toast { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent); border-radius: 14px; color: var(--text); background: var(--page-bg); box-shadow: 0 10px 32px #0005; font-size: 14px; line-height: 1.8; pointer-events: auto; overflow-wrap: anywhere; }
+.toast span { flex: 1; }
+.toast--error { border-color: #ef7777; }
+.toast--success { border-color: #55c98d; }
+.toast button { border: 0; background: none; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: toast-enter .2s ease-out; } @keyframes toast-enter { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } } }

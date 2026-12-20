@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { showToast } from '@/components/ui/toast/toast';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/icon/Icon';
@@ -41,6 +42,7 @@ export function ProfileEmailCard() {
       setLinkSent(true); setAddingEmail(false); setEmailInput('');
       try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Generic acknowledgement; refresh can be retried. */ }
     } catch (error) {
+      showToast(language === 'fa' ? 'درخواست انجام نشد.' : 'Request failed.', 'error');
       setEmailError(error instanceof AuthApiError && error.status === 403
         ? (language === 'fa' ? 'برای افزودن ایمیل دوباره وارد حساب شوید.' : 'Please sign in again before adding an email.')
         : (language === 'fa' ? 'درخواست در دسترس نیست؛ دوباره تلاش کنید.' : 'Request unavailable. Please try again.'));
@@ -50,7 +52,7 @@ export function ProfileEmailCard() {
   async function handleSendVerification() {
     setEmailError(''); setSubmitting(true);
     try { await authPost('email/send-code', {}); setLinkSent(true); }
-    catch { setEmailError(language === 'fa' ? 'ارسال کد در دسترس نیست.' : 'Requesting a code is unavailable.'); }
+    catch { const message = language === 'fa' ? 'ارسال کد در دسترس نیست.' : 'Requesting a code is unavailable.'; setEmailError(message); showToast(message, 'error'); }
     finally { setSubmitting(false); }
   }
 
@@ -179,7 +181,7 @@ export function ProfileEmailCard() {
           {AUTH_TEXT.backHome[language]}
         </Link>
         {isSignedIn ? (
-          <button className="auth-secondary" type="button" onClick={() => { void signOut().catch(() => setSignOutError(language === 'fa' ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.')); }}>
+          <button className="auth-secondary" type="button" onClick={() => { void signOut().then(() => showToast(language === 'fa' ? 'از حساب خارج شدید.' : 'Signed out.', 'success')).catch(() => { const message = language === 'fa' ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.'; setSignOutError(message); showToast(message, 'error'); }); }}>
             {AUTH_TEXT.signOut[language]}
           </button>
         ) : null}

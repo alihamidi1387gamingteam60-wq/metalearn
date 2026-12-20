@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
+import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
@@ -117,7 +118,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       setCode(''); setEdited(false); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
       inputRefs.current[0]?.focus();
     } catch {
-      if (mountedRef.current) setError(language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.');
+      if (mountedRef.current) { const message = language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.'; setError(message); showToast(message, 'error'); }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
@@ -142,6 +143,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         const message = language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.';
         const detail = process.env.NODE_ENV !== 'production' && failure instanceof AuthApiError ? ` (${failure.stage} / ${failure.status || 'network'})` : '';
         setError(message + detail);
+        showToast(message, 'error');
       }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }

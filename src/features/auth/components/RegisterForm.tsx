@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
+import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, AuthApiError } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidEmail, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
@@ -73,12 +74,14 @@ export function RegisterForm() {
         ? (language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.')
         : (language === 'fa' ? `ثبت‌نام انجام نشد. مرحله: ${stage}، کد: ${status || 'ارتباط'}.` : `Registration failed. Stage: ${stage}, status: ${status || 'network'}.`);
       setErrors(previous => ({ ...previous, form: message }));
+      showToast(message, 'error');
     }
     finally { setSubmitting(false); }
   }
 
   function handlePhoneVerified() {
     setStep('done');
+    showToast(language === 'fa' ? 'ثبت‌نام با موفقیت تکمیل شد.' : 'Registration completed successfully.', 'success');
   }
 
   if (step === 'otp') {

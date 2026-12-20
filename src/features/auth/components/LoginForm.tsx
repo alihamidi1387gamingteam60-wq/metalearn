@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { Icon } from '@/components/ui/icon/Icon';
+import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { authPost, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
@@ -51,8 +52,10 @@ export function LoginForm() {
     try {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: normalizePhone(phone), password: phonePassword });
       setAuthenticatedUser(result.data.user);
+      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
       setPhonePassword(''); setDone(true);
     } catch (error) {
+      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
       setPhonePasswordError(error instanceof AuthApiError && error.status === 401
         ? (language === 'fa' ? 'شماره یا رمز عبور نامعتبر است.' : 'Invalid phone number or password.')
         : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
@@ -86,8 +89,10 @@ export function LoginForm() {
     try {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: trimmedEmail, password });
       setAuthenticatedUser(result.data.user);
+      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
       setPassword(''); setDone(true);
     } catch (error) {
+      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
       setPasswordError(error instanceof AuthApiError && error.status === 401
         ? (language === 'fa' ? 'ایمیل یا رمز عبور نامعتبر است.' : 'Invalid email or password.')
         : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { showToast } from '@/components/ui/toast/toast';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
 import { AuthNavigationLink } from './AuthNavigationLink';
@@ -38,8 +39,8 @@ export function ResetPasswordForm() {
     }
     setError('');
     setSubmitting(true);
-    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirmPassword(''); setSucceeded(true); }
-    catch { setError(language === 'fa' ? 'درخواست معتبر نیست یا سرویس در دسترس نیست.' : 'The request is invalid or the service is unavailable.'); }
+    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirmPassword(''); setSucceeded(true); showToast(language === 'fa' ? 'رمز عبور با موفقیت تغییر کرد.' : 'Password changed successfully.', 'success'); }
+    catch { const message = language === 'fa' ? 'درخواست معتبر نیست یا سرویس در دسترس نیست.' : 'The request is invalid or the service is unavailable.'; setError(message); showToast(message, 'error'); }
     finally { setSubmitting(false); }
   }
 

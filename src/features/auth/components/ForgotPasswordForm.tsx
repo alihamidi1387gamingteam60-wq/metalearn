@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import Link from 'next/link';
+import { showToast } from '@/components/ui/toast/toast';
 import { AuthNavigationLink } from './AuthNavigationLink';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, AuthApiError } from '@/features/auth/auth-api';
@@ -41,14 +42,14 @@ export function ForgotPasswordForm() {
     event.preventDefault(); if (busy || !validIdentifier) return;
     setBusy(true); setError('');
     try { await requestCode(); setStep('code'); }
-    catch (error) { setError(failureMessage(error)); }
+    catch (error) { const message = failureMessage(error); setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }
   async function handleReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !isPasswordChecklistComplete(checks)) return;
     setBusy(true); setError('');
-    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirm(''); setStep('done'); }
-    catch (error) { setError(failureMessage(error)); }
+    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirm(''); setStep('done'); showToast(language === 'fa' ? 'رمز عبور با موفقیت تغییر کرد.' : 'Password changed successfully.', 'success'); }
+    catch (error) { const message = failureMessage(error); setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }
   function selectMethod(next: Channel) { if (busy) return; setMethod(next); setIdentifier(''); setError(''); }

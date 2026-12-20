@@ -1,5 +1,6 @@
 'use client';
 import { useState, type FormEvent } from 'react';
+import { showToast } from '@/components/ui/toast/toast';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale } from '@/hooks/use-locale';
@@ -15,8 +16,8 @@ export function GoogleCompleteForm() {
     event.preventDefault();
     if (!accepted || busy) return;
     setBusy(true); setError(false);
-    try { await authPost('google/complete', { termsAccepted: accepted }); router.push('/'); router.refresh(); }
-    catch { setError(true); setBusy(false); }
+    try { await authPost('google/complete', { termsAccepted: accepted }); showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.push('/'); router.refresh(); }
+    catch { setError(true); setBusy(false); showToast(language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد.' : 'Registration could not be completed.', 'error'); }
   }
   return <>
     <header className="auth-header"><h1 className="auth-title">{language === 'fa' ? 'تکمیل ثبت‌نام' : 'Complete registration'}</h1><p className="auth-subtitle">{language === 'fa' ? 'برای ساخت حساب با گوگل، شرایط سایت را بخوانید و بپذیرید.' : 'To create your account with Google, read and accept the terms.'}</p></header>
