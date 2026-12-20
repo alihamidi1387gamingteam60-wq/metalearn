@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
+import { createAuthorization } from '../dist/modules/authorization/authorization.js';
 import { createEmailVerification } from '../dist/modules/auth/email-verification.js';
 
 const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return { userId: 'owner-user', sessionId: '11111111-1111-4111-8111-111111111111' }; } };
@@ -9,7 +10,8 @@ test('email routes require CSRF and a valid session and bind service calls to th
   const calls = [];
   const auth = { async me(token) { return token === 'access-token' ? { id: 'owner-user', displayName: 'Test' } : null; } };
   const emailVerification = { async add(userId, token, email) { calls.push(['add', userId, token, email]); return 'accepted'; }, async send(userId) { calls.push(['send', userId]); }, async verify(userId, code) { calls.push(['verify', userId, code]); return code === '123456'; } };
-  const server = createApp(['http://localhost:3000'], { accessTokens, passwordAuth: auth, emailVerification }).listen(0, '127.0.0.1');
+  const authorization = createAuthorization(async token => { const user = await auth.me(token); return user ? { user, sessionId: '11111111-1111-4111-8111-111111111111', roles: ['user'], expiresAt: new Date(Date.now() + 60000) } : null; }, false);
+  const server = createApp(['http://localhost:3000'], { authorization, accessTokens, passwordAuth: auth, emailVerification }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createApp } from './app.js';
 import { readAppConfig } from './config/env.js';
 import { createDatabase } from './database/connection.js';
+import { createAuthorization, createPrincipalResolver } from './modules/authorization/authorization.js';
 import { createAccessTokens } from './modules/auth/access-token.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
@@ -54,6 +55,7 @@ const jwtKey = Buffer.from(process.env.JWT_ACCESS_SECRET!, 'base64');
 if (jwtKey.equals(otpKey) || jwtKey.equals(key)) throw new Error('JWT, OTP and rate limit keys must be independent.');
 const { pool } = createDatabase();
 const passwordAuth = await createPasswordAuth(pool, key, accessTokens);
+const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
 const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
 const email = createResendEmailProvider();
@@ -64,6 +66,6 @@ const google = { service: createGoogleService(pool, key, googleProvider, callbac
 const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { authorization, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

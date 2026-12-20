@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../dist/app.js';
+import { createAuthorization } from '../dist/modules/authorization/authorization.js';
 
 const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
 
@@ -13,7 +14,8 @@ test('password routes enforce CSRF, strict body and secure session cookies', asy
     async logout(token) { calls.push(['logout', token]); },
     async logoutAll(token) { calls.push(['logout-all', token]); }
   };
-  const server = createApp(['http://localhost:3000'], { accessTokens, secureCookies: true, passwordAuth: auth }).listen(0, '127.0.0.1');
+  const authorization = createAuthorization(async token => { const user = await auth.me(token); return user ? { user, sessionId: 's', roles: ['user'], expiresAt: new Date(Date.now() + 60000) } : null; }, true);
+  const server = createApp(['http://localhost:3000'], { authorization, accessTokens, secureCookies: true, passwordAuth: auth }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1`;

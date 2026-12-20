@@ -105,6 +105,14 @@ export function ProfileEmailCard() {
             <strong dir="ltr" style={{ fontFamily: 'var(--font-number)' }}>{profile.phone}</strong>
           </div>
         ) : null}
+        {profile.phone ? (
+          <div className="auth-status-row">
+            <span>{language === 'fa' ? 'وضعیت شماره همراه' : 'Phone status'}</span>
+            <span className={profile.phoneVerified ? 'auth-badge auth-badge--verified' : 'auth-badge'}>
+              {profile.phoneVerified ? AUTH_TEXT.profile.verified[language] : AUTH_TEXT.profile.unverified[language]}
+            </span>
+          </div>
+        ) : null}
         <div className="auth-status-row">
           <span>{AUTH_TEXT.profile.emailSection[language]}</span>
           <span className={badgeClass}>{badgeLabel}</span>

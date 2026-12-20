@@ -2,13 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { authPost, currentUser, type AuthUser } from './auth-api';
+import { authPost, currentUser, type AuthRole, type AuthUser } from './auth-api';
 
 export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verified';
 
 export interface AuthUIProfile {
+  roles: AuthRole[];
   fullName: string;
   phone: string;
+  phoneVerified: boolean;
   email: string;
   emailStatus: EmailVerificationState;
 }
@@ -24,8 +26,10 @@ interface AuthUIContextValue {
 }
 
 const EMPTY_PROFILE: AuthUIProfile = {
+  roles: [],
   fullName: '',
   phone: '',
+  phoneVerified: false,
   email: '',
   emailStatus: 'none'
 };
@@ -41,7 +45,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
   const setAuthenticatedUser = useCallback((user: AuthUser) => {
     authGeneration.current += 1;
     setIsSignedIn(true);
-    setProfile({ fullName: user.displayName, phone: user.phone ?? '', email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
+    setProfile({ roles: user.roles ?? [], fullName: user.displayName, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
   useEffect(() => {
     let active = true;

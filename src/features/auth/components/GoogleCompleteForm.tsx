@@ -18,7 +18,7 @@ export function GoogleCompleteForm() {
     event.preventDefault();
     if (!accepted || busy) return;
     setBusy(true); setError(false);
-    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.push('/'); router.refresh(); }
+    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.replace('/'); router.refresh(); }
     catch { setError(true); setBusy(false); showToast(language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد.' : 'Registration could not be completed.', 'error'); }
   }
   return <>

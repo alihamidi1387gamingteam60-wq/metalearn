@@ -3,6 +3,7 @@ import Joi from 'joi';
 import type { PasswordAuth } from './password-login.js';
 import { authCookies } from './auth-cookies.js';
 import type { AccessTokens } from './access-token.js';
+import { principalFrom } from '../authorization/authorization.js';
 
 const loginSchema = Joi.object({ identifier: Joi.string().max(254).required(), password: Joi.string().max(512).required() }).unknown(false);
 const emptySchema = Joi.object({}).unknown(false);
@@ -41,10 +42,8 @@ export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access
   });
   const me: RequestHandler = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const user = await auth.me(cookies.access(req));
-    if (!user) return invalid(res);
-    const claims = await access.verify(cookies.access(req));
-    return res.json({ data: { user, ...(claims ? { accessExpiresInMs: Math.max(0, claims.expiresAt.getTime() - Date.now()) } : {}) } });
+    const principal = principalFrom(res);
+    return res.json({ data: { user: principal.user, roles: principal.roles, accessExpiresInMs: Math.max(0, principal.expiresAt.getTime() - Date.now()) } });
   };
   return { router, me };
 }

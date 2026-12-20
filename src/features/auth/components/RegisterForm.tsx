@@ -2,9 +2,8 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AuthNavigationLink } from './AuthNavigationLink';
-import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
@@ -15,7 +14,7 @@ import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
 import { PhoneOtpStep } from './PhoneOtpStep';
 
-type RegisterStep = 'form' | 'otp' | 'done';
+type RegisterStep = 'form' | 'otp';
 
 interface FormErrors {
   fullName?: string;
@@ -28,7 +27,8 @@ interface FormErrors {
 
 export function RegisterForm() {
   const { language } = useLocale();
-  const { setAuthenticatedUser } = useAuthUI();
+  const { setAuthenticatedUser, consumeModalOpenedInApp } = useAuthUI();
+  const router = useRouter();
 
   const [step, setStep] = useState<RegisterStep>('form');
   const [fullName, setFullName] = useState('');
@@ -82,8 +82,9 @@ export function RegisterForm() {
   }
 
   function handlePhoneVerified() {
-    setStep('done');
+    consumeModalOpenedInApp();
     showToast(language === 'fa' ? 'ثبت‌نام با موفقیت تکمیل شد.' : 'Registration completed successfully.', 'success');
+    router.replace('/');
   }
 
   if (step === 'otp') {
@@ -105,46 +106,6 @@ export function RegisterForm() {
     );
   }
 
-  if (step === 'done') {
-    return (
-      <div className="auth-form">
-        <header className="auth-header" style={{ marginBottom: 8 }}>
-          <h1 className="auth-title">{AUTH_TEXT.register.doneTitle[language]}</h1>
-          <p className="auth-subtitle">{AUTH_TEXT.register.doneBody[language]}</p>
-        </header>
-
-        {hasEmail ? (
-          <div className="auth-banner auth-banner--warn" role="status">
-            <div className="auth-banner__head">
-              <Icon name="mail" />
-              <span>{AUTH_TEXT.register.emailPendingTitle[language]}</span>
-            </div>
-            <p className="auth-banner__body">{AUTH_TEXT.register.emailPendingBody[language]}</p>
-            <div className="auth-actions">
-              <Link className="auth-secondary" href="/profile">{language === 'fa' ? 'تأیید ایمیل در حساب کاربری' : 'Verify email in your account'}</Link>
-            </div>
-          </div>
-        ) : (
-          <div className="auth-banner auth-banner--accent" role="status">
-            <div className="auth-banner__head">
-              <Icon name="check" />
-              <span>{AUTH_TEXT.otp.verified[language]}</span>
-            </div>
-            <p className="auth-banner__body">{AUTH_TEXT.register.noEmailNote[language]}</p>
-          </div>
-        )}
-
-        <div className="auth-actions">
-          <Link className="auth-submit" href="/profile">
-            {AUTH_TEXT.register.goToProfile[language]}
-          </Link>
-          <Link className="auth-secondary" href="/" style={{ width: '100%' }}>
-            {AUTH_TEXT.backHome[language]}
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <>

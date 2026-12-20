@@ -10,7 +10,8 @@ function scheduleRenewal(result: unknown) {
   clearRenewal();
   renewalTimer = setTimeout(() => { renewalTimer = undefined; void refreshSession().catch(() => { /* A future request may retry; never retry a lost rotation automatically. */ }); }, duration + 1000);
 }
-export interface AuthUser { id: string; displayName: string; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
+export type AuthRole = 'user' | 'teacher' | 'admin' | 'owner';
+export interface AuthUser { roles?: AuthRole[]; id: string; displayName: string; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
 
 async function postOnce<T>(path: string, body: unknown): Promise<T> {
   let csrfResponse: Response;
@@ -38,7 +39,10 @@ async function readCurrentUser(): Promise<AuthUser | null> {
   scheduleRenewal(result);
   const user = (result as { data?: { user?: Partial<AuthUser> } })?.data?.user;
   if (!user || typeof user.id !== 'string' || typeof user.displayName !== 'string') throw new AuthApiError(0);
-  return { id: user.id, displayName: user.displayName, email: typeof user.email === 'string' ? user.email : null, phone: typeof user.phone === 'string' ? user.phone : null, emailVerified: user.emailVerified === true, phoneVerified: user.phoneVerified === true };
+  const roleData = (result as { data?: { roles?: unknown } })?.data?.roles;
+  const allowedRoles = new Set<AuthRole>(['user', 'teacher', 'admin', 'owner']);
+  const roles = Array.isArray(roleData) ? roleData.filter((value): value is AuthRole => typeof value === 'string' && allowedRoles.has(value as AuthRole)) : [];
+  return { roles, id: user.id, displayName: user.displayName, email: typeof user.email === 'string' ? user.email : null, phone: typeof user.phone === 'string' ? user.phone : null, emailVerified: user.emailVerified === true, phoneVerified: user.phoneVerified === true };
 }
 
 let refreshing: Promise<AuthUser | null> | undefined;
