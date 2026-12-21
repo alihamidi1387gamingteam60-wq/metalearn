@@ -1,0 +1,33 @@
+# Owner-managed admin access (backend foundation)
+
+## Scope and limits
+
+This implements the first backend slice of `docs/architecture/ACCESS_POLICY_DECISIONS_FA.md`, not an end-to-end admin panel. Owner appointments, read-only default grant snapshots, individually editable grants, last-grant removal confirmation, access audit and server-side authentication/authorization are implemented. The catalog is a controlled allow-list; entries for CMS, LMS, finance and other future domains **do not implement their endpoints or authorize a resource without that domain's policies**. No teacher profile, teacher assignment, teacher content delegation, CMS, LMS, resource filtering or review workflow exists here. No promise of complete security or production readiness is made: the previously documented temporary phone verification limitation and provider/browser tests still apply.
+
+Frontend remains a later task: there is no permissions UI, workspace navigation or warning dialog. A caller must not treat a frontend menu, `GET /access/me`, an arbitrary ID or a JWT claim as authorization. Every future endpoint must enforce authorization and resource-specific ownership, scope, workflow, field projection and safe file access, including hiding Owner and other admins from standard admin results. Define owner access explicitly per domain; `requireAdmin` does not automatically treat Owner as admin. For mutations, recheck authorization close to the protected write and consider transactional races, not merely UI or a middleware check. Read-only defaults include only agreed non-sensitive views; contact and financial grants are separate, and future reporting/list endpoints must enforce privacy and exclude sensitive fields independently. Passwords, tokens and verification codes must never be exposed.
+
+Sources: [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), [NIST SP 800-162](https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-162.pdf).
+
+## Deployment safety
+
+Migration `0010` was generated offline; it has not been run on the user's database. Before *any* real migration, back up and obtain permission; stop concurrent writers and review DDL and rollback/recovery plan. MariaDB DDL may partially commit. The migration runner blocks existing admin assignments when the new admin access table does not yet exist, rather than silently assigning or losing access. Inspect and explicitly design an upgrade for any existing admins before migrating. Partial migrations must be inspected manually; do not blindly rerun. Runtime DB credentials must have minimum rights; a separate migration account is preferable.
+
+## API
+
+Routes are mounted only when `createApp` receives `authorization` and `accessManagement`; production `server.ts` wires both. Requests use existing access cookies. Mutating routes require the existing CSRF cookie + `X-CSRF-Token` and an allowed `Origin` (get the token via `/api/v1/auth/csrf`). Responses have `Cache-Control: no-store`.
+
+- `GET /api/v1/access/me` — signed-in user's roles and current `adminPermissions`. This is UX information, not authorization. It does not derive workspaces or teacher permissions.
+- Owner-only `GET /api/v1/access/catalog` — recognized admin grant names and appointment defaults. Future entries may be changed before their own domain is implemented.
+- Owner-only `GET /api/v1/access/candidates?limit=50&after=<user-uuid>` — eligible active non-owner, non-admin candidates, minimal fields ordered by UUID; at most 100. Continue with last returned userId when a page is full. Identity is never accepted from headers.
+- Owner-only `GET /api/v1/access/admins?limit=50&after=<user-uuid>` — `{items, nextCursor}`, each snapshot has userId, displayName, `version`, permissions. Existing unmanaged legacy admin assignments require migration review and are not silently listed as managed.
+- Owner-only `POST /api/v1/access/admins` — `{userId, reason?}`. Inserts role, a snapshot of current defaults and audit in one transaction. User must be active; owner and existing admins are rejected.
+- Owner-only `PUT /api/v1/access/admins/:userId/permissions` — `{version, permissions: [...], confirmRemoval?: boolean, reason?}` replaces all grants atomically. `version` is the opaque UUID from the latest snapshot; stale forms return 409. Reappointment gets a new UUID, so a stale form from an earlier assignment cannot overwrite it. Unknown/duplicate permissions return 400. Empty grants without confirmation return 409 `CONFIRM_REQUIRED`; with explicit `confirmRemoval: true`, removes the admin assignment and returns `data: null`, preserving independent roles. Request/confirmation are validated again on the server.
+- Owner-only `GET /api/v1/access/audit?limit=50&cursor=<nextCursor>` — `{items, nextCursor}` ordered by timestamp and id; at most 100 rows. Free-text reason is optional; do not enter secrets. Audit records are in the same transaction as changes. Retention, export and operational access policies need a product decision.
+
+State-changing transactions serialize on the owner record, recheck the owner's active account, session and singleton ownership inside the transaction, lock the target, check the opaque version, write grants/role and audit, and roll back on error. A regular authenticated request still revalidates its own session on every protected call. Deactivated targets may have existing admin access removed or changed; only active targets can be appointed. Do not infer that a successful route test proves concurrent behavior in MariaDB.
+
+## Tests and future integration
+
+Run `npm test` and `npm run db:check` in `backend/`. Optional `npm run test:integration` runs only with explicit disposable MariaDB configuration and rejects unsafe or nonempty databases; see `TESTING.md`. It includes the permission transaction concurrency case. Migration, real MariaDB concurrency and browser tests remain **unverified unless separately run and reported**. No database migration is performed by normal unit tests.
+
+When future modules are implemented: review the recorded product decisions, add only needed permission keys and resource policies, test teacher/admin/owner combinations and other users' objects, privacy-sensitive fields, revocation with old tokens, preview isolation and CSRF; do not silently reuse a generic read grant for sensitive data. Teacher content delegation, approval and exact lifecycle are deferred until teacher profiles and content domains exist. Owner-only audit visibility, last-grant role removal and zero silent self-escalation are required invariants.

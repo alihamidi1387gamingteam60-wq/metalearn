@@ -17,11 +17,13 @@ import type { RecoveryService } from './modules/auth/recovery-service.js';
 import { createGoogleRoutes } from './modules/auth/google-routes.js';
 import type { GoogleService } from './modules/auth/google-service.js';
 import type { Authorization } from './modules/authorization/authorization.js';
+import { createAccessRoutes } from './modules/authorization/access-routes.js';
+import type { AccessManagement } from './modules/authorization/access-management.js';
 import type { AccessTokens } from './modules/auth/access-token.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -30,6 +32,11 @@ export function createApp(origins: readonly string[], options: { authorization?:
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.accessManagement && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.accessManagement && options.authorization) {
+    app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
+    app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
+  }
   if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');
   if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
   if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens));

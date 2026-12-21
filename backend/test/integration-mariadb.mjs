@@ -13,7 +13,8 @@ import { createMysqlChallengeStore } from '../dist/modules/auth/mysql-challenge-
 import { consumeChallenge } from '../dist/modules/auth/challenge-lifecycle.js';
 import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
 import { processSecurityNotification } from '../dist/modules/notifications/security-worker.js';
-import { createPrincipalResolver } from '../dist/modules/authorization/authorization.js';
+import { createPrincipalResolver, createAdminPermissionCheck } from '../dist/modules/authorization/authorization.js';
+import { createAccessManagement } from '../dist/modules/authorization/access-management.js';
 import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
@@ -69,6 +70,35 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const resolver = createPrincipalResolver(pool, { async verify() { return { userId, sessionId, expiresAt }; } });
       const principal = await resolver('test');
       assert.ok(principal.roles.includes('owner')); assert.ok(principal.roles.includes('user'));
+    });
+    await t.test('admin access changes are atomic and reject stale versions and non-owners', async () => {
+      await pool.execute("INSERT IGNORE INTO roles (id) VALUES ('admin'), ('teacher')");
+      const [[owner]] = await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[session]] = await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1", [owner.user_id]);
+      const actor = { userId: owner.user_id, sessionId: session.id }, target = randomUUID();
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Admin candidate', 'active')", [target]);
+      await pool.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user'), (?, 'teacher')", [target, target]);
+      const access = createAccessManagement(pool), check = createAdminPermissionCheck(pool);
+      const assigned = await access.appoint(actor, target, null);
+      assert.equal(await check(target, 'courses:read'), true);
+      assert.equal(await check(target, 'courses:approve'), false);
+      const attempts = await Promise.allSettled([
+        access.update(actor, target, assigned.version, ['courses:read'], false, null),
+        access.update(actor, target, assigned.version, ['articles:read'], false, null)
+      ]);
+      assert.equal(attempts.filter(x => x.status === 'fulfilled').length, 1);
+      assert.equal(attempts.filter(x => x.status === 'rejected' && x.reason.code === 'CONFLICT').length, 1);
+      const latest = (await access.list(actor, 50, null)).items.find(x => x.userId === target);
+      await assert.rejects(access.update(actor, target, latest.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
+      assert.equal(await access.update(actor, target, latest.version, [], true, null), null);
+      assert.equal(await check(target, 'courses:read'), false);
+      const [roles] = await pool.execute('SELECT role_id FROM user_role_assignments WHERE user_id=?', [target]);
+      assert.deepEqual(roles.map(r => r.role_id).sort(), ['teacher', 'user']);
+      assert.equal((await access.audit(actor, 50, null)).items.filter(x => x.targetId === target).length, 3);
+      const reassigned = await access.appoint(actor, target, null);
+      await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
+      assert.notEqual(reassigned.version, assigned.version);
+      await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
     });
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();

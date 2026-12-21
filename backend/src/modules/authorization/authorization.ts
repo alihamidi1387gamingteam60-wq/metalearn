@@ -3,6 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { AccessTokens } from '../auth/access-token.js';
 import { readAccessSession } from '../auth/session-store.js';
 import type { AuthUser } from '../auth/password-login.js';
+import { isAdminPermission, type AdminPermission } from './catalog.js';
 
 export type Role = 'user' | 'teacher' | 'admin' | 'owner';
 export type Permission = 'profile:read' | 'email:manage' | 'contact:manage';
@@ -40,10 +41,34 @@ export function principalFrom(res: Response): Principal {
   if (!principal) throw new Error('Authenticated principal missing.');
   return principal;
 }
-export interface Authorization { require(permission: Permission): RequestHandler; }
-export function createAuthorization(resolve: PrincipalResolver, secure: boolean): Authorization {
+export interface Authorization { require(permission: Permission): RequestHandler; requireOwner(): RequestHandler; requireAdmin(permission: AdminPermission): RequestHandler; }
+export function createAuthorization(resolve: PrincipalResolver, secure: boolean, checkAdmin?: (userId: string, permission: AdminPermission) => Promise<boolean>): Authorization {
   const cookieName = secure ? '__Host-metalearn-access' : 'metalearn-access';
   return {
+    requireAdmin(permission) {
+      if (!isAdminPermission(permission)) throw new Error('Unknown admin permission.');
+      return async (req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        const token = typeof req.cookies?.[cookieName] === 'string' ? req.cookies[cookieName] as string : '';
+        const principal = await resolve(token);
+        if (!principal) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid session.' } });
+        if (!principal.roles.includes('admin') || !checkAdmin || !await checkAdmin(principal.user.id, permission))
+          return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Forbidden.' } });
+        res.locals.principal = principal;
+        return next();
+      };
+    },
+    requireOwner() {
+      return async (req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        const token = typeof req.cookies?.[cookieName] === 'string' ? req.cookies[cookieName] as string : '';
+        const principal = await resolve(token);
+        if (!principal) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid session.' } });
+        if (!principal.roles.includes('owner')) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Forbidden.' } });
+        res.locals.principal = principal;
+        return next();
+      };
+    },
     require(permission) {
       return async (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -55,5 +80,15 @@ export function createAuthorization(resolve: PrincipalResolver, secure: boolean)
         return next();
       };
     }
+  };
+}
+
+/** For future domain endpoints: membership and grants are read on each request.
+ * The domain MUST additionally enforce resource scope, workflow, privacy and concurrency. */
+export function createAdminPermissionCheck(pool: Pool) {
+  return async (userId: string, permission: AdminPermission): Promise<boolean> => {
+    if (!isAdminPermission(permission)) return false;
+    const [rows] = await pool.execute<RowDataPacket[]>("SELECT 1 FROM admin_permission_grants g JOIN user_role_assignments r ON r.user_id=g.user_id AND r.role_id='admin' JOIN users u ON u.id=g.user_id AND u.account_status='active' WHERE g.user_id=? AND g.permission=? LIMIT 1", [userId, permission]);
+    return rows.length === 1;
   };
 }
