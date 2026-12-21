@@ -28,6 +28,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname(),
     router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const fa = language === 'fa';
   async function logout() {
     if (busy) return;
@@ -90,7 +91,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <span>{fa ? 'پنل کاربری' : 'Dashboard'}</span>
         </div>
         <div className="dashboard-grid">
-          <aside className="dashboard-sidebar">
+          <aside className={`dashboard-sidebar${menuOpen ? ' is-menu-open' : ''}`}>
             <div className="dashboard-user">
               <span className="dashboard-user__avatar">
                 <AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} />
@@ -103,44 +104,51 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 </small>
               </div>
             </div>
-            <nav className="dashboard-nav" aria-label={fa ? 'منوی پنل کاربری' : 'Account dashboard navigation'}>
-              {navigation.map((item) =>
-                item.href ? (
-                  <Link
-                    key={item.fa}
-                    href={item.href}
-                    className={`dashboard-nav__item${pathname === item.href ? ' is-active' : ''}`}
-                    aria-current={pathname === item.href ? 'page' : undefined}
-                  >
-                    <DashboardIcon name={item.icon} />
-                    <span>{fa ? item.fa : item.en}</span>
-                    {pathname === item.href && <i />}
-                  </Link>
-                ) : (
-                  <button
-                    key={item.fa}
-                    type="button"
-                    disabled
-                    className="dashboard-nav__item dashboard-nav__item--disabled"
-                    title={fa ? 'این بخش هنوز آماده نیست' : 'Not available yet'}
-                  >
-                    <DashboardIcon name={item.icon} />
-                    <span>{fa ? item.fa : item.en}</span>
-                    <small>{fa ? 'به‌زودی' : 'SOON'}</small>
-                  </button>
-                ),
-              )}
-            </nav>
-            <div className="dashboard-sidebar__bottom">
-              <button
-                type="button"
-                className="dashboard-nav__item dashboard-nav__logout"
-                disabled={busy}
-                onClick={() => void logout()}
-              >
-                <DashboardIcon name="logout" />
-                <span>{fa ? 'خروج از حساب' : 'Sign out'}</span>
-              </button>
+            <button className="dashboard-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="dashboard-menu" onClick={() => setMenuOpen(open => !open)}>
+              <span>{fa ? 'منوی پنل' : 'Dashboard menu'}</span>
+              <span aria-hidden="true">{menuOpen ? '−' : '+'}</span>
+            </button>
+            <div id="dashboard-menu" className="dashboard-menu">
+              <nav className="dashboard-nav" aria-label={fa ? 'منوی پنل کاربری' : 'Account dashboard navigation'}>
+                {navigation.map((item) =>
+                  item.href ? (
+                    <Link
+                      key={item.fa}
+                      href={item.href}
+                      onClick={() => setMenuOpen(false)}
+                      className={`dashboard-nav__item${pathname === item.href ? ' is-active' : ''}`}
+                      aria-current={pathname === item.href ? 'page' : undefined}
+                    >
+                      <DashboardIcon name={item.icon} />
+                      <span>{fa ? item.fa : item.en}</span>
+                      {pathname === item.href && <i />}
+                    </Link>
+                  ) : (
+                    <button
+                      key={item.fa}
+                      type="button"
+                      disabled
+                      className="dashboard-nav__item dashboard-nav__item--disabled"
+                      title={fa ? 'این بخش هنوز آماده نیست' : 'Not available yet'}
+                    >
+                      <DashboardIcon name={item.icon} />
+                      <span>{fa ? item.fa : item.en}</span>
+                      <small>{fa ? 'به‌زودی' : 'SOON'}</small>
+                    </button>
+                  ),
+                )}
+              </nav>
+              <div className="dashboard-sidebar__bottom">
+                <button
+                  type="button"
+                  className="dashboard-nav__item dashboard-nav__logout"
+                  disabled={busy}
+                  onClick={() => void logout()}
+                >
+                  <DashboardIcon name="logout" />
+                  <span>{fa ? 'خروج از حساب' : 'Sign out'}</span>
+                </button>
+              </div>
             </div>
           </aside>
           <div className="dashboard-main">

@@ -19,6 +19,8 @@ function load(filename) {
   const record = { exports: {} }; cache.set(file, record);
   const require = spec => {
     if (spec.endsWith('.css')) return {};
+    if (spec === 'next/navigation') return { usePathname: () => '/dashboard', useRouter: () => ({push: () => {}}) };
+    if (spec === 'next/image') return { default: function Image({ unoptimized, ...props }) { void unoptimized; return React.createElement('img', props); } };
     if (spec === 'next/link') return { default: function Link({ href, children, ...props }) { return React.createElement('a', {href, ...props}, children); } };
     if (spec === '@/features/auth/auth-ui-context') return { useAuthUI: () => ({ isSignedIn: true, profile: { fullName: 'Example User', phone: '', email: 'person@example.test', emailStatus: 'unverified' }, signOut: async () => {} }) };
     if (spec === './ProfileContactAdd') return { ProfileContactAdd: () => React.createElement('div', { 'data-contact-add': '' }) };
@@ -64,6 +66,10 @@ test('switching and returning to home keeps React text, headings and spotlight i
     const renderPage = () => React.createElement(React.Fragment, null, React.createElement(HeroSection), React.createElement(PortfolioSections), React.createElement(Draft));
     await act(async () => { shell.render(React.createElement(React.Fragment, null, React.createElement(SiteSettings), React.createElement(ThemeDialog), React.createElement(CourseSearchDialog), React.createElement(ToastViewport))); page.render(renderPage()); });
     cleanup = initThemeLanguage();
+    const java = document.querySelector('[data-preset=java]');
+    assert.ok(java); assert.equal(document.querySelector('[data-preset=python]'), null);
+    java.click(); assert.equal(document.documentElement.dataset.theme, 'java');
+    assert.equal(java.getAttribute('aria-pressed'), 'true');
     cleanupSearch = initCourseSearch();
     cleanupSpotlight = initSpotlightText();
     await act(async () => showToast({ fa: 'خطای آزمایشی', en: 'Test error' }, 'error'));
@@ -122,6 +128,32 @@ test('dashboard profile hides only the two requested navigation actions', async 
     await act(async () => root.render(React.createElement(ProfileEmailCard)));
     assert.ok(document.querySelector('a[href="/"]'));
     assert.ok([...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'خروج'));
+  } finally {
+    await act(async () => root.unmount()); dom.window.close();
+    for (const name of Object.keys(originals)) globalThis[name] = originals[name];
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
+
+
+test('mobile dashboard menu toggles accessible expanded state and retains navigation', async () => {
+  const dom = new JSDOM('<!doctype html><html lang="fa" dir="rtl"><body><div id="root"></div></body></html>', { url: 'http://localhost' });
+  const originals = {};
+  for (const name of ['window', 'document', 'HTMLElement', 'HTMLButtonElement']) { originals[name] = globalThis[name]; globalThis[name] = dom.window[name]; }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const { DashboardShell } = load('src/features/dashboard/DashboardShell.tsx');
+  const root = createRoot(document.getElementById('root'));
+  try {
+    await act(async () => root.render(React.createElement(DashboardShell, null, 'content')));
+    const toggle = document.querySelector('.dashboard-menu-toggle');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggle.getAttribute('aria-controls'), 'dashboard-menu');
+    assert.ok(document.querySelector('#dashboard-menu a[href="/dashboard/profile"]'));
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(document.querySelector('.dashboard-sidebar.is-menu-open'));
+    await act(async () => toggle.click());
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   } finally {
     await act(async () => root.unmount()); dom.window.close();
     for (const name of Object.keys(originals)) globalThis[name] = originals[name];
