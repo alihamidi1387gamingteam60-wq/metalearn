@@ -46,8 +46,7 @@ export function DashboardOverview() {
           <div className="dashboard-stat" key={stat.en}>
             <span className="dashboard-stat__icon"><DashboardIcon name={stat.icon} /></span>
             <h2>{fa ? stat.fa : stat.en}</h2>
-            <strong aria-label={fa ? 'اطلاعات هنوز در دسترس نیست' : 'Data not available yet'}>—</strong>
-            <span className="dashboard-stat__status">{fa ? 'هنوز در دسترس نیست' : 'Not available yet'}</span>
+            <strong aria-label={fa ? 'صفر نمایشی؛ آمار واقعی هنوز آماده نیست' : 'Placeholder zero; actual statistics are not available yet'}>0</strong>
           </div>
         ))}
       </section>
