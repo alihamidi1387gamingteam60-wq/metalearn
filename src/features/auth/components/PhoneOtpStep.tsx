@@ -5,7 +5,7 @@ import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { verificationErrorMessage, type VerificationContext } from '@/features/auth/auth-messages';
+import { EmailContactConflict, verificationErrorMessage, type VerificationContext } from '@/features/auth/auth-messages';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale, type Localized } from '@/hooks/use-locale';
@@ -145,7 +145,11 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
       if (mountedRef.current) {
         const status = failure instanceof AuthApiError ? failure.status : 0;
         const stage = failure instanceof AuthApiError ? failure.stage : 'unknown';
-        const message = { fa: verificationErrorMessage('fa', verificationContext, status, stage), en: verificationErrorMessage('en', verificationContext, status, stage) };
+        const message = failure instanceof EmailContactConflict
+          ? failure.reason === 'EMAIL_IN_USE'
+            ? { fa: 'این ایمیل به حساب دیگری متصل است. برای دسترسی به آن حساب وارد شوید یا از بازیابی حساب استفاده کنید.', en: 'This email is linked to another account. Sign in to that account or use account recovery.' }
+            : { fa: 'این ایمیل به حساب فعلی اضافه نشد. اطلاعات حساب خود را بررسی کنید.', en: 'This email could not be added to this account. Check your account details.' }
+          : { fa: verificationErrorMessage('fa', verificationContext, status, stage), en: verificationErrorMessage('en', verificationContext, status, stage) };
         setError(message);
         showToast(message, 'error');
       }
@@ -207,7 +211,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="check" />
-            <span>{phoneCode ? (language === 'fa' ? 'پیامکی ارسال نشد.' : 'No SMS was sent.') : AUTH_TEXT.otp.resent[language]}</span>
+            <span>{phoneCode ? (language === 'fa' ? 'پیامکی ارسال نشد.' : 'No SMS was sent.') : (language === 'fa' ? 'درخواست ارسال مجدد ثبت شد. ایمیل خود را بررسی کنید.' : 'Resend requested. Check your email.')}</span>
           </div>
         </div>
       ) : null}

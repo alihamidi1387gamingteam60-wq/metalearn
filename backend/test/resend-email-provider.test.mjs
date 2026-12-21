@@ -12,6 +12,10 @@ test('sends verification and recovery messages through injected transport', asyn
   assert.equal(messages[0].to[0], 'person@example.com');
   assert.match(messages[0].text, /001234/);
   assert.match(messages[1].text, /654321/);
+  assert.match(messages[0].subject, /تأیید ایمیل/);
+  assert.match(messages[1].subject, /بازیابی/);
+  assert.doesNotMatch(messages[0].text, /بازیابی/);
+  assert.doesNotMatch(messages[1].text, /تأیید ایمیل/);
 });
 
 test('rejects missing settings and invalid inputs without sending', async () => {

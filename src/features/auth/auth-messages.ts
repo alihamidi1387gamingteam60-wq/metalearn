@@ -11,3 +11,8 @@ export function verificationErrorMessage(language: AuthMessageLanguage, context:
   }
   return language === 'fa' ? 'سرویس تأیید در دسترس نیست؛ دوباره تلاش کنید.' : 'The verification service is unavailable. Please try again.';
 }
+
+/** Raised only after the backend accepts a mailbox proof and reports a conflict. */
+export class EmailContactConflict extends Error {
+  constructor(readonly reason: 'EMAIL_IN_USE' | 'EMAIL_UNAVAILABLE') { super('Email contact cannot be added.'); this.name = 'EmailContactConflict'; }
+}

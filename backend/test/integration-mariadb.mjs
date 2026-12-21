@@ -24,6 +24,7 @@ import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
 import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
+import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
@@ -142,6 +143,28 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateProfile(user, session, {displayName: 'After revoke'}), false);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
+    });
+    await t.test('email conflicts are revealed only after proof, without transferring the contact', async () => {
+      const owner = randomUUID(), applicant = randomUUID(), session = randomUUID(), now = new Date();
+      const address = `occupied-${randomUUID()}@example.test`, fresh = `fresh-${randomUUID()}@example.test`;
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Email owner', 'active'), (?, 'Email applicant', 'active')", [owner, applicant]);
+      await pool.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [session, applicant, now, new Date(now.getTime() + 600000)]);
+      await pool.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at, is_primary) VALUES (?, ?, 'email', ?, ?, ?, 1)", [randomUUID(), owner, address, Buffer.from(address), now]);
+      const sent = [];
+      const email = { async sendVerificationCode(to, code) { sent.push({to, code}); } };
+      const service = createPendingContactService(pool, email, {async sendVerificationCode() {}}, Buffer.alloc(32, 12), Buffer.alloc(32, 13));
+      assert.equal(await service.start(applicant, session, 'email', address, 'email-test-ip'), 'accepted');
+      assert.equal(sent.length, 1); assert.equal(sent[0].to, address);
+      const wrong = sent[0].code === '000000' ? '000001' : '000000';
+      assert.equal(await service.verify(applicant, 'email', wrong, 'email-test-ip', session), false);
+      assert.equal(await service.verify(applicant, 'email', sent[0].code, 'email-test-ip', session), 'email_taken');
+      assert.equal(await service.verify(applicant, 'email', sent[0].code, 'email-test-ip', session), false);
+      const [unchanged] = await pool.execute("SELECT user_id FROM user_contacts WHERE type='email' AND normalized_value=?", [Buffer.from(address)]);
+      assert.deepEqual(unchanged.map(row => row.user_id), [owner]);
+      assert.equal(await service.start(applicant, session, 'email', fresh, 'email-test-ip'), 'accepted');
+      assert.equal(await service.verify(applicant, 'email', sent[1].code, 'email-test-ip', session), true);
+      const [[added]] = await pool.execute("SELECT user_id, verified_at FROM user_contacts WHERE type='email' AND normalized_value=?", [Buffer.from(fresh)]);
+      assert.equal(added.user_id, applicant); assert.ok(added.verified_at);
     });
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();

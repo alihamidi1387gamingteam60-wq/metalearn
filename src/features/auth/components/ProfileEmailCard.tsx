@@ -110,7 +110,7 @@ export function ProfileEmailCard({ showNavigation = true }: { showNavigation?: b
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="mail" />
-            <span>{language === 'fa' ? 'اگر ایمیل واجد شرایط باشد، کد ارسال می‌شود.' : 'If the email is eligible, a code will be sent.'}</span>
+            <span>{language === 'fa' ? 'درخواست کد ثبت شد. ایمیل خود را بررسی کنید.' : 'Code requested. Check your email.'}</span>
           </div>
           <Link className="auth-secondary" href="/verify-email?state=verifying">{language === 'fa' ? 'وارد کردن کد تأیید' : 'Enter verification code'}</Link>
         </div>

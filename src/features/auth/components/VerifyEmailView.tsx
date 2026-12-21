@@ -21,7 +21,7 @@ export function VerifyEmailView() {
   async function send() { await authPost('email/send-code', {}); }
   async function begin() {
     setBusy(true); setError(null);
-    try { await send(); setStep('code'); showToast({ fa: 'درخواست ثبت شد؛ در صورت واجد شرایط بودن کد ارسال می‌شود.', en: 'Request received; a code is sent if eligible.' }, 'info'); }
+    try { await send(); setStep('code'); showToast({ fa: 'درخواست کد تأیید ثبت شد. ایمیل خود را بررسی کنید.', en: 'Verification code requested. Check your email.' }, 'info'); }
     catch { const message = { fa: 'ارسال کد در دسترس نیست؛ ابتدا وارد حساب شوید.', en: 'Unable to request a code. Please sign in.' }; setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }
@@ -33,7 +33,7 @@ export function VerifyEmailView() {
       ) : step === 'code' ? (
         <PhoneOtpStep contactType="email" phone={profile.email || (language === 'fa' ? 'ایمیل حساب' : 'Account email')} onVerified={() => { setStep('success'); showToast({ fa: 'ایمیل تأیید شد.', en: 'Email verified.' }, 'success'); }} onVerifyCode={async code => { await authPost('email/verify-code', { code }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Verification succeeded; session data can refresh later. */ } }} onResendCode={send} />
       ) : (
-        <div className="auth-banner auth-banner--warn" role="status"><div className="auth-banner__head"><Icon name="mail" /><span>{language === 'fa' ? 'دریافت کد تأیید ایمیل' : 'Request an email verification code'}</span></div><p className="auth-banner__body">{language === 'fa' ? 'اگر ایمیل تأییدنشده‌ای در حساب شما باشد، کد ارسال می‌شود.' : 'If your account has an eligible unverified email, a code will be sent.'}</p><button className="auth-secondary" type="button" onClick={() => void begin()} disabled={busy || !isSignedIn}>{language === 'fa' ? 'درخواست کد' : 'Request code'}</button>{error ? <p className="auth-field__error" role="alert">{error[language]}</p> : null}</div>
+        <div className="auth-banner auth-banner--warn" role="status"><div className="auth-banner__head"><Icon name="mail" /><span>{language === 'fa' ? 'دریافت کد تأیید ایمیل' : 'Request an email verification code'}</span></div><p className="auth-banner__body">{language === 'fa' ? 'برای دریافت کد تأیید ایمیل، درخواست را ثبت کنید.' : 'Request an email verification code.'}</p><button className="auth-secondary" type="button" onClick={() => void begin()} disabled={busy || !isSignedIn}>{language === 'fa' ? 'درخواست کد' : 'Request code'}</button>{error ? <p className="auth-field__error" role="alert">{error[language]}</p> : null}</div>
       )}
       <div className="auth-actions"><Link className="auth-submit" href="/">{AUTH_TEXT.verifyEmail.returnApp[language]}</Link><Link className="auth-secondary" href="/profile" style={{ width: '100%' }}>{AUTH_TEXT.profileLink[language]}</Link></div>
     </div>

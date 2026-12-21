@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { showToast } from '@/components/ui/toast/toast';
+import { EmailContactConflict } from '@/features/auth/auth-messages';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
@@ -23,11 +24,13 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
     setBusy(true); setError(null);
     try {
       await request(target); setSubmitted(target); setVerifying(true);
-      showToast({ fa: 'درخواست ثبت شد؛ در صورت واجد شرایط بودن ادامه دهید.', en: 'Request received; continue if eligible.' }, 'info');
+      showToast(isEmail ? { fa: 'درخواست کد تأیید ثبت شد. ایمیل خود را بررسی کنید.', en: 'Verification code requested. Check your email.' } : { fa: 'درخواست ثبت شد.', en: 'Request received.' }, 'info');
     } catch (failure) {
       const message = failure instanceof AuthApiError && failure.status === 403
         ? { fa: 'برای تغییر اطلاعات دوباره وارد حساب شوید.', en: 'Sign in again before changing contact details.' }
-        : { fa: 'درخواست انجام نشد؛ دوباره تلاش کنید.', en: 'Request failed. Please try again.' };
+        : failure instanceof AuthApiError && failure.status === 429
+          ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' }
+          : { fa: 'درخواست انجام نشد؛ دوباره تلاش کنید.', en: 'Request failed. Please try again.' };
       setError(message); showToast(message, 'error');
     } finally { setBusy(false); }
   }
@@ -35,7 +38,12 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
     {isEmail ? (language === 'fa' ? 'افزودن ایمیل' : 'Add email') : (existingValue ? (language === 'fa' ? 'تأیید شماره' : 'Verify phone') : (language === 'fa' ? 'افزودن شماره همراه' : 'Add phone'))}
   </button>;
   if (verifying) return <PhoneOtpStep phone={submitted} contactType={type} onChangePhone={() => setVerifying(false)}
-    onResendCode={() => request(submitted)} onVerifyCode={async code => { await authPost('contact/verify', { type, code }); }}
+    onResendCode={() => request(submitted)} onVerifyCode={async code => {
+      const result = await authPost<{ data?: { verified?: boolean; reason?: string } }>('contact/verify', { type, code });
+      if (result.data?.verified === true) return;
+      if (type === 'email' && (result.data?.reason === 'EMAIL_IN_USE' || result.data?.reason === 'EMAIL_UNAVAILABLE')) throw new EmailContactConflict(result.data.reason);
+      throw new AuthApiError(0);
+    }}
     onVerified={() => { setOpen(false); setVerifying(false); showToast({ fa: 'اطلاعات ارتباطی ثبت شد.', en: 'Contact verified.' }, 'success'); void currentUser().then(user => { if (user) setAuthenticatedUser(user); }).catch(() => {}); }} />;
   return <form className="auth-form" onSubmit={submit} noValidate>
     <AuthField id={`profile-add-${type}`} name={type} type={isEmail ? 'email' : 'tel'} inputMode={isEmail ? 'email' : 'tel'} dir="ltr"
