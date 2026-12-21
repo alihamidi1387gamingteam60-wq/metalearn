@@ -232,19 +232,6 @@ body:has(.dashboard-gate) .site-header {
   border-radius: 50%;
   background: var(--accent);
 }
-.dashboard-heading__index,
-.dashboard-section__eyebrow {
-  color: #838078;
-  font-family: Arial, sans-serif;
-  font-size: 9px;
-  letter-spacing: 0.13em;
-  direction: ltr;
-}
-.dashboard-heading__index b,
-.dashboard-section__eyebrow b {
-  color: var(--accent);
-  font-weight: 500;
-}
 .dashboard-hero {
   position: relative;
   min-height: 252px;
@@ -738,9 +725,6 @@ body:has(.dashboard-gate) .site-header {
   }
   .dashboard-heading {
     margin-top: 12px;
-  }
-  .dashboard-heading__index {
-    display: none;
   }
   .dashboard-hero {
     min-height: 220px;

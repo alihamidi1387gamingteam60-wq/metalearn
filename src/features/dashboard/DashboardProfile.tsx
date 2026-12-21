@@ -118,16 +118,10 @@ export function DashboardProfile() {
               : 'Manage your account and contact details here.'}
           </p>
         </div>
-        <span className="dashboard-heading__index">
-          PROFILE <b>/ 02</b>
-        </span>
       </div>
       <section className="dashboard-profile-card">
         <div className="dashboard-profile-card__heading">
           <div>
-            <span className="dashboard-section__eyebrow">
-              PERSONAL DETAILS <b>— 01</b>
-            </span>
             <h2>{fa ? 'اطلاعات شخصی' : 'Personal details'}</h2>
             <p>{fa ? 'جزئیاتی که مربوط به حساب تو هستند.' : 'Details associated with your account.'}</p>
           </div>
@@ -157,9 +151,6 @@ export function DashboardProfile() {
       <section className="dashboard-profile-card dashboard-contact-card">
         <div className="dashboard-profile-card__heading">
           <div>
-            <span className="dashboard-section__eyebrow">
-              CONTACT & SECURITY <b>— 02</b>
-            </span>
             <h2>{fa ? 'راه‌های ارتباطی' : 'Contact details'}</h2>
             <p>
               {fa

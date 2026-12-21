@@ -55,9 +55,6 @@ export function DashboardOverview() {
               : 'Everything you need for your learning journey, in one place.'}
           </p>
         </div>
-        <span className="dashboard-heading__index">
-          DASHBOARD <b>/ 01</b>
-        </span>
       </div>
       <section className="dashboard-hero">
         <div className="dashboard-hero__content">
@@ -100,9 +97,6 @@ export function DashboardOverview() {
       <section className="dashboard-section">
         <div className="dashboard-section__heading">
           <div>
-            <span className="dashboard-section__eyebrow">
-              YOUR SPACE <b>— 01</b>
-            </span>
             <h2>{fa ? 'دسترسی سریع' : 'Quick access'}</h2>
             <p>
               {fa
@@ -136,7 +130,6 @@ export function DashboardOverview() {
           <DashboardIcon name="user" />
         </span>
         <div>
-          <span className="dashboard-section__eyebrow">ACCOUNT SETTINGS</span>
           <h2>{fa ? 'حساب تو، اطلاعات تو' : 'Your account, your details'}</h2>
           <p>
             {fa
