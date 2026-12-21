@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { matchesChallengeCode, type ChallengePurpose } from './challenge-code.js';
 
 export interface LockedChallenge {
@@ -44,7 +45,7 @@ export async function consumeChallenge<T, Tx extends ChallengeTransaction>(optio
         challenge.consumedAt || (!options.acceptFixedPhoneCode && (challenge.expiresAt.getTime() <= now.getTime() ||
         challenge.maxAttempts <= 0 || challenge.attemptsCount >= challenge.maxAttempts))) return { ok: false };
     const valid = options.acceptFixedPhoneCode
-      ? (purpose === 'phone_verification' || purpose === 'password_recovery') && code === '12345'
+      ? (purpose === 'phone_verification' || purpose === 'password_recovery') && code === TEMPORARY_PHONE_ACCEPTED_CODE
       : matchesChallengeCode(key, { challengeId, contactId, purpose }, code, challenge.codeDigest);
     await tx.recordAttempt(challengeId, challenge.attemptsCount + 1, valid ? now : null);
     if (!valid) return { ok: false };

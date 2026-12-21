@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { readMigrationDatabaseConfig } from '../config/env.js';
 import { ensureDatabase } from './ensure-database.js';
-import { checkRetiredConsentTable } from './migration-safety.js';
+import { checkRetiredConsentTable, checkLegacyOwnerAssignments } from './migration-safety.js';
 
 // Drizzle Kit rejects empty passwords; mysql2 and the ORM migrator support them.
 // DDL on MariaDB may partially commit. Always back up and inspect failures before retrying.
@@ -26,6 +26,7 @@ try {
   }
   // Stop all writers and back up first; DDL is not transactional on MariaDB.
   await checkRetiredConsentTable(connection, names);
+  await checkLegacyOwnerAssignments(connection, names);
   await migrate(drizzle(connection), { migrationsFolder: './drizzle' });
   console.log('Database migrations completed.');
 } finally { await connection.end(); }

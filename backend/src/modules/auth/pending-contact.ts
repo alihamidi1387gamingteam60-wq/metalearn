@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_DELIVERY_CODE, TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { randomUUID } from 'node:crypto';
 import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -34,7 +35,7 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
         const addressOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-contact', identifier: value, max: 5, windowMs: 3600000, now });
         if (!ipOk || !userOk || !addressOk) return 'accepted';
       }
-      const id = randomUUID(), code = type === 'email' ? generateChallengeCode() : '012345';
+      const id = randomUUID(), code = type === 'email' ? generateChallengeCode() : TEMPORARY_PHONE_DELIVERY_CODE;
       const digest = digestChallengeCode(otpKey, { challengeId: id, contactId: id, purpose: type === 'email' ? 'email_verification' : 'phone_verification' }, code);
       const connection = await pool.getConnection(); let deliver = false;
       try {
@@ -68,7 +69,7 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
           const [rows] = await connection.execute<Pending[]>("SELECT p.id, p.value, p.normalized_value, p.code_digest, p.expires_at, p.attempts_count FROM pending_contacts p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.type = ? AND u.account_status = 'active' FOR UPDATE", [user, type]);
           const pending = rows[0];
           if (!pending || pending.expires_at.getTime() <= now.getTime()) { await connection.rollback(); return false; }
-          const valid = type === 'phone' ? code === '12345' : pending.attempts_count < 5 && matchesChallengeCode(otpKey, { challengeId: pending.id, contactId: pending.id, purpose: 'email_verification' }, code, pending.code_digest.toString('utf8'));
+          const valid = type === 'phone' ? code === TEMPORARY_PHONE_ACCEPTED_CODE : pending.attempts_count < 5 && matchesChallengeCode(otpKey, { challengeId: pending.id, contactId: pending.id, purpose: 'email_verification' }, code, pending.code_digest.toString('utf8'));
           if (!valid) {
             if (type === 'email') await connection.execute('UPDATE pending_contacts SET attempts_count = attempts_count + 1 WHERE id = ?', [pending.id]);
             await connection.commit(); return false;

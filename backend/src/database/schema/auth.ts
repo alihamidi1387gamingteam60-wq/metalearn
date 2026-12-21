@@ -29,7 +29,7 @@ export const passwordCredentials = mysqlTable('password_credentials', {
 export const roles = mysqlTable('roles', { id: varchar('id', { length: 32 }).primaryKey() });
 export const userRoleAssignments = mysqlTable('user_role_assignments', {
   userId: id('user_id').notNull().references(() => users.id), roleId: varchar('role_id', { length: 32 }).notNull().references(() => roles.id), createdAt: created()
-}, t => [primaryKey({ columns: [t.userId, t.roleId] })]);
+}, t => [primaryKey({ columns: [t.userId, t.roleId] }), check('assignments_no_owner_check', sql`${t.roleId} <> 'owner'`)]);
 export const platformOwner = mysqlTable('platform_owner', {
   singleton: int('singleton').notNull().primaryKey().default(1), userId: id('user_id').notNull().references(() => users.id), createdAt: created()
 }, t => [check('owner_singleton_check', sql`${t.singleton} = 1`), uniqueIndex('owner_user_unique').on(t.userId)]);

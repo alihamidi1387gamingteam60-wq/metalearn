@@ -9,6 +9,7 @@ import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
+import { temporaryPhoneProvider } from './modules/auth/temporary-phone.js';
 import { createPendingContactService } from './modules/auth/pending-contact.js';
 import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/email-verification.js';
 import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
@@ -60,7 +61,7 @@ const { pool } = createDatabase();
 const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
 const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
-const sms = { async sendVerificationCode() { /* SMS delivery temporarily disabled. */ } };
+const sms = temporaryPhoneProvider;
 const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
   ? (name, status, detail) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`) : undefined;
 const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);

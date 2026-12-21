@@ -64,6 +64,13 @@
       "when": 1797803009933,
       "tag": "0008_outgoing_selene",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797833231411,
+      "tag": "0009_new_boomer",
+      "breakpoints": true
     }
   ]
 }

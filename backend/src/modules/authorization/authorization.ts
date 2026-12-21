@@ -29,7 +29,7 @@ export function createPrincipalResolver(pool: Pool, tokens: AccessTokens): Princ
     if (!claims) return null;
     const user = await readAccessSession(pool, claims.sessionId, claims.userId, new Date());
     if (!user) return null;
-    const [rows] = await pool.execute<RoleRow[]>("SELECT a.role_id FROM user_role_assignments a JOIN users u ON u.id = a.user_id JOIN auth_sessions s ON s.user_id = u.id WHERE u.id = ? AND s.id = ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active'", [claims.userId, claims.sessionId, new Date()]);
+    const [rows] = await pool.execute<RoleRow[]>("SELECT a.role_id FROM user_role_assignments a JOIN users u ON u.id = a.user_id JOIN auth_sessions s ON s.user_id = u.id WHERE u.id = ? AND s.id = ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active' AND a.role_id <> 'owner' UNION ALL SELECT 'owner' AS role_id FROM platform_owner p JOIN users u ON u.id = p.user_id JOIN auth_sessions s ON s.user_id = u.id WHERE p.singleton = 1 AND u.id = ? AND s.id = ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active'", [claims.userId, claims.sessionId, new Date(), claims.userId, claims.sessionId, new Date()]);
     const roles = [...new Set(rows.map(row => row.role_id).filter((role): role is Role => knownRoles.has(role)))];
     return { user, sessionId: claims.sessionId, expiresAt: claims.expiresAt, roles };
   };

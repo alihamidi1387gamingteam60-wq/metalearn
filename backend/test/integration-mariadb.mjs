@@ -13,6 +13,8 @@ import { createMysqlChallengeStore } from '../dist/modules/auth/mysql-challenge-
 import { consumeChallenge } from '../dist/modules/auth/challenge-lifecycle.js';
 import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
 import { processSecurityNotification } from '../dist/modules/notifications/security-worker.js';
+import { createPrincipalResolver } from '../dist/modules/authorization/authorization.js';
+import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { issueGoogleSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
@@ -34,6 +36,27 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
     assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
+    await t.test('concurrent owner bootstraps can initialize only one owner', async () => {
+      const userId = randomUUID(), now = new Date(), key = Buffer.alloc(32, 8), email = `test${randomUUID().replaceAll('-', '')}@gmail.com`, phone = '+989121234567';
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Owner candidate', 'active')", [userId]);
+      for (const [type, value] of [['email', email], ['phone', phone]]) await pool.execute('INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), userId, type, value, Buffer.from(value), now]);
+      const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askCode: async () => '12345' };
+      const results = await Promise.allSettled([bootstrapOwner(options), bootstrapOwner(options)]);
+      assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+      const [owners] = await pool.execute('SELECT user_id FROM platform_owner');
+      assert.equal(owners.length, 1); assert.equal(owners[0].user_id, userId);
+      await assert.rejects(bootstrapOwner(options));
+      await pool.execute("INSERT INTO roles (id) VALUES ('owner')");
+      await assert.rejects(pool.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'owner')", [userId]));
+      await assert.rejects(pool.execute('INSERT INTO platform_owner (singleton, user_id) VALUES (2, ?)', [userId]));
+      await pool.execute("INSERT INTO roles (id) VALUES ('user')");
+      await pool.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
+      const sessionId = randomUUID(), expiresAt = new Date(Date.now() + 3600000);
+      await pool.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [sessionId, userId, new Date(), expiresAt]);
+      const resolver = createPrincipalResolver(pool, { async verify() { return { userId, sessionId, expiresAt }; } });
+      const principal = await resolver('test');
+      assert.ok(principal.roles.includes('owner')); assert.ok(principal.roles.includes('user'));
+    });
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();
       const outcomes = await Promise.all(Array.from({ length: 20 }, () => consumeRateLimit({ pool, key, scope: 'login-ip', identifier: 'test-peer', max: 5, windowMs: 60000, now })));

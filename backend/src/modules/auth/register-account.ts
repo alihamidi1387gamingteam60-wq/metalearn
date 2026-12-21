@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_DELIVERY_CODE } from './temporary-phone.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'mysql2/promise';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -27,7 +28,7 @@ export async function registerAccount(options: {
   const phoneValue = phone.number;
   const userId = randomUUID(), phoneId = randomUUID(), challengeId = randomUUID();
   // TODO: replace the fixed phone challenge with a random SMS code before deployment.
-  const passwordId = randomUUID(), code = '012345';
+  const passwordId = randomUUID(), code = TEMPORARY_PHONE_DELIVERY_CODE;
   const digest = digestChallengeCode(key, { challengeId, contactId: phoneId, purpose: 'phone_verification' }, code);
   const passwordHash = await hashPassword(input.password);
   const expires = new Date(now.getTime() + 10 * 60_000);

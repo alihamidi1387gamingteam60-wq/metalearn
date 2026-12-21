@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_DELIVERY_CODE } from './temporary-phone.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../config/token-lifetimes.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -61,7 +62,7 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const now = new Date();
       const flow = await findFlow(token, now);
       if (!flow) return;
-      const challengeId = randomUUID(), code = '012345';
+      const challengeId = randomUUID(), code = TEMPORARY_PHONE_DELIVERY_CODE;
       const digest = digestChallengeCode(otpKey, { challengeId, contactId: flow.contact_id, purpose: 'phone_verification' }, code);
       const connection = await pool.getConnection();
       try {

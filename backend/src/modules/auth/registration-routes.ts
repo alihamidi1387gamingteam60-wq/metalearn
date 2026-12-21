@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { Router } from 'express';
 import Joi from 'joi';
 import { authCookies } from './auth-cookies.js';
@@ -15,7 +16,7 @@ const registration = Joi.object({
   termsAccepted: Joi.boolean().valid(true).required(),
   termsVersion: Joi.any().optional() // Ignored for compatibility with older clients.
 }).unknown(false);
-const codeSchema = Joi.object({ code: Joi.string().valid('12345').required() }).unknown(false);
+const codeSchema = Joi.object({ code: Joi.string().valid(TEMPORARY_PHONE_ACCEPTED_CODE).required() }).unknown(false);
 const empty = Joi.object({}).unknown(false);
 export function createRegistrationRoutes(service: RegistrationService, secure: boolean, access: AccessTokens, diagnostic?: RegistrationDiagnostic) {
   const router = Router();

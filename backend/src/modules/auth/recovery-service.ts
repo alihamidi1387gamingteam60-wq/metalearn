@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_DELIVERY_CODE, TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import Joi from 'joi';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -52,7 +53,7 @@ export function createRecoveryService(pool: Pool, sms: SmsProvider, email: Email
       const contact = rows[0];
       if (!contact) return token;
       stage = 'challenge_create';
-      const challengeId = randomUUID(), code = channel === 'phone' ? '012345' : generateChallengeCode();
+      const challengeId = randomUUID(), code = channel === 'phone' ? TEMPORARY_PHONE_DELIVERY_CODE : generateChallengeCode();
       const digest = digestChallengeCode(otpKey, { challengeId, contactId: contact.contact_id, purpose: 'password_recovery' }, code);
       const connection = await pool.getConnection();
       try {
@@ -73,7 +74,7 @@ export function createRecoveryService(pool: Pool, sms: SmsProvider, email: Email
       if (!validToken(flowToken)) return null;
       const now = new Date();
       const [rows] = await pool.execute<Flow[]>('SELECT user_id, contact_id, challenge_id, (SELECT type FROM user_contacts WHERE id = recovery_flows.contact_id) AS contact_type FROM recovery_flows WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ? LIMIT 1', [hashToken(flowToken), now]);
-      const flow = rows[0]; if (!flow || (flow.contact_type === 'phone' ? code !== '12345' : code === '12345')) return null;
+      const flow = rows[0]; if (!flow || (flow.contact_type === 'phone' ? code !== TEMPORARY_PHONE_ACCEPTED_CODE : code === TEMPORARY_PHONE_ACCEPTED_CODE)) return null;
       if (flow.contact_type !== 'phone') {
         const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'recovery-verify-ip', identifier: ip, max: 50, windowMs: 900000, now });
         const flowOk = await consumeRateLimit({ pool, key: rateKey, scope: 'recovery-verify-flow', identifier: flowToken, max: 10, windowMs: 900000, now });
