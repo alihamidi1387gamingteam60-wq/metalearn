@@ -6,9 +6,17 @@ import { principalFrom } from '../authorization/authorization.js';
 
 export interface ProfileWriter {
   updateName(userId: string, sessionId: string, name: string): Promise<boolean>;
+  updateAvatar(userId: string, sessionId: string, avatarId: number): Promise<boolean>;
 }
 export function createProfileWriter(pool: Pool): ProfileWriter {
   return {
+    async updateAvatar(userId, sessionId, avatarId) {
+      const [result] = await pool.execute<ResultSetHeader>(
+        "UPDATE users u JOIN auth_sessions s ON s.user_id=u.id SET u.avatar_id=? WHERE u.id=? AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) AND u.account_status='active'",
+        [avatarId, userId, sessionId],
+      );
+      return result.affectedRows === 1;
+    },
     async updateName(userId, sessionId, name) {
       // Recheck the server-side session and active account at the write, never accept a target id from the client.
       const [result] = await pool.execute<ResultSetHeader>(
@@ -38,6 +46,14 @@ export function createProfileRoutes(writer: ProfileWriter, authorization: Author
     if (!(await writer.updateName(principal.user.id, principal.sessionId, value.displayName)))
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid session.' } });
     return res.json({ data: { displayName: value.displayName } });
+  });
+  router.post('/profile/avatar', authorization.require('profile:update'), async (req, res) => {
+    const { value, error } = Joi.object({ avatarId: Joi.number().integer().min(1).max(8).required() }).unknown(false).validate(req.body, { convert: false });
+    if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid avatar.' } });
+    const principal = principalFrom(res);
+    if (!(await writer.updateAvatar(principal.user.id, principal.sessionId, value.avatarId)))
+      return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid session.' } });
+    return res.json({ data: { avatarId: value.avatarId } });
   });
   return router;
 }

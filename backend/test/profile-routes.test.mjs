@@ -80,3 +80,38 @@ test('profile change requires session, permission and CSRF and cannot target a d
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('avatar selection enforces session, CSRF, allowlist and account ownership', async () => {
+  let active = true, roles = ['user'], calls = [];
+  const authorization = createAuthorization(async token => token === 'valid' && active
+    ? { user: { id: userId }, sessionId, roles, expiresAt: new Date(Date.now() + 60000) } : null, false);
+  const profileWriter = { updateName: async () => true, updateAvatar: async (...args) => { calls.push(args); return true; } };
+  const app = createApp(['http://localhost:3000'], { authorization, profileWriter });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';
+    const csrf = await fetch(`${base}/csrf`, { headers: { Origin: origin } });
+    const headers = { Origin: origin, Cookie: `${csrf.headers.get('set-cookie').split(';')[0]}; metalearn-access=valid`, 'X-CSRF-Token': (await csrf.json()).data.csrfToken, 'Content-Type': 'application/json' };
+    const post = (body, h = headers) => fetch(`${base}/profile/avatar`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    assert.equal((await post({ avatarId: 1 }, { ...headers, 'X-CSRF-Token': 'bad' })).status, 403);
+    for (const body of [{avatarId: 0}, {avatarId: 9}, {avatarId: '1'}, {avatarId: 1.5}, {avatarId: 1, userId: 'other'}, {}]) assert.equal((await post(body)).status, 400);
+    roles = ['admin']; assert.equal((await post({avatarId: 1})).status, 403);
+    roles = ['user', 'owner'];
+    for (let id = 1; id <= 8; id++) assert.equal((await post({avatarId: id})).status, 200);
+    assert.deepEqual(calls, Array.from({length: 8}, (_, i) => [userId, sessionId, i + 1]));
+    active = false; assert.equal((await post({avatarId: 1})).status, 401);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('avatar writer binds updates to active account and session', async () => {
+  let query;
+  const writer = createProfileWriter({ async execute(sql, args) { query = {sql, args}; return [{affectedRows: 1}]; } });
+  assert.equal(await writer.updateAvatar(userId, sessionId, 8), true);
+  assert.deepEqual(query.args, [8, userId, sessionId]);
+  assert.match(query.sql, /s\.status='active'/);
+  assert.match(query.sql, /u\.account_status='active'/);
+  assert.match(query.sql, /s\.expires_at>CURRENT_TIMESTAMP/);
+  const denied = createProfileWriter({async execute() {return [{affectedRows: 0}];}});
+  assert.equal(await denied.updateAvatar(userId, sessionId, 1), false);
+});

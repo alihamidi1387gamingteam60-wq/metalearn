@@ -10,6 +10,7 @@ export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verifi
 export interface AuthUIProfile {
   roles: AuthRole[];
   fullName: string;
+  avatarId: number | null;
   phone: string;
   phoneVerified: boolean;
   email: string;
@@ -31,6 +32,7 @@ interface AuthUIContextValue {
 const EMPTY_PROFILE: AuthUIProfile = {
   roles: [],
   fullName: '',
+  avatarId: null,
   phone: '',
   phoneVerified: false,
   email: '',
@@ -50,7 +52,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     authGeneration.current += 1;
     setIsSignedIn(true);
     setSessionStatus('ready');
-    setProfile({ roles: user.roles ?? [], fullName: user.displayName, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
+    setProfile({ roles: user.roles ?? [], fullName: user.displayName, avatarId: user.avatarId ?? null, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
   const retrySession = useCallback(() => {
     const generation = authGeneration.current;

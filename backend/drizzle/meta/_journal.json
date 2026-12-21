@@ -78,6 +78,13 @@
       "when": 1797868643002,
       "tag": "0010_odd_random",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797872520946,
+      "tag": "0011_petite_nextwave",
+      "breakpoints": true
     }
   ]
 }

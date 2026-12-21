@@ -110,8 +110,13 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateName(user, session, 'Updated name'), true);
       const [[row]] = await pool.execute('SELECT display_name FROM users WHERE id=?', [user]);
       assert.equal(row.display_name, 'Updated name');
+      assert.equal(await writer.updateAvatar(other, session, 2), false);
+      assert.equal(await writer.updateAvatar(user, session, 5), true);
+      const [[avatarRow]] = await pool.execute('SELECT avatar_id FROM users WHERE id=?', [user]);
+      assert.equal(avatarRow.avatar_id, 5);
       await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?", [session]);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
+      assert.equal(await writer.updateAvatar(user, session, 2), false);
     });
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();

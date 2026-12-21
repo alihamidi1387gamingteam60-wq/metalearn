@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { AccountAvatar } from '@/components/ui/avatar/AccountAvatar';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
@@ -90,7 +91,7 @@ export function AccountMenu() {
         <div className="account-menu__panel" id="account-menu-panel">
           <div className="account-menu__identity">
             <span className="account-menu__avatar">
-              <Icon name="user" />
+              <AccountAvatar avatarId={profile.avatarId} />
             </span>
             <div>
               <strong>{profile.fullName}</strong>

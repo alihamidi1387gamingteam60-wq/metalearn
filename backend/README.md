@@ -52,3 +52,7 @@ Access expiry never exceeds its session expiry. Absolute expiry is stored when a
 For the initial owner-managed admin permission backend, API contracts, deployment safety and unimplemented future integration, see [ACCESS_MANAGEMENT.md](ACCESS_MANAGEMENT.md).
 
 The personal dashboard reuses the existing protected `/api/v1/me` and contact verification endpoints. `POST /api/v1/auth/profile/update` updates only the authenticated active user's display name, with CSRF and `profile:update` checks; it needs no new migration. Avatar upload and the dashboard's other future sections are not implemented. Browser and real MariaDB integration remain to be verified.
+
+### Profile avatars
+
+Migration `0011_petite_nextwave.sql` adds a nullable avatar identifier to `users`. Back up the database and stop writers before applying migrations; MariaDB DDL may partially commit. The API accepts only one of eight bundled avatar IDs for the authenticated active account, with the existing profile permission and CSRF checks. No user files are uploaded. The included avatar artwork is from https://github.com/alohe/avatars under the MIT license (`public/avatars/LICENSE.txt`).

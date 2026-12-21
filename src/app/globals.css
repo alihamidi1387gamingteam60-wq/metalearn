@@ -282,3 +282,5 @@ button:not(.auth-link):not(.floating-dock__trigger):not(:disabled):focus-visible
     animation: none !important;
   }
 }
+
+.account-avatar-image { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }

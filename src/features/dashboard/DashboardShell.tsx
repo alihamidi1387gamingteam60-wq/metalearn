@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { AccountAvatar } from '@/components/ui/avatar/AccountAvatar';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
@@ -92,7 +93,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <aside className="dashboard-sidebar">
             <div className="dashboard-user">
               <span className="dashboard-user__avatar">
-                <DashboardIcon name="user" />
+                <AccountAvatar avatarId={profile.avatarId} />
               </span>
               <div className="dashboard-user__identity">
                 <strong>{profile.fullName}</strong>

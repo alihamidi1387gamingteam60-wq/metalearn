@@ -810,3 +810,13 @@ body:has(.dashboard-page) #siteSettings { display: none; }
 .dashboard-recent__empty { margin: 0; padding: 42px 12px 28px; color: var(--muted); font-size: 12px; line-height: 2; text-align: center; }
 .dashboard-courses { margin-top: 0; }
 @media (max-width: 520px) { .dashboard-recent { padding: 16px; } }
+
+.dashboard-avatar-heading { margin: 0 0 18px; font-size: 15px; }
+.dashboard-avatar-choices { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 12px; }
+.dashboard-avatar-choice { position: relative; aspect-ratio: 1; overflow: hidden; border: 2px solid transparent; border-radius: 16px; background: #ffffff0c; cursor: pointer; }
+.dashboard-avatar-choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.dashboard-avatar-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dashboard-avatar-choice input { position: absolute; opacity: 0; }
+.dashboard-avatar-choice img { display: block; }
+.dashboard-avatar-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
+@media (max-width: 900px) { .dashboard-avatar-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
