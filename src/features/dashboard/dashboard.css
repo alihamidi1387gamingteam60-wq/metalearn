@@ -1,10 +1,17 @@
+/* Keep the public header mounted for its existing event handlers, but hide it
+   while the personal workspace (including its signed-out gate) is displayed. */
+body:has(.dashboard-page) .site-header,
+body:has(.dashboard-gate) .site-header {
+  display: none;
+}
+
 /* Personal workspace: shares the site's theme tokens without changing the public site. */
 .dashboard-page,
 .dashboard-gate {
   position: relative;
   z-index: 1;
   min-height: 100vh;
-  padding: calc(var(--header-offset) + 42px) 5vw 34px;
+  padding: 36px 5vw 34px;
   color: var(--text);
 }
 .dashboard-container {
@@ -48,8 +55,8 @@
   border-radius: 20px;
   background: linear-gradient(
     165deg,
-    color-mix(in srgb, var(--page-bg) 89%, #303039),
-    color-mix(in srgb, var(--page-bg) 95%, #1c1c22)
+    color-mix(in srgb, var(--page-bg) 78%, transparent),
+    color-mix(in srgb, var(--page-bg) 70%, transparent)
   );
   box-shadow: 0 16px 60px #0003;
 }
@@ -252,8 +259,8 @@
     ),
     linear-gradient(
       120deg,
-      color-mix(in srgb, var(--accent) 8%, #15151a),
-      #151519 62%
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      color-mix(in srgb, var(--page-bg) 74%, transparent) 62%
     );
 }
 .dashboard-hero:after {
@@ -433,7 +440,7 @@
   padding: 16px;
   border: 1px solid #ffffff10;
   border-radius: 15px;
-  background: linear-gradient(145deg, #ffffff08, #ffffff02);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--page-bg) 80%, transparent), color-mix(in srgb, var(--page-bg) 68%, transparent));
 }
 .dashboard-card__top {
   display: flex;
@@ -497,7 +504,7 @@
   padding: 20px;
   border: 1px solid #ffffff10;
   border-radius: 16px;
-  background: #ffffff05;
+  background: color-mix(in srgb, var(--page-bg) 74%, transparent);
 }
 .dashboard-profile-prompt__icon {
   flex: none;
@@ -535,7 +542,7 @@
   margin-bottom: 17px;
   border: 1px solid #ffffff13;
   border-radius: 18px;
-  background: linear-gradient(145deg, #ffffff08, #ffffff02);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--page-bg) 80%, transparent), color-mix(in srgb, var(--page-bg) 68%, transparent));
 }
 .dashboard-profile-card__heading {
   display: flex;
@@ -648,7 +655,7 @@
   text-align: center;
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: color-mix(in srgb, var(--page-bg) 90%, #303039);
+  background: color-mix(in srgb, var(--page-bg) 78%, transparent);
 }
 .dashboard-gate__card > svg {
   width: 40px;
@@ -693,7 +700,7 @@
 @media (max-width: 680px) {
   .dashboard-page,
   .dashboard-gate {
-    padding: calc(var(--header-offset) + 22px) 14px 28px;
+    padding: 22px 14px 28px;
   }
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -803,5 +810,29 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard-gate__spinner {
     animation: none;
+  }
+}
+
+/* Real glass: translucent surfaces blur what is behind them, not the content. */
+.dashboard-sidebar,
+.dashboard-hero,
+.dashboard-card,
+.dashboard-profile-card,
+.dashboard-profile-prompt,
+.dashboard-gate__card {
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  backdrop-filter: blur(22px) saturate(120%);
+  box-shadow: inset 0 1px 0 #ffffff0d, 0 16px 45px #0003;
+}
+
+/* Preserve readable panels in browsers without backdrop filtering. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dashboard-sidebar,
+  .dashboard-hero,
+  .dashboard-card,
+  .dashboard-profile-card,
+  .dashboard-profile-prompt,
+  .dashboard-gate__card {
+    background-color: var(--page-bg);
   }
 }
