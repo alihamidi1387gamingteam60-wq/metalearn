@@ -332,7 +332,7 @@ html[dir='ltr'] .nav-actions {
 .account-menu__logout:disabled { opacity: .55; cursor: not-allowed; }
 
 /* Keep the account panel comfortably inside narrow viewports in both directions. */
-@media (max-width: 399px) {
+@media (max-width: 450px) {
   .account-menu__panel {
     position: fixed;
     top: calc(var(--header-offset) + 2px);
