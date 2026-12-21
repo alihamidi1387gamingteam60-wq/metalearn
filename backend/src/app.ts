@@ -52,7 +52,7 @@ export function createApp(origins: readonly string[], options: { avatarPhotos?: 
   if (options.pendingContacts && options.authorization) app.use('/api/v1/auth', createPendingContactRoutes(options.pendingContacts, options.authorization));
   if (options.emailVerification && options.authorization) app.use('/api/v1/auth', createEmailRoutes(options.emailVerification, options.authorization));
   if (options.passwordAuth && options.accessTokens && options.authorization) {
-    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens);
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens, options.authorization);
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
   }

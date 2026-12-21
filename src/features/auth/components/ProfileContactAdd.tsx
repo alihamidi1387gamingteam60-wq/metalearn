@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { showToast } from '@/components/ui/toast/toast';
 import { EmailContactConflict } from '@/features/auth/auth-messages';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
@@ -12,8 +13,9 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 
 export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' | 'phone'; existingValue?: string }) {
   const { language } = useLocale();
-  const { setAuthenticatedUser } = useAuthUI();
+  const { setAuthenticatedUser, profile } = useAuthUI();
   const [open, setOpen] = useState(false), [verifying, setVerifying] = useState(false), [busy, setBusy] = useState(false);
+  const [reauth, setReauth] = useState(false), [password, setPassword] = useState('');
   const [value, setValue] = useState(existingValue), [submitted, setSubmitted] = useState(''), [error, setError] = useState<Localized | null>(null);
   const isEmail = type === 'email';
   const valid = isEmail ? isValidEmail(value.trim()) : isValidPhone(value);
@@ -26,14 +28,37 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
       await request(target); setSubmitted(target); setVerifying(true);
       showToast(isEmail ? { fa: 'درخواست کد تأیید ثبت شد. ایمیل خود را بررسی کنید.', en: 'Verification code requested. Check your email.' } : { fa: 'درخواست ثبت شد.', en: 'Request received.' }, 'info');
     } catch (failure) {
-      const message = failure instanceof AuthApiError && failure.status === 403
-        ? { fa: 'برای تغییر اطلاعات دوباره وارد حساب شوید.', en: 'Sign in again before changing contact details.' }
+      const message = failure instanceof AuthApiError && failure.code === 'RECENT_AUTH_REQUIRED'
+        ? { fa: 'برای ادامه، هویت خود را دوباره تأیید کنید.', en: 'Verify your identity again to continue.' }
         : failure instanceof AuthApiError && failure.status === 429
           ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' }
           : { fa: 'درخواست انجام نشد؛ دوباره تلاش کنید.', en: 'Request failed. Please try again.' };
+      if (failure instanceof AuthApiError && failure.code === 'RECENT_AUTH_REQUIRED') setReauth(true);
       setError(message); showToast(message, 'error');
     } finally { setBusy(false); }
   }
+  const identifier = profile.phoneVerified ? profile.phone : profile.emailStatus === 'verified' ? profile.email : '';
+  async function confirmIdentity(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (busy || !password || !identifier) return;
+    setBusy(true); setError(null);
+    try {
+      await authPost('reauth', { identifier, password });
+      setPassword(''); setReauth(false);
+      showToast({ fa: 'هویت تأیید شد؛ دوباره ادامه را بزنید.', en: 'Identity confirmed. Press continue again.' }, 'success');
+    } catch (failure) {
+      const message = failure instanceof AuthApiError && failure.status === 401 && failure.stage === 'request'
+        ? { fa: 'تأیید انجام نشد؛ رمز عبور را بررسی کنید یا بعداً دوباره تلاش کنید.', en: 'Verification failed. Check your password or try again later.' }
+        : { fa: 'تأیید هویت انجام نشد؛ دوباره تلاش کنید.', en: 'Identity verification failed. Please try again.' };
+      setError(message); showToast(message, 'error');
+    } finally { setBusy(false); }
+  }
+  if (reauth) return <form className="auth-form" onSubmit={confirmIdentity}>
+    <p>{language === 'fa' ? 'برای ادامه، رمز عبور همین حساب را وارد کنید.' : 'Enter this account’s password to continue.'}</p>
+    {identifier ? <AuthField id="contact-reauth-password" icon="lock" name="password" type="password" label={language === 'fa' ? 'رمز عبور' : 'Password'} value={password} onChange={setPassword} required autoComplete="current-password" disabled={busy} error={error?.[language]} /> : null}
+    {identifier ? <button className="auth-submit" type="submit" disabled={busy || !password}>{language === 'fa' ? 'تأیید هویت' : 'Verify identity'}</button> : null}
+    <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود دوباره با روش دیگر' : 'Sign in again another way'}</Link>
+    <button className="auth-secondary" type="button" disabled={busy} onClick={() => { setReauth(false); setPassword(''); setError(null); }}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>
+  </form>;
   if (!open) return <button className="auth-secondary" type="button" onClick={() => setOpen(true)}>
     {isEmail ? (language === 'fa' ? 'افزودن ایمیل' : 'Add email') : (existingValue ? (language === 'fa' ? 'تأیید شماره' : 'Verify phone') : (language === 'fa' ? 'افزودن شماره همراه' : 'Add phone'))}
   </button>;

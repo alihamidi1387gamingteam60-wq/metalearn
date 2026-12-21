@@ -1,6 +1,6 @@
 /** Browser traffic is same-origin; Next proxies /api/v1 to the server-side backend. */
 export class AuthApiError extends Error {
-  constructor(readonly status: number, readonly stage: 'csrf' | 'request' | 'unknown' = 'unknown') { super('Authentication request failed.'); this.name = 'AuthApiError'; }
+  constructor(readonly status: number, readonly stage: 'csrf' | 'request' | 'unknown' = 'unknown', readonly code?: string) { super('Authentication request failed.'); this.name = 'AuthApiError'; }
 }
 let renewalTimer: ReturnType<typeof setTimeout> | undefined;
 function clearRenewal() { if (renewalTimer !== undefined) clearTimeout(renewalTimer); renewalTimer = undefined; }
@@ -25,7 +25,11 @@ async function postOnce<T>(path: string, body: unknown): Promise<T> {
   let response: Response;
   try { response = await fetch(`/api/v1/auth/${path}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: isForm ? { 'X-CSRF-Token': token } : { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: isForm ? body : JSON.stringify(body) }); }
   catch { throw new AuthApiError(0, 'request'); }
-  if (!response.ok) throw new AuthApiError(response.status, 'request');
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+    throw new AuthApiError(response.status, 'request', typeof code === 'string' ? code : undefined);
+  }
   if (response.status === 204) { if (path === 'logout' || path === 'logout-all' || path === 'recovery/reset-password') clearRenewal(); return undefined as T; }
   const result: unknown = await response.json();
   scheduleRenewal(result);

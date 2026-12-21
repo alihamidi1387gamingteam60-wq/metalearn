@@ -3,12 +3,12 @@ import Joi from 'joi';
 import type { PasswordAuth } from './password-login.js';
 import { authCookies } from './auth-cookies.js';
 import type { AccessTokens } from './access-token.js';
-import { principalFrom } from '../authorization/authorization.js';
+import { principalFrom, type Authorization } from '../authorization/authorization.js';
 
 const loginSchema = Joi.object({ identifier: Joi.string().max(254).required(), password: Joi.string().max(512).required() }).unknown(false);
 const emptySchema = Joi.object({}).unknown(false);
 
-export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access: AccessTokens) {
+export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access: AccessTokens, authorization: Authorization) {
   const router = Router();
   const cookies = authCookies(secure, access);
   const invalid = (res: Parameters<RequestHandler>[1]) => res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid credentials or session.' } });
@@ -18,6 +18,16 @@ export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access
     if (error || Buffer.byteLength(value.password, 'utf8') > 512) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
     const result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown');
     if (!result) return invalid(res);
+    const accessExpiresInMs = await cookies.set(res, result.session);
+    return res.json({ data: { user: result.user, accessExpiresInMs } });
+  });
+  // Renew proof without letting an authenticated browser switch to another account.
+  router.post('/reauth', authorization.require('contact:manage'), async (req, res) => {
+    const { error, value } = loginSchema.validate(req.body, { convert: false });
+    if (error || Buffer.byteLength(value.password, 'utf8') > 512) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+    const result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown');
+    if (!result) return invalid(res);
+    if (result.user.id !== principalFrom(res).user.id) { await auth.logout(result.session.token); return invalid(res); }
     const accessExpiresInMs = await cookies.set(res, result.session);
     return res.json({ data: { user: result.user, accessExpiresInMs } });
   });
