@@ -1,5 +1,4 @@
 import { CODE_SAMPLES } from './code-samples';
-import { WelcomeMessage } from './WelcomeMessage';
 import './hero-copy.css';
 
 /**
@@ -24,7 +23,6 @@ export function HeroSection() {
   return (
     <section id="home" className="hero hero-header">
       <div className="hero-copy">
-        <WelcomeMessage />
         <h1 className="typed-heading" data-reveal="start">
           <span className="visually-hidden">بهترین و جدید ترین دوره ها!</span>
           <span id="typedText" aria-hidden="true" />
