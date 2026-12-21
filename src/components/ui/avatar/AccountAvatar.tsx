@@ -30,7 +30,7 @@ export function AccountAvatar({
     avatarId >= 1 &&
     avatarId <= 8 ? (
     <Image
-      src={`/avatars/${avatarId}.png`}
+      src={`/avatars/${avatarId}.png?v=nft1`}
       alt=""
       width={96}
       height={96}

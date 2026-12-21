@@ -115,3 +115,40 @@ test('avatar writer binds updates to active account and session', async () => {
   const denied = createProfileWriter({async execute() {return [{affectedRows: 0}];}});
   assert.equal(await denied.updateAvatar(userId, sessionId, 1), false);
 });
+
+test('combined profile settings validate and write changed fields atomically for the authenticated session', async () => {
+  let active = true, roles = ['user'], calls = [];
+  const authorization = createAuthorization(async token => token === 'valid' && active
+    ? { user: { id: userId }, sessionId, roles, expiresAt: new Date(Date.now() + 60000) } : null, false);
+  const writer = { updateProfile: async (...args) => { calls.push(args); return true; } };
+  const app = createApp(['http://localhost:3000'], { authorization, profileWriter: writer });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';
+    const csrf = await fetch(`${base}/csrf`, { headers: { Origin: origin } });
+    const headers = { Origin: origin, Cookie: `${csrf.headers.get('set-cookie').split(';')[0]}; metalearn-access=valid`, 'X-CSRF-Token': (await csrf.json()).data.csrfToken, 'Content-Type': 'application/json' };
+    const post = (body, h = headers) => fetch(`${base}/profile/settings`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    assert.equal((await post({displayName: 'Valid Name'}, {...headers, 'X-CSRF-Token': 'bad'})).status, 403);
+    for (const body of [{}, {displayName: 'bad'}, {avatarId: 9}, {avatarId: '1'}, {avatarId: 2, userId: 'other'}, {displayName:'Bad\u0000name'}]) assert.equal((await post(body)).status, 400);
+    roles = ['admin']; assert.equal((await post({avatarId: 1})).status, 403);
+    roles = ['user'];
+    for (const body of [{displayName:'  Valid Name  '}, {avatarId: 2}, {displayName:'Another Name', avatarId: 4}]) assert.equal((await post(body)).status, 200);
+    assert.deepEqual(calls, [[userId, sessionId, {displayName: 'Valid Name'}], [userId, sessionId, {avatarId: 2}], [userId, sessionId, {displayName:'Another Name', avatarId: 4}]]);
+    active = false; assert.equal((await post({avatarId: 1})).status, 401);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('combined writer updates only requested columns in one authorized query', async () => {
+  const queries = [];
+  const writer = createProfileWriter({ async execute(sql, args) { queries.push({sql, args}); return [{affectedRows: 1}]; } });
+  assert.equal(await writer.updateProfile(userId, sessionId, {displayName: 'Valid Name', avatarId: 4}), true);
+  assert.equal(queries.length, 1);
+  assert.deepEqual(queries[0].args, ['Valid Name', 4, userId, sessionId]);
+  assert.match(queries[0].sql, /u\.display_name=\?, u\.avatar_id=\?, u\.avatar_photo_key=NULL/);
+  assert.match(queries[0].sql, /s\.status='active'/);
+  assert.match(queries[0].sql, /u\.account_status='active'/);
+  await writer.updateProfile(userId, sessionId, {displayName: 'Another Name'});
+  assert.doesNotMatch(queries[1].sql, /avatar/);
+  assert.equal(await writer.updateProfile(userId, sessionId, {}), false);
+});

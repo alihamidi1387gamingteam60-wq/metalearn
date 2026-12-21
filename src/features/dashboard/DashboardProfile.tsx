@@ -5,6 +5,7 @@ import { showToast } from '@/components/ui/toast/toast';
 import { AccountAvatar } from '@/components/ui/avatar/AccountAvatar';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
+import { isValidFullName } from '@/features/auth/validation';
 import { ProfileEmailCard } from '@/features/auth/components/ProfileEmailCard';
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon } from './dashboard-icons';
@@ -14,33 +15,35 @@ function AvatarSelector() {
   const fa = language === 'fa';
   const { profile, setAuthenticatedUser, clearAuthenticatedUser } = useAuthUI();
   const [selected, setSelected] = useState<number | null>(null);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const name = nameDraft ?? profile.fullName;
+  const nameChanged = name.trim() !== profile.fullName;
+  const avatarChanged = selected !== null && (selected !== profile.avatarId || Boolean(profile.avatarPhotoKey));
+  const nameValid = isValidFullName(name) && !/[\u0000-\u001f\u007f]/u.test(name) && name.length <= 240;
   const [busy, setBusy] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   async function save() {
-    if (selected === null || busy) return;
+    if (busy || (!nameChanged && !avatarChanged) || (nameChanged && !nameValid)) return;
     setBusy(true);
     try {
-      await authPost('profile/avatar', { avatarId: selected });
+      const changes = { ...(nameChanged ? { displayName: name.trim() } : {}), ...(avatarChanged ? { avatarId: selected } : {}) };
+      await authPost('profile/settings', changes);
       try {
         const user = await currentUser();
         if (!user) {
           clearAuthenticatedUser();
-          showToast({ fa: 'برای ادامه دوباره وارد شوید.', en: 'Sign in again to continue.' },
-            'info',
-          );
+          showToast({ fa: 'برای ادامه دوباره وارد شوید.', en: 'Sign in again to continue.' }, 'info');
           return;
         }
         setAuthenticatedUser(user);
-        showToast({ fa: 'آواتار ذخیره شد.', en: 'Avatar saved.' }, 'success');
+        setSelected(null);
+        setNameDraft(null);
+        showToast({ fa: 'تغییرات ذخیره شد.', en: 'Changes saved.' }, 'success');
       } catch {
-        showToast({ fa: 'آواتار ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.', en: 'Avatar saved; reload to see it.' },
-          'info',
-        );
+        showToast({ fa: 'تغییرات ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.', en: 'Changes saved; reload to see them.' }, 'info');
       }
     } catch {
-      showToast({ fa: 'ذخیره آواتار انجام نشد؛ دوباره تلاش کنید.', en: 'Could not save the avatar. Please try again.' },
-        'error',
-      );
+      showToast({ fa: 'ثبت تغییرات انجام نشد؛ دوباره تلاش کنید.', en: 'Could not save changes. Please try again.' }, 'error');
     } finally {
       setBusy(false);
     }
@@ -167,20 +170,25 @@ function AvatarSelector() {
           </label>
         ))}
       </div>
+      <div className="dashboard-profile-name">
+        <label htmlFor="profile-display-name">{fa ? 'نام و نام خانوادگی' : 'Full name'}</label>
+        <input id="profile-display-name" value={name} onChange={event => setNameDraft(event.target.value)} maxLength={240} disabled={busy} aria-invalid={nameChanged && !nameValid} aria-describedby={nameChanged && !nameValid ? 'profile-name-error' : undefined} />
+        {nameChanged && !nameValid ? <p id="profile-name-error" role="alert">{fa ? 'نام باید بین ۶ تا ۱۲۰ نویسه و بدون نویسه کنترلی باشد.' : 'Name must be 6–120 characters without control characters.'}</p> : null}
+      </div>
       <div className="dashboard-avatar-actions">
         <button
           className="dash-button"
           type="button"
           onClick={() => void save()}
-          disabled={busy || selected === null || selected === profile.avatarId}
+          disabled={busy || (!nameChanged && !avatarChanged) || (nameChanged && !nameValid)}
         >
           {busy
             ? fa
               ? 'در حال ذخیره…'
               : 'Saving…'
             : fa
-              ? 'ثبت آواتار'
-              : 'Save avatar'}
+              ? 'ثبت تغییرات'
+              : 'Save changes'}
         </button>
       </div>
     </section>

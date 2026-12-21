@@ -74,6 +74,8 @@ body:has(.dashboard-gate) .site-header {
   place-items: center;
   width: 54px;
   height: 54px;
+  aspect-ratio: 1;
+  overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: 16px;
   color: var(--accent);
@@ -818,6 +820,11 @@ body:has(.dashboard-page) #siteSettings { display: none; }
 .dashboard-avatar-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dashboard-avatar-choice input { position: absolute; opacity: 0; }
 .dashboard-avatar-choice img { display: block; }
+.dashboard-profile-name { margin-top: 24px; display: grid; gap: 8px; max-width: 440px; }
+.dashboard-profile-name label { font-size: 13px; font-weight: 600; }
+.dashboard-profile-name input { width: 100%; min-width: 0; border: 1px solid #ffffff25; border-radius: 10px; background: #ffffff09; color: inherit; padding: 12px; }
+.dashboard-profile-name input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dashboard-profile-name p { margin: 0; color: #ff8a8a; font-size: 12px; }
 .dashboard-avatar-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
 @media (max-width: 900px) { .dashboard-avatar-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .dashboard-photo-row { display: flex; align-items: center; gap: 18px; padding: 0 0 24px; margin-bottom: 24px; border-bottom: 1px solid #ffffff16; }

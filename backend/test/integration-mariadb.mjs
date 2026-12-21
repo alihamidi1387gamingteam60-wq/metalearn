@@ -134,7 +134,12 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateAvatar(user, session, 4), true);
       const [[switched]] = await pool.execute('SELECT avatar_id, avatar_photo_key FROM users WHERE id=?', [user]);
       assert.equal(switched.avatar_id, 4); assert.equal(switched.avatar_photo_key, null);
+      assert.equal(await writer.updateProfile(other, session, {displayName: 'Wrong target', avatarId: 6}), false);
+      assert.equal(await writer.updateProfile(user, session, {displayName: 'Combined name', avatarId: 6}), true);
+      const [[combined]] = await pool.execute('SELECT display_name, avatar_id, avatar_photo_key FROM users WHERE id=?', [user]);
+      assert.equal(combined.display_name, 'Combined name'); assert.equal(combined.avatar_id, 6); assert.equal(combined.avatar_photo_key, null);
       await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?", [session]);
+      assert.equal(await writer.updateProfile(user, session, {displayName: 'After revoke'}), false);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
     });
