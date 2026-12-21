@@ -315,7 +315,6 @@ html[dir='ltr'] .nav-actions {
 /* The account popover sits outside the clipped button, and is shared by all roles. */
 .account-menu { position: relative; }
 .account-menu__trigger { border: 0; }
-.account-menu__chevron { font-size: 15px; line-height: 1; color: var(--accent); }
 .account-menu__panel { position: absolute; top: calc(100% + 12px); inset-inline-end: 0; z-index: 30; width: 252px; padding: 9px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--page-bg) 92%, #25252b); box-shadow: 0 18px 55px #0009; white-space: normal; }
 .account-menu__identity { display: flex; align-items: center; gap: 10px; padding: 11px 9px 15px; border-bottom: 1px solid var(--line); }
 .account-menu__identity div { min-width: 0; display: grid; gap: 4px; }
@@ -325,7 +324,6 @@ html[dir='ltr'] .nav-actions {
 .account-menu__item { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 11px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: start; text-decoration: none; cursor: pointer; }
 .account-menu__item:hover, .account-menu__item:focus-visible { background: color-mix(in srgb,var(--accent) 10%,transparent); outline: 2px solid transparent; }
 .account-menu__item .ui-icon { color: var(--accent); font-size: 19px; }
-.account-menu__arrow { margin-inline-start: auto; color: var(--muted); }
 .account-menu__divider { margin: 4px 3px; border-top: 1px solid var(--line); }
 .account-menu__logout, .account-menu__logout .ui-icon { color: #ff858a; }
 .account-menu__logout:disabled { opacity: .55; cursor: not-allowed; }

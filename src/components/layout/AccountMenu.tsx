@@ -64,9 +64,6 @@ export function AccountMenu() {
       >
         <Icon name="user" />
         <span>{language === 'fa' ? 'حساب کاربری' : 'Account'}</span>
-        <span className="account-menu__chevron" aria-hidden="true">
-          ⌄
-        </span>
       </button>
       {open && (
         <div className="account-menu__panel" id="account-menu-panel">
@@ -82,9 +79,6 @@ export function AccountMenu() {
           <Link href="/dashboard" className="account-menu__item" onClick={() => setOpen(false)}>
             <Icon name="user" />
             <span>{language === 'fa' ? 'پنل پایه' : 'My dashboard'}</span>
-            <span className="account-menu__arrow" aria-hidden="true">
-              ←
-            </span>
           </Link>
           <div className="account-menu__divider" />
           <button
