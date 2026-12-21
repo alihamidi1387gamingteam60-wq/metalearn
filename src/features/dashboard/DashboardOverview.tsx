@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon, type DashboardIconName } from './dashboard-icons';
 
@@ -100,22 +99,6 @@ export function DashboardOverview() {
             </div>
           ))}
         </div>
-      </section>
-      <section className="dashboard-profile-prompt">
-        <span className="dashboard-profile-prompt__icon">
-          <DashboardIcon name="user" />
-        </span>
-        <div>
-          <h2>{fa ? 'حساب تو، اطلاعات تو' : 'Your account, your details'}</h2>
-          <p>
-            {fa
-              ? 'اطلاعات و راه‌های ارتباطی حسابت رو در پروفایل ببین و مدیریت کن.'
-              : 'View and manage your account and contact details in your profile.'}
-          </p>
-        </div>
-        <Link href="/dashboard/profile">
-          {fa ? 'رفتن به پروفایل' : 'Go to profile'} <DashboardIcon name="arrow" />
-        </Link>
       </section>
     </>
   );

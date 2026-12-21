@@ -94,7 +94,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 <DashboardIcon name="user" />
               </span>
               <div className="dashboard-user__identity">
-                <span>{fa ? 'حساب کاربری' : 'YOUR ACCOUNT'}</span>
                 <strong>{profile.fullName}</strong>
                 <small>
                   <i />
