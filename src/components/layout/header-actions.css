@@ -330,3 +330,16 @@ html[dir='ltr'] .nav-actions {
 .account-menu__divider { margin: 4px 3px; border-top: 1px solid var(--line); }
 .account-menu__logout, .account-menu__logout .ui-icon { color: #ff858a; }
 .account-menu__logout:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Keep the account panel comfortably inside narrow viewports in both directions. */
+@media (max-width: 399px) {
+  .account-menu__panel {
+    position: fixed;
+    top: calc(var(--header-offset) + 2px);
+    left: 50%;
+    right: auto;
+    width: min(252px, calc(100vw - 32px));
+    transform: translateX(-50%);
+  }
+  .account-menu__panel::before { height: 18px; }
+}

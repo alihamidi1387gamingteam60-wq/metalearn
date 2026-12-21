@@ -5,6 +5,8 @@ const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const BAND = '-10% 0px -10% 0px';
 /** How far an element travels sideways, in px. */
 const DISTANCE = 56;
+/** Keep the effect subtle on narrow screens without changing larger layouts. */
+const NARROW_DISTANCE = 6;
 /** Delay between two elements that arrive together, in ms, and how many steps it may add up to. */
 const STAGGER = 45;
 const LEAVE_STAGGER = 20;
@@ -25,7 +27,8 @@ function offsetOf(element: HTMLElement): number {
   const side = element.dataset.reveal || element.dataset.revealItem;
   if (side !== 'start' && side !== 'end') return 0;
   const rtl = document.documentElement.dir === 'rtl';
-  return (side === 'start') === rtl ? DISTANCE : -DISTANCE;
+  const distance = document.documentElement.clientWidth < 500 ? NARROW_DISTANCE : DISTANCE;
+  return (side === 'start') === rtl ? distance : -distance;
 }
 
 /** The hidden state of an element as a keyframe. */
