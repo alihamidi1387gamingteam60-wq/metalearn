@@ -3,39 +3,11 @@
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon, type DashboardIconName } from './dashboard-icons';
 
-const cards: { icon: DashboardIconName; fa: string; en: string; detailFa: string; detailEn: string; num: string }[] = [
-  {
-    icon: 'book',
-    fa: 'دوره‌های من',
-    en: 'My courses',
-    detailFa: 'مسیر یادگیری شما',
-    detailEn: 'Your learning journey',
-    num: '01',
-  },
-  {
-    icon: 'map',
-    fa: 'رودمپ‌های من',
-    en: 'My roadmaps',
-    detailFa: 'قدم‌های بعدی شما',
-    detailEn: 'Your next steps',
-    num: '02',
-  },
-  {
-    icon: 'wallet',
-    fa: 'کیف پول',
-    en: 'My wallet',
-    detailFa: 'مدیریت موجودی',
-    detailEn: 'Manage your balance',
-    num: '03',
-  },
-  {
-    icon: 'ticket',
-    fa: 'تیکت‌های من',
-    en: 'My tickets',
-    detailFa: 'ارتباط با پشتیبانی',
-    detailEn: 'Get support',
-    num: '04',
-  },
+const stats: { icon: DashboardIconName; fa: string; en: string }[] = [
+  { icon: 'book', fa: 'دوره‌های تکمیل‌شده', en: 'Completed courses' },
+  { icon: 'check', fa: 'جلسات تکمیل‌شده', en: 'Completed lessons' },
+  { icon: 'orders', fa: 'نظرهای ثبت‌شده', en: 'Reviews submitted' },
+  { icon: 'clock', fa: 'زمان یادگیری (دقیقه)', en: 'Learning time (minutes)' },
 ];
 export function DashboardOverview() {
   const { language } = useLocale();
@@ -69,36 +41,15 @@ export function DashboardOverview() {
           <span className="dashboard-hero__spark dashboard-hero__spark--two">✦</span>
         </div>
       </section>
-      <section className="dashboard-section">
-        <div className="dashboard-section__heading">
-          <div>
-            <h2>{fa ? 'دسترسی سریع' : 'Quick access'}</h2>
-            <p>
-              {fa
-                ? 'بخش‌های پنل شما، به مرور اینجا فعال می‌شوند.'
-                : 'Your dashboard sections will appear here as they become available.'}
-            </p>
+      <section className="dashboard-stats" aria-label={fa ? 'آمار یادگیری' : 'Learning statistics'}>
+        {stats.map((stat) => (
+          <div className="dashboard-stat" key={stat.en}>
+            <span className="dashboard-stat__icon"><DashboardIcon name={stat.icon} /></span>
+            <h2>{fa ? stat.fa : stat.en}</h2>
+            <strong aria-label={fa ? 'اطلاعات هنوز در دسترس نیست' : 'Data not available yet'}>—</strong>
+            <span className="dashboard-stat__status">{fa ? 'هنوز در دسترس نیست' : 'Not available yet'}</span>
           </div>
-          <span className="dashboard-section__ornament">✳</span>
-        </div>
-        <div className="dashboard-cards">
-          {cards.map((card) => (
-            <div className="dashboard-card" key={card.num}>
-              <div className="dashboard-card__top">
-                <span className="dashboard-card__icon">
-                  <DashboardIcon name={card.icon} />
-                </span>
-                <span className="dashboard-card__num">{card.num} / 04</span>
-              </div>
-              <h3>{fa ? card.fa : card.en}</h3>
-              <p>{fa ? card.detailFa : card.detailEn}</p>
-              <div className="dashboard-card__bottom">
-                <span>{fa ? 'به‌زودی' : 'COMING SOON'}</span>
-                <span>↗</span>
-              </div>
-            </div>
-          ))}
-        </div>
+        ))}
       </section>
     </>
   );

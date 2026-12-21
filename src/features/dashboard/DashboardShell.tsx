@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
@@ -145,7 +146,21 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               </button>
             </div>
           </aside>
-          <div className="dashboard-main">{children}</div>
+          <div className="dashboard-main">
+            <header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای پنل' : 'Dashboard tools'}>
+              <div className="dashboard-toolbar__search" role="search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg>
+                <input type="search" disabled aria-label={fa ? 'جستجو (به‌زودی)' : 'Search (coming soon)'} placeholder={fa ? 'جستجو در پنل · به‌زودی' : 'Search dashboard · coming soon'} />
+              </div>
+              <div className="dashboard-toolbar__actions">
+                <button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button>
+                <button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان به انگلیسی' : 'Switch language to Persian'} title={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button>
+                <button type="button" disabled aria-label={fa ? 'سبد خرید (به‌زودی)' : 'Cart (coming soon)'} title={fa ? 'سبد خرید به‌زودی' : 'Cart coming soon'}><Icon name="cart" /></button>
+                <button type="button" disabled aria-label={fa ? 'اعلان‌ها (به‌زودی)' : 'Notifications (coming soon)'} title={fa ? 'اعلان‌ها به‌زودی' : 'Notifications coming soon'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9ZM10 20h4" /></svg></button>
+              </div>
+            </header>
+            {children}
+          </div>
         </div>
       </div>
     </main>
