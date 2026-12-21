@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function ResetPasswordModalPage() {
   return (
-    <AuthModal ariaLabel="بازنشانی رمز عبور">
+    <AuthModal ariaLabel={{ fa: 'بازنشانی رمز عبور', en: 'Reset password' }}>
       <Suspense fallback={null}>
         <ResetPasswordForm />
       </Suspense>

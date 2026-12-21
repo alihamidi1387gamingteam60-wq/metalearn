@@ -34,10 +34,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       await signOut();
-      showToast(fa ? 'از حساب خارج شدید.' : 'Signed out.', 'success');
+      showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
       router.push('/');
     } catch {
-      showToast(fa ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.', 'error');
+      showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' }, 'error');
     } finally {
       setBusy(false);
     }

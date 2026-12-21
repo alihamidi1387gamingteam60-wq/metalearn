@@ -25,27 +25,20 @@ function AvatarSelector() {
         const user = await currentUser();
         if (!user) {
           clearAuthenticatedUser();
-          showToast(
-            fa ? 'برای ادامه دوباره وارد شوید.' : 'Sign in again to continue.',
+          showToast({ fa: 'برای ادامه دوباره وارد شوید.', en: 'Sign in again to continue.' },
             'info',
           );
           return;
         }
         setAuthenticatedUser(user);
-        showToast(fa ? 'آواتار ذخیره شد.' : 'Avatar saved.', 'success');
+        showToast({ fa: 'آواتار ذخیره شد.', en: 'Avatar saved.' }, 'success');
       } catch {
-        showToast(
-          fa
-            ? 'آواتار ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.'
-            : 'Avatar saved; reload to see it.',
+        showToast({ fa: 'آواتار ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.', en: 'Avatar saved; reload to see it.' },
           'info',
         );
       }
     } catch {
-      showToast(
-        fa
-          ? 'ذخیره آواتار انجام نشد؛ دوباره تلاش کنید.'
-          : 'Could not save the avatar. Please try again.',
+      showToast({ fa: 'ذخیره آواتار انجام نشد؛ دوباره تلاش کنید.', en: 'Could not save the avatar. Please try again.' },
         'error',
       );
     } finally {
@@ -57,19 +50,13 @@ function AvatarSelector() {
     event.target.value = '';
     if (!file || busy) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      showToast(
-        fa
-          ? 'فرمت عکس باید JPG، PNG یا WebP باشد.'
-          : 'Choose a JPG, PNG or WebP image.',
+      showToast({ fa: 'فرمت عکس باید JPG، PNG یا WebP باشد.', en: 'Choose a JPG, PNG or WebP image.' },
         'error',
       );
       return;
     }
     if (file.size === 0 || file.size > 3 * 1024 * 1024) {
-      showToast(
-        fa
-          ? 'حجم عکس باید بیشتر از صفر و حداکثر ۳ مگابایت باشد.'
-          : 'Image must be non-empty and at most 3 MB.',
+      showToast({ fa: 'حجم عکس باید بیشتر از صفر و حداکثر ۳ مگابایت باشد.', en: 'Image must be non-empty and at most 3 MB.' },
         'error',
       );
       return;
@@ -84,43 +71,29 @@ function AvatarSelector() {
         const user = await currentUser();
         if (!user) {
           clearAuthenticatedUser();
-          showToast(
-            fa ? 'برای ادامه دوباره وارد شوید.' : 'Sign in again to continue.',
+          showToast({ fa: 'برای ادامه دوباره وارد شوید.', en: 'Sign in again to continue.' },
             'info',
           );
           return;
         }
         setAuthenticatedUser(user);
-        showToast(
-          fa ? 'عکس پروفایل ذخیره شد.' : 'Profile photo saved.',
+        showToast({ fa: 'عکس پروفایل ذخیره شد.', en: 'Profile photo saved.' },
           'success',
         );
       } catch {
-        showToast(
-          fa
-            ? 'عکس ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.'
-            : 'Photo saved; reload to see it.',
+        showToast({ fa: 'عکس ذخیره شد؛ برای نمایش آن صفحه را دوباره بارگذاری کنید.', en: 'Photo saved; reload to see it.' },
           'info',
         );
       }
     } catch (error) {
       const status = error instanceof AuthApiError && error.stage === 'request' ? error.status : 0;
-      const message =
-        status === 413
-          ? fa
-            ? 'حجم عکس نباید بیشتر از ۳ مگابایت باشد.'
-            : 'Image must be at most 3 MB.'
-          : status === 400
-            ? fa
-              ? 'عکس معتبر نیست؛ JPG، PNG یا WebP با ابعاد مجاز انتخاب کنید.'
-              : 'Invalid image; choose a JPG, PNG or WebP within the size limits.'
-            : status === 429
-              ? fa
-                ? 'تعداد درخواست‌ها زیاد است؛ بعداً تلاش کنید.'
-                : 'Too many uploads; try again later.'
-              : fa
-                ? 'ذخیره عکس انجام نشد؛ اتصال یا وضعیت سرور را بررسی و دوباره تلاش کنید.'
-                : 'Could not save the photo; check your connection or server and retry.';
+      const message = status === 413
+        ? { fa: 'حجم عکس نباید بیشتر از ۳ مگابایت باشد.', en: 'Image must be at most 3 MB.' }
+        : status === 400
+          ? { fa: 'عکس معتبر نیست؛ JPG، PNG یا WebP با ابعاد مجاز انتخاب کنید.', en: 'Invalid image; choose a JPG, PNG or WebP within the size limits.' }
+          : status === 429
+            ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً تلاش کنید.', en: 'Too many uploads; try again later.' }
+            : { fa: 'ذخیره عکس انجام نشد؛ اتصال یا وضعیت سرور را بررسی و دوباره تلاش کنید.', en: 'Could not save the photo; check your connection or server and retry.' };
       showToast(message, 'error');
     } finally {
       setBusy(false);
@@ -234,7 +207,7 @@ export function DashboardProfile() {
             <DashboardIcon name="shield" />
           </span>
         </div>
-        <ProfileEmailCard />
+        <ProfileEmailCard showNavigation={false} />
       </section>
     </>
   );

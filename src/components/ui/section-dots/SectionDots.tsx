@@ -1,3 +1,6 @@
+'use client';
+
+import { useLocale } from '@/hooks/use-locale';
 import type { PageSection } from '@/config/sections';
 import './section-dots.css';
 
@@ -11,7 +14,7 @@ export type SectionDotsProps = {
    */
   showAfter?: string;
   /** Accessible name of the navigation. */
-  ariaLabel: string;
+  ariaLabel: { fa: string; en: string };
   className?: string;
 };
 
@@ -28,20 +31,21 @@ export type SectionDotsProps = {
  *   --section-dots-offset   distance from the window edge (default 16px)
  */
 export function SectionDots({ sections, showAfter, ariaLabel, className }: SectionDotsProps) {
+  const { language } = useLocale();
   return (
     <nav
       className={className ? `section-dots ${className}` : 'section-dots'}
       data-section-dots=""
       data-show-after={showAfter}
       data-visible={showAfter ? 'false' : 'true'}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel[language]}
     >
       <ul className="section-dots__list">
         {sections.map(section => (
           <li key={section.id}>
             <a className="section-dots__link" href={`#${section.id}`} data-section={section.id}>
               <span className="section-dots__dot" aria-hidden="true" />
-              <span className="section-dots__label" data-fa={section.label.fa} data-en={section.label.en}>{section.label.fa}</span>
+              <span className="section-dots__label">{section.label[language]}</span>
             </a>
           </li>
         ))}

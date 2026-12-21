@@ -116,10 +116,6 @@ export function initTypewriterGlitch(): Cleanup {
     window.clearTimeout(typingTimer);
     fitHeadline();
     typeNext();
-    const label = PHRASES[english ? 'en' : 'fa'][0].replace('\n', ' ');
-    typed.setAttribute('aria-label', label);
-    const srLabel = headline.querySelector('.visually-hidden');
-    if (srLabel) srLabel.textContent = label;
   }, signal);
 
   return () => {

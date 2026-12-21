@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function ForgotPasswordModalPage() {
   return (
-    <AuthModal ariaLabel="بازیابی رمز عبور">
+    <AuthModal ariaLabel={{ fa: 'بازیابی رمز عبور', en: 'Recover password' }}>
       <ForgotPasswordForm />
     </AuthModal>
   );

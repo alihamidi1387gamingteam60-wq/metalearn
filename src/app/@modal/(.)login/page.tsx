@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function LoginModalPage() {
   return (
-    <AuthModal ariaLabel="ورود به حساب کاربری">
+    <AuthModal ariaLabel={{ fa: 'ورود به حساب کاربری', en: 'Sign in' }}>
       <LoginForm />
     </AuthModal>
   );

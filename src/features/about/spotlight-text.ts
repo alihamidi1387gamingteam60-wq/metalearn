@@ -10,16 +10,12 @@ export function initSpotlightText(selector = '[data-spotlight]'): Cleanup {
     if (!base) return;
     container.dataset.spotlightReady = 'true';
 
-    const mirror = base.cloneNode(true) as HTMLElement;
-    mirror.classList.add('spotlight-bright');
-    mirror.setAttribute('aria-hidden', 'true');
-    mirror.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
-    container.append(mirror);
+    const mirror = container.querySelector<HTMLElement>(':scope > .spotlight-bright');
+    if (!mirror) { delete container.dataset.spotlightReady; return; }
 
     if (reducedMotion) {
       container.classList.add('spotlight-static');
       cleanups.push(() => {
-        mirror.remove();
         container.classList.remove('spotlight-static');
         delete container.dataset.spotlightReady;
       });
@@ -78,7 +74,6 @@ export function initSpotlightText(selector = '[data-spotlight]'): Cleanup {
       controller.abort();
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      mirror.remove();
       container.classList.remove('spotlight-active');
       delete container.dataset.spotlightReady;
     });

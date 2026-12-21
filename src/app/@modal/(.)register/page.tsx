@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function RegisterModalPage() {
   return (
-    <AuthModal ariaLabel="ساخت حساب کاربری">
+    <AuthModal ariaLabel={{ fa: 'ساخت حساب کاربری', en: 'Create account' }}>
       <RegisterForm />
     </AuthModal>
   );

@@ -9,7 +9,7 @@ import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { getPasswordChecks, isPasswordChecklistComplete, isValidPhone, normalizePhone, isValidFullName, validNewPassword, validationMessage } from '@/features/auth/validation';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { useLocale } from '@/hooks/use-locale';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
 import { PhoneOtpStep } from './PhoneOtpStep';
@@ -17,11 +17,11 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 type RegisterStep = 'form' | 'otp';
 
 interface FormErrors {
-  fullName?: string;
-  phone?: string;
-  password?: string;
-  terms?: string;
-  form?: string;
+  fullName?: Localized;
+  phone?: Localized;
+  password?: Localized;
+  terms?: Localized;
+  form?: Localized;
 }
 
 export function RegisterForm() {
@@ -51,11 +51,11 @@ export function RegisterForm() {
     if (submitting) return;
 
     const nextErrors: FormErrors = {};
-    if (!isValidFullName(fullName)) nextErrors.fullName = validationMessage.name(language);
-    if (!phone.trim()) nextErrors.phone = AUTH_TEXT.errors.phoneRequired[language];
-    else if (!isValidPhone(phone)) nextErrors.phone = AUTH_TEXT.errors.phoneInvalid[language];
-    if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak[language];
-    if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired[language];
+    if (!isValidFullName(fullName)) nextErrors.fullName = { fa: validationMessage.name('fa'), en: validationMessage.name('en') };
+    if (!phone.trim()) nextErrors.phone = AUTH_TEXT.errors.phoneRequired;
+    else if (!isValidPhone(phone)) nextErrors.phone = AUTH_TEXT.errors.phoneInvalid;
+    if (!isPasswordChecklistComplete(checks)) nextErrors.password = AUTH_TEXT.errors.passwordWeak;
+    if (!acceptedTerms) nextErrors.terms = AUTH_TEXT.errors.termsRequired;
 
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
@@ -67,9 +67,9 @@ export function RegisterForm() {
     } catch (error) {
       const status = error instanceof AuthApiError ? error.status : 0;
       const stage = error instanceof AuthApiError ? error.stage : 'unknown';
-      const message = process.env.NODE_ENV === 'production'
-        ? (language === 'fa' ? 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.' : 'Registration is unavailable. Please try again.')
-        : (language === 'fa' ? `ثبت‌نام انجام نشد. مرحله: ${stage}، کد: ${status || 'ارتباط'}.` : `Registration failed. Stage: ${stage}, status: ${status || 'network'}.`);
+      const message: Localized = process.env.NODE_ENV === 'production'
+        ? { fa: 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.', en: 'Registration is unavailable. Please try again.' }
+        : { fa: `ثبت‌نام انجام نشد. مرحله: ${stage}، کد: ${status || 'ارتباط'}.`, en: `Registration failed. Stage: ${stage}, status: ${status || 'network'}.` };
       setErrors(previous => ({ ...previous, form: message }));
       showToast(message, 'error');
     }
@@ -78,7 +78,7 @@ export function RegisterForm() {
 
   function handlePhoneVerified() {
     consumeModalOpenedInApp();
-    showToast(language === 'fa' ? 'ثبت‌نام با موفقیت تکمیل شد.' : 'Registration completed successfully.', 'success');
+    showToast({ fa: 'ثبت‌نام با موفقیت تکمیل شد.', en: 'Registration completed successfully.' }, 'success');
     router.replace('/');
   }
 
@@ -124,7 +124,7 @@ export function RegisterForm() {
           icon="user"
           required
           autoComplete="name"
-          error={errors.fullName}
+          error={errors.fullName?.[language]}
           disabled={submitting}
         />
 
@@ -144,7 +144,7 @@ export function RegisterForm() {
           icon="phone"
           required
           autoComplete="tel"
-          error={errors.phone}
+          error={errors.phone?.[language]}
           disabled={submitting}
         />
 
@@ -181,7 +181,7 @@ export function RegisterForm() {
           icon="lock"
           required
           autoComplete="new-password"
-          error={errors.password && !confirmPassword ? errors.password : undefined}
+          error={errors.password && !confirmPassword ? errors.password[language] : undefined}
           disabled={submitting}
         />
 
@@ -203,12 +203,12 @@ export function RegisterForm() {
           </label>
           {errors.terms ? (
             <p className="auth-field__error" role="alert" style={{ marginTop: 6 }}>
-              {errors.terms}
+              {errors.terms[language]}
             </p>
           ) : null}
         </div>
 
-        {errors.form ? <p className="auth-field__error" role="alert">{errors.form}</p> : null}
+        {errors.form ? <p className="auth-field__error" role="alert">{errors.form[language]}</p> : null}
         <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>
           {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.register.submit[language]}
         </button>

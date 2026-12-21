@@ -7,22 +7,22 @@ import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { authPost } from '@/features/auth/auth-api';
-import { useLocale } from '@/hooks/use-locale';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 import { ProfileContactAdd } from './ProfileContactAdd';
 
-export function ProfileEmailCard() {
+export function ProfileEmailCard({ showNavigation = true }: { showNavigation?: boolean }) {
   const { language } = useLocale();
   const { isSignedIn, profile, signOut } = useAuthUI();
 
-  const [emailError, setEmailError] = useState('');
+  const [emailError, setEmailError] = useState<Localized | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
-  const [signOutError, setSignOutError] = useState('');
+  const [signOutError, setSignOutError] = useState<Localized | null>(null);
 
   async function handleSendVerification() {
-    setEmailError(''); setSubmitting(true);
-    try { await authPost('email/send-code', {}); setLinkSent(true); showToast(language === 'fa' ? 'درخواست ثبت شد.' : 'Request received.', 'info'); }
-    catch { const message = language === 'fa' ? 'ارسال کد در دسترس نیست.' : 'Requesting a code is unavailable.'; setEmailError(message); showToast(message, 'error'); }
+    setEmailError(null); setSubmitting(true);
+    try { await authPost('email/send-code', {}); setLinkSent(true); showToast({ fa: 'درخواست ثبت شد.', en: 'Request received.' }, 'info'); }
+    catch { const message = { fa: 'ارسال کد در دسترس نیست.', en: 'Requesting a code is unavailable.' }; setEmailError(message); showToast(message, 'error'); }
     finally { setSubmitting(false); }
   }
 
@@ -105,7 +105,7 @@ export function ProfileEmailCard() {
         </div>
       ) : null}
 
-      {emailError ? <p className="auth-field__error" role="alert">{emailError}</p> : null}
+      {emailError ? <p className="auth-field__error" role="alert">{emailError[language]}</p> : null}
       {linkSent && profile.emailStatus !== 'verified' ? (
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
@@ -116,17 +116,17 @@ export function ProfileEmailCard() {
         </div>
       ) : null}
 
-      {signOutError ? <p className="auth-field__error" role="alert">{signOutError}</p> : null}
-      <div className="auth-actions">
+      {showNavigation && signOutError ? <p className="auth-field__error" role="alert">{signOutError[language]}</p> : null}
+      {showNavigation ? <div className="auth-actions">
         <Link className="auth-secondary" href="/" style={{ flex: 1 }}>
           {AUTH_TEXT.backHome[language]}
         </Link>
         {isSignedIn ? (
-          <button className="auth-secondary" type="button" onClick={() => { void signOut().then(() => showToast(language === 'fa' ? 'از حساب خارج شدید.' : 'Signed out.', 'success')).catch(() => { const message = language === 'fa' ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.'; setSignOutError(message); showToast(message, 'error'); }); }}>
+          <button className="auth-secondary" type="button" onClick={() => { void signOut().then(() => showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success')).catch(() => { const message = { fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' }; setSignOutError(message); showToast(message, 'error'); }); }}>
             {AUTH_TEXT.signOut[language]}
           </button>
         ) : null}
-      </div>
+      </div> : null}
     </div>
   );
 }

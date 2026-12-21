@@ -9,14 +9,12 @@ export function initThemeLanguage(): Cleanup {
   const openButtonEl = document.getElementById('openTheme');
   const closeButtonEl = document.getElementById('closeTheme');
   const languageButtonEl = document.getElementById('languageToggle');
-  const languageLabelEl = document.getElementById('languageLabel');
   if (
     !dialogEl
     || !backdropEl
     || !(openButtonEl instanceof HTMLButtonElement)
     || !(closeButtonEl instanceof HTMLButtonElement)
     || !(languageButtonEl instanceof HTMLButtonElement)
-    || !languageLabelEl
   ) {
     return () => {};
   }
@@ -26,7 +24,6 @@ export function initThemeLanguage(): Cleanup {
   const openButton = openButtonEl;
   const closeButton = closeButtonEl;
   const languageButton = languageButtonEl;
-  const languageLabel = languageLabelEl;
   const presets = [...document.querySelectorAll<HTMLButtonElement>('.preset')];
   const controller = new AbortController();
   const { signal } = controller;
@@ -66,13 +63,6 @@ export function initThemeLanguage(): Cleanup {
     const dir = english ? 'ltr' : 'rtl';
     if (root.lang !== lang) root.lang = lang;
     if (root.dir !== dir) root.dir = dir;
-    document.querySelectorAll<HTMLElement>('[data-fa][data-en]').forEach(element => {
-      const value = english ? element.dataset.en : element.dataset.fa;
-      if (value !== undefined && element.textContent !== value) element.textContent = value;
-    });
-    const nextLabel = english ? 'فا' : 'EN';
-    if (languageLabel.textContent !== nextLabel) languageLabel.textContent = nextLabel;
-    languageButton.setAttribute('aria-label', english ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
     if (announce) dispatchLanguageChange({ english, lang, dir });
   }
 

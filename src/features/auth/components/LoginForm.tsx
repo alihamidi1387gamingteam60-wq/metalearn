@@ -9,7 +9,7 @@ import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { authPost, currentUser, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
 import { isValidEmail, isValidPhone, normalizePhone, validationMessage } from '@/features/auth/validation';
-import { useLocale } from '@/hooks/use-locale';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
 
@@ -24,19 +24,19 @@ export function LoginForm() {
     if (url.searchParams.get('oauth') !== 'error') return;
     url.searchParams.delete('oauth');
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    showToast(language === 'fa' ? 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.' : 'Google sign-in failed. Please try again.', 'error');
+    showToast({ fa: 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.', en: 'Google sign-in failed. Please try again.' }, 'error');
   }, [language]);
 
   const [method, setMethod] = useState<LoginMethod>('phone');
   const [phone, setPhone] = useState('');
-  const [phoneError, setPhoneError] = useState('');
+  const [phoneError, setPhoneError] = useState<Localized | null>(null);
   const [phonePassword, setPhonePassword] = useState('');
-  const [phonePasswordError, setPhonePasswordError] = useState('');
+  const [phonePasswordError, setPhonePasswordError] = useState<Localized | null>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [emailError, setEmailError] = useState('');
-  const [passwordError, setPasswordError] = useState('');
+  const [emailError, setEmailError] = useState<Localized | null>(null);
+  const [passwordError, setPasswordError] = useState<Localized | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const canSubmitPhone = isValidPhone(phone) && phonePassword.length > 0;
@@ -46,26 +46,26 @@ export function LoginForm() {
     event.preventDefault();
     if (submitting) return;
     if (!phone.trim()) {
-      setPhoneError(AUTH_TEXT.errors.phoneRequired[language]);
+      setPhoneError(AUTH_TEXT.errors.phoneRequired);
       return;
     }
     if (!isValidPhone(phone)) {
-      setPhoneError(AUTH_TEXT.errors.phoneInvalid[language]);
+      setPhoneError(AUTH_TEXT.errors.phoneInvalid);
       return;
     }
-    if (!phonePassword) { setPhonePasswordError(AUTH_TEXT.errors.passwordRequired[language]); return; }
-    setPhoneError(''); setPhonePasswordError(''); setSubmitting(true);
+    if (!phonePassword) { setPhonePasswordError(AUTH_TEXT.errors.passwordRequired); return; }
+    setPhoneError(null); setPhonePasswordError(null); setSubmitting(true);
     try {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: normalizePhone(phone), password: phonePassword });
       const user = await currentUser().catch(() => null);
       setAuthenticatedUser(user ?? result.data.user);
-      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
+      showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPhonePassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
+      showToast({ fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
       setPhonePasswordError(error instanceof AuthApiError && error.status === 401
-        ? (language === 'fa' ? 'شماره یا رمز عبور نامعتبر است.' : 'Invalid phone number or password.')
-        : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
+        ? { fa: 'شماره یا رمز عبور نامعتبر است.', en: 'Invalid phone number or password.' }
+        : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }
   }
 
@@ -76,19 +76,19 @@ export function LoginForm() {
     let invalid = false;
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setEmailError(AUTH_TEXT.errors.emailRequired[language]);
+      setEmailError(AUTH_TEXT.errors.emailRequired);
       invalid = true;
     } else if (!isValidEmail(trimmedEmail)) {
-      setEmailError(AUTH_TEXT.errors.emailInvalid[language]);
+      setEmailError(AUTH_TEXT.errors.emailInvalid);
       invalid = true;
     } else {
-      setEmailError('');
+      setEmailError(null);
     }
     if (!password) {
-      setPasswordError(AUTH_TEXT.errors.passwordRequired[language]);
+      setPasswordError(AUTH_TEXT.errors.passwordRequired);
       invalid = true;
     } else {
-      setPasswordError('');
+      setPasswordError(null);
     }
     if (invalid) return;
 
@@ -97,23 +97,23 @@ export function LoginForm() {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: trimmedEmail, password });
       const user = await currentUser().catch(() => null);
       setAuthenticatedUser(user ?? result.data.user);
-      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
+      showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
+      showToast({ fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
       setPasswordError(error instanceof AuthApiError && error.status === 401
-        ? (language === 'fa' ? 'ایمیل یا رمز عبور نامعتبر است.' : 'Invalid email or password.')
-        : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
+        ? { fa: 'ایمیل یا رمز عبور نامعتبر است.', en: 'Invalid email or password.' }
+        : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }
   }
 
   function handleSwitchMethod(next: LoginMethod) {
     if (next === method || submitting) return;
     setMethod(next);
-    setPhoneError('');
-    setEmailError('');
-    setPasswordError('');
-    setPhonePasswordError('');
+    setPhoneError(null);
+    setEmailError(null);
+    setPasswordError(null);
+    setPhonePasswordError(null);
   }
 
 
@@ -163,22 +163,22 @@ export function LoginForm() {
                 if (value.includes('@')) {
                   setEmail(value);
                   setPhone('');
-                  setPhoneError('');
+                  setPhoneError(null);
                   setMethod('email');
                   return;
                 }
                 setPhone(value);
-                if (phoneError) setPhoneError('');
+                if (phoneError) setPhoneError(null);
               }}
               icon="phone"
               required
               autoComplete="tel"
-              error={phoneError}
+              error={phoneError?.[language]}
               disabled={submitting}
             />
             <AuthField id="login-phone-password" validate={value => value ? undefined : validationMessage.required(language)} name="password" type="password" dir="ltr"
-              label={AUTH_TEXT.fields.password[language]} value={phonePassword} onChange={value => { setPhonePassword(value); if (phonePasswordError) setPhonePasswordError(''); }}
-              icon="lock" required autoComplete="current-password" error={phonePasswordError} disabled={submitting} />
+              label={AUTH_TEXT.fields.password[language]} value={phonePassword} onChange={value => { setPhonePassword(value); if (phonePasswordError) setPhonePasswordError(null); }}
+              icon="lock" required autoComplete="current-password" error={phonePasswordError?.[language]} disabled={submitting} />
             <div className="auth-inline-row"><AuthNavigationLink href="/forgot-password">{AUTH_TEXT.login.forgot[language]}</AuthNavigationLink></div>
             <button className="auth-submit" type="submit" disabled={!canSubmitPhone || submitting} aria-busy={submitting}>
               {submitting ? AUTH_TEXT.submitting[language] : AUTH_TEXT.login.submitEmail[language]}
@@ -198,12 +198,12 @@ export function LoginForm() {
             value={email}
             onChange={value => {
               setEmail(value);
-              if (emailError) setEmailError('');
+              if (emailError) setEmailError(null);
             }}
             icon="mail"
             required
             autoComplete="username"
-            error={emailError}
+            error={emailError?.[language]}
             disabled={submitting}
           />
           <AuthField
@@ -216,12 +216,12 @@ export function LoginForm() {
             value={password}
             onChange={value => {
               setPassword(value);
-              if (passwordError) setPasswordError('');
+              if (passwordError) setPasswordError(null);
             }}
             icon="lock"
             required
             autoComplete="current-password"
-            error={passwordError}
+            error={passwordError?.[language]}
             disabled={submitting}
           />
 

@@ -56,7 +56,6 @@ export function initHeroStats(): Cleanup {
   onLanguageChange(detail => {
     english = detail.english;
     numberFormat = new Intl.NumberFormat(english ? 'en-US' : 'fa-IR');
-    container.setAttribute('aria-label', english ? 'Training statistics' : 'آمار آموزشی');
     paintAll(progress, progress >= 1);
   }, signal);
 

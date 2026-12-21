@@ -18,8 +18,8 @@ export function GoogleCompleteForm() {
     event.preventDefault();
     if (!accepted || busy) return;
     setBusy(true); setError(false);
-    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast(language === 'fa' ? 'ثبت‌نام تکمیل شد.' : 'Registration completed.', 'success'); router.replace('/'); router.refresh(); }
-    catch { setError(true); setBusy(false); showToast(language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد.' : 'Registration could not be completed.', 'error'); }
+    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast({ fa: 'ثبت‌نام تکمیل شد.', en: 'Registration completed.' }, 'success'); router.replace('/'); router.refresh(); }
+    catch { setError(true); setBusy(false); showToast({ fa: 'تکمیل ثبت‌نام ممکن نشد.', en: 'Registration could not be completed.' }, 'error'); }
   }
   return <>
     <header className="auth-header"><h1 className="auth-title">{language === 'fa' ? 'تکمیل ثبت‌نام' : 'Complete registration'}</h1><p className="auth-subtitle">{language === 'fa' ? 'برای ساخت حساب با گوگل، شرایط سایت را بخوانید و بپذیرید.' : 'To create your account with Google, read and accept the terms.'}</p></header>

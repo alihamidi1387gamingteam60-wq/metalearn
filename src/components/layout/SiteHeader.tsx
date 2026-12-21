@@ -19,7 +19,7 @@ export function SiteHeader() {
 
   return (
     <header className="site-header">
-      <nav className="nav-shell" aria-label="منوی اصلی">
+      <nav className="nav-shell" aria-label={language === 'fa' ? 'منوی اصلی' : 'Main navigation'}>
         <BrandLogo href="/#home" />
         <button className="mobile-toggle" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="primary-links">
           <span /><span /><span />

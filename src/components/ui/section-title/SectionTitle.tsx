@@ -1,3 +1,6 @@
+'use client';
+
+import { useLocale } from '@/hooks/use-locale';
 import type { Localized } from '@/hooks/use-locale';
 import './section-title.css';
 
@@ -19,20 +22,20 @@ export type SectionTitleProps = SectionTitleText & {
 /**
  * Title of a section: the first word takes the colour of the active theme and
  * a line shoots under it from its first letter to its last, leaves, and comes
- * back every three seconds. Both languages are in the markup; the language
- * switch swaps them (`data-fa` / `data-en`).
+ * back every three seconds. React renders the current language.
  *
  *   --section-title-accent   colour of the first word and its line (default var(--accent))
  *   --section-title-period   length of one cycle (default 3s)
  */
 export function SectionTitle({ lead, rest, as: Heading = 'h2', reveal, className }: SectionTitleProps) {
+  const { language } = useLocale();
   return (
     <Heading className={className ? `section-title ${className}` : 'section-title'} data-reveal={reveal}>
       <span className="section-title__lead">
-        <span data-fa={lead.fa} data-en={lead.en}>{lead.fa}</span>
+        <span>{lead[language]}</span>
         <i className="section-title__trail" aria-hidden="true" />
       </span>
-      {rest ? <>{' '}<span className="section-title__rest" data-fa={rest.fa} data-en={rest.en}>{rest.fa}</span></> : null}
+      {rest ? <>{' '}<span className="section-title__rest">{rest[language]}</span></> : null}
     </Heading>
   );
 }

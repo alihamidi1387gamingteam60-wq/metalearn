@@ -8,7 +8,7 @@ import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { verificationErrorMessage, type VerificationContext } from '@/features/auth/auth-messages';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
-import { useLocale } from '@/hooks/use-locale';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 
 export interface PhoneOtpStepProps {
   phone: string;
@@ -33,7 +33,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
   const codeLength = phoneCode ? 5 : OTP_LENGTH;
   const codeLabel = phoneCode ? (language === 'fa' ? 'کد تایید ۵ رقمی' : '5-digit verification code') : AUTH_TEXT.otp.label[language];
   const [code, setCode] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Localized | null>(null);
   const [edited, setEdited] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -66,7 +66,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
     if (submitting || verified) return;
     setEdited(true);
     const cleaned = sanitizeOtp(raw).slice(0, codeLength);
-    setError('');
+    setError(null);
     setResentNotice(false);
 
     if (cleaned.length > 1) {
@@ -103,7 +103,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
     setEdited(true);
     const pasted = sanitizeOtp(event.clipboardData.getData('text')).slice(0, codeLength);
     if (!pasted) return;
-    setError('');
+    setError(null);
     setResentNotice(false);
     setCode(pasted);
     const focusIndex = Math.min(codeLength - 1, pasted.length - 1);
@@ -112,16 +112,16 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
 
   async function handleResend() {
     if (secondsLeft > 0 || submitting || verified) return;
-    setError(''); setSubmitting(true);
+    setError(null); setSubmitting(true);
     try {
       if (!onResendCode) throw new Error('not available');
       await onResendCode();
       if (!mountedRef.current) return;
       setCode(''); setEdited(false); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
-      showToast(language === 'fa' ? 'درخواست ثبت شد.' : 'Request received.', 'info');
+      showToast({ fa: 'درخواست ثبت شد.', en: 'Request received.' }, 'info');
       inputRefs.current[0]?.focus();
     } catch {
-      if (mountedRef.current) { const message = language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.'; setError(message); showToast(message, 'error'); }
+      if (mountedRef.current) { const message = { fa: 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.', en: 'Resending is unavailable. Please try again.' }; setError(message); showToast(message, 'error'); }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
@@ -131,11 +131,11 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
 
     const normalized = sanitizeOtp(code);
     if (normalized.length !== codeLength || !/^\d+$/.test(normalized)) {
-      setError(AUTH_TEXT.errors.otpIncomplete[language]);
+      setError(AUTH_TEXT.errors.otpIncomplete);
       return;
     }
 
-    setSubmitting(true); setError('');
+    setSubmitting(true); setError(null);
     try {
       if (!onVerifyCode) throw new Error('not available');
       await onVerifyCode(normalized);
@@ -143,7 +143,9 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
       setVerified(true); onVerified();
     } catch (failure) {
       if (mountedRef.current) {
-        const message = verificationErrorMessage(language, verificationContext, failure instanceof AuthApiError ? failure.status : 0, failure instanceof AuthApiError ? failure.stage : 'unknown');
+        const status = failure instanceof AuthApiError ? failure.status : 0;
+        const stage = failure instanceof AuthApiError ? failure.stage : 'unknown';
+        const message = { fa: verificationErrorMessage('fa', verificationContext, status, stage), en: verificationErrorMessage('en', verificationContext, status, stage) };
         setError(message);
         showToast(message, 'error');
       }
@@ -187,7 +189,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
         <p className="auth-hint">{phoneCode ? (language === 'fa' ? 'در حال حاضر پیامکی ارسال نمی‌شود.' : 'No SMS is currently sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
         {error || (edited && !canSubmit) ? (
           <p className="auth-field__error" id="otp-error" role="alert">
-            {error || (phoneCode ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
+            {error?.[language] || (phoneCode ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
           </p>
         ) : null}
       </div>

@@ -43,11 +43,10 @@ export function AccountMenu() {
     try {
       await signOut();
       setOpen(false);
-      showToast(language === 'fa' ? 'از حساب خارج شدید.' : 'Signed out.', 'success');
+      showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
       if (pathname.startsWith('/dashboard')) router.push('/');
     } catch {
-      showToast(
-        language === 'fa' ? 'خروج انجام نشد؛ دوباره تلاش کنید.' : 'Sign-out failed. Please try again.',
+      showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' },
         'error',
       );
     } finally {

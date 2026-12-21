@@ -1,20 +1,16 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { LANGUAGE_CHANGE_EVENT } from '@/lib/events';
 
 export type Language = 'fa' | 'en';
 export type Direction = 'rtl' | 'ltr';
 export type Localized<T = string> = Record<Language, T>;
 
-/**
- * The language switch (see theme-language.ts) writes `lang` and `dir` on
- * <html>. Observing those attributes keeps React components in sync with it
- * without coupling them to the switch's implementation.
- */
+/** The root language is the shared source of truth for React and page effects. */
 function subscribe(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
-  return () => observer.disconnect();
+  document.addEventListener(LANGUAGE_CHANGE_EVENT, onChange);
+  return () => document.removeEventListener(LANGUAGE_CHANGE_EVENT, onChange);
 }
 
 const getLanguage = (): Language => (document.documentElement.lang === 'en' ? 'en' : 'fa');

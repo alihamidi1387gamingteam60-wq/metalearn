@@ -1,4 +1,7 @@
+'use client';
+
 import type { ReactNode } from 'react';
+import { useLocale } from '@/hooks/use-locale';
 import type { Localized } from '@/hooks/use-locale';
 import './floating-dock.css';
 
@@ -28,6 +31,7 @@ export type FloatingDockProps = {
  *   --floating-dock-size     diameter of the button (default 54px)
  */
 export function FloatingDock({ id, icon, label, children, className }: FloatingDockProps) {
+  const { language } = useLocale();
   const panelId = `${id}-panel`;
   return (
     <div className={className ? `floating-dock ${className}` : 'floating-dock'} id={id} data-floating-dock="" data-open="false">
@@ -36,7 +40,7 @@ export function FloatingDock({ id, icon, label, children, className }: FloatingD
         <span className="floating-dock__float">
           <span className="floating-dock__icon">{icon}</span>
         </span>
-        <span className="visually-hidden" data-fa={label.fa} data-en={label.en}>{label.fa}</span>
+        <span className="visually-hidden">{label[language]}</span>
       </button>
       <div className="floating-dock__panel" id={panelId}>
         <div className="floating-dock__tray">{children}</div>
