@@ -14,6 +14,7 @@ import { consumeChallenge } from '../dist/modules/auth/challenge-lifecycle.js';
 import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
 import { processSecurityNotification } from '../dist/modules/notifications/security-worker.js';
 import { createPrincipalResolver } from '../dist/modules/authorization/authorization.js';
+import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { issueGoogleSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
@@ -40,7 +41,9 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const userId = randomUUID(), now = new Date(), key = Buffer.alloc(32, 8), email = `test${randomUUID().replaceAll('-', '')}@gmail.com`, phone = '+989121234567';
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Owner candidate', 'active')", [userId]);
       for (const [type, value] of [['email', email], ['phone', phone]]) await pool.execute('INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), userId, type, value, Buffer.from(value), now]);
-      const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askCode: async () => '12345' };
+      const password = 'A strong test password 45';
+      await pool.execute('INSERT INTO password_credentials (id, user_id, password_hash, password_changed_at) VALUES (?, ?, ?, ?)', [randomUUID(), userId, await hashPassword(password), now]);
+      const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askPassword: async () => password, confirm: async () => true, askCode: async () => '12345' };
       const results = await Promise.allSettled([bootstrapOwner(options), bootstrapOwner(options)]);
       assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
       const [owners] = await pool.execute('SELECT user_id FROM platform_owner');

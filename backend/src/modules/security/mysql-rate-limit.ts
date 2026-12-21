@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 interface Counter extends RowDataPacket { attempts: number; expires_at: Date; }
-export type RateLimitScope = 'register-ip' | 'register-contact' | 'login-ip' | 'login-contact' | 'recovery-ip' | 'recovery-contact' | 'verify-ip' | 'verify-contact' | 'resend-flow' | 'email-send-ip' | 'email-send-user' | 'email-verify-ip' | 'email-verify-user' | 'recovery-verify-ip' | 'recovery-verify-flow' | 'recovery-reset-ip' | 'recovery-reset-grant' | 'google-ip' | 'email-add-ip' | 'email-add-user' | 'email-add-contact' | 'owner-email-send' | 'owner-email-verify';
+export type RateLimitScope = 'register-ip' | 'register-contact' | 'login-ip' | 'login-contact' | 'recovery-ip' | 'recovery-contact' | 'verify-ip' | 'verify-contact' | 'resend-flow' | 'email-send-ip' | 'email-send-user' | 'email-verify-ip' | 'email-verify-user' | 'recovery-verify-ip' | 'recovery-verify-flow' | 'recovery-reset-ip' | 'recovery-reset-grant' | 'google-ip' | 'email-add-ip' | 'email-add-user' | 'email-add-contact' | 'owner-email-send' | 'owner-email-verify' | 'owner-password';
 
 /** Shared fixed-window limiter. Do not expose contact-specific outcomes to public callers. */
 export async function consumeRateLimit(options: { pool: Pool; key: Buffer; scope: RateLimitScope; identifier: string; max: number; windowMs: number; now: Date }): Promise<boolean> {

@@ -5,12 +5,14 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { EmailProvider } from '../email/email-provider.js';
 import type { SmsProvider } from '../sms/sms-provider.js';
+import { verifyPassword } from './password.js';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
 import { digestChallengeCode, generateChallengeCode, matchesChallengeCode } from './challenge-code.js';
 
 type Type = 'email' | 'phone';
 interface Contact extends RowDataPacket { id: string; user_id: string; type: Type; value: string; normalized_value: Buffer; verified_at: Date | null; account_status: string; }
 interface Count extends RowDataPacket { count: number; }
+interface Credential extends RowDataPacket { password_hash: string; }
 export function normalizeOwnerIdentifier(input: string): { type: Type; value: string } | null {
   const value = input.trim().toLowerCase();
   if (value.includes('@')) return value.endsWith('@gmail.com') && !Joi.string().email({ tlds: { allow: false } }).max(254).required().validate(value).error ? { type: 'email', value } : null;
@@ -23,8 +25,8 @@ function eligible(rows: Contact[], selected: Contact): boolean {
     rows.some(c => c.type === 'phone' && c.verified_at && normalizeOwnerIdentifier(c.normalized_value.toString())?.type === 'phone');
 }
 /** CLI-only, in-memory challenge. No database transaction is held while awaiting an operator. */
-export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider; sms: SmsProvider; key: Buffer; rateKey: Buffer; identifier: string; askCode: () => Promise<string>; now?: () => Date }): Promise<void> {
-  const { pool, email, sms, key, rateKey, askCode } = options, now = options.now ?? (() => new Date());
+export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider; sms: SmsProvider; key: Buffer; rateKey: Buffer; identifier: string; askPassword: () => Promise<string>; confirm: () => Promise<boolean>; askCode: () => Promise<string>; now?: () => Date }): Promise<void> {
+  const { pool, email, sms, key, rateKey, askPassword, confirm, askCode } = options, now = options.now ?? (() => new Date());
   if (key.length < 32 || rateKey.length < 32 || key.equals(rateKey)) throw new Error('Invalid challenge keys.');
   const input = normalizeOwnerIdentifier(options.identifier);
   if (!input) throw new Error('Enter a valid Gmail or mobile number.');
@@ -33,6 +35,12 @@ export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider
   const [matches] = await pool.execute<Contact[]>("SELECT c.id, c.user_id, c.type, c.value, c.normalized_value, c.verified_at, u.account_status FROM user_contacts c JOIN users u ON u.id = c.user_id WHERE c.type = ? AND c.normalized_value = ? AND c.verified_at IS NOT NULL AND u.account_status = 'active'", [input.type, Buffer.from(input.value)]);
   const selected = matches[0];
   if (!selected || matches.length !== 1 || normalizeOwnerIdentifier(selected.value)?.value !== input.value) throw new Error('Eligible active account not found.');
+  if (!await consumeRateLimit({ pool, key: rateKey, scope: 'owner-password', identifier: selected.user_id, max: 10, windowMs: 900000, now: now() })) throw new Error('Too many password attempts; try later.');
+  const [credentials] = await pool.execute<Credential[]>('SELECT password_hash FROM password_credentials WHERE user_id = ?', [selected.user_id]);
+  const passwordHash = credentials[0]?.password_hash;
+  const password = await askPassword();
+  if (!passwordHash || !await verifyPassword(passwordHash, password)) throw new Error('Account password is invalid or not configured.');
+  if (!await confirm()) throw new Error('Owner bootstrap cancelled.');
   const [contacts] = await pool.execute<Contact[]>('SELECT id, user_id, type, value, normalized_value, verified_at FROM user_contacts WHERE user_id = ?', [selected.user_id]);
   if (!eligible(contacts, selected)) throw new Error('A verified Gmail and a verified mobile are both required.');
   const id = randomUUID(), code = input.type === 'email' ? generateChallengeCode() : TEMPORARY_PHONE_DELIVERY_CODE;
@@ -56,6 +64,8 @@ export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider
     try {
       const [users] = await db.execute<Contact[]>("SELECT id, account_status FROM users WHERE id = ? FOR UPDATE", [selected.user_id]);
       if (users[0]?.account_status !== 'active') throw new Error('Account no longer active.');
+      const [currentCredentials] = await db.execute<Credential[]>('SELECT password_hash FROM password_credentials WHERE user_id = ? FOR UPDATE', [selected.user_id]);
+      if (currentCredentials[0]?.password_hash !== passwordHash) throw new Error('Password changed; start again.');
       const [current] = await db.execute<Contact[]>('SELECT id, user_id, type, value, normalized_value, verified_at FROM user_contacts WHERE user_id = ? FOR UPDATE', [selected.user_id]);
       if (!eligible(current, selected)) throw new Error('Contacts changed; start again.');
       if (input.type === 'email' && now().getTime() >= expiry) throw new Error('Verification expired; start again.');
