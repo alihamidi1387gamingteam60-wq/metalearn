@@ -110,3 +110,32 @@ backend به‌صورت **یک برنامهٔ ماژولار** باقی می‌�
 - [Django Admin](https://docs.djangoproject.com/en/6.0/ref/contrib/admin/): پنل مدیریتی به‌عنوان ابزار داخلی، متمایز از کل frontend؛ الهام مفهومی، نه پیشنهاد تغییر فناوری پروژه.
 - [Microsoft: Architectural principles](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/architectural-principles): تفکیک مسئولیت‌ها و قراردادها برای نگهداری و تست‌پذیری.
 - [OWASP Authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html): deny-by-default و اعتبارسنجی دسترسی سمت سرور در هر درخواست.
+
+## ۱۰. هدف توسعهٔ قابل تست و استفادهٔ مجدد — ثبت درخواست کاربر
+
+هدف مشترک: طراحی و کامپوننت‌بندی حرفه‌ایِ قابلیت‌های مدیریت دسترسی مالک، CMS، LMS، رابط پنل پایه و مدیریت کاربران/معلمان و عملیات مدیریتی، به شکلی تست‌پذیر و تا حد عملی قابل استفادهٔ مجدد. Auth فعلی نیز حفظ و به‌تدریج توسعه داده شود. «قابل استفادهٔ مجدد» هدف طراحی است نه تضمین انتقال بدون تغییر؛ وابستگی‌ها، قراردادها، امنیت و adapterهای storage، identity و رسانه باید روشن باشند. اجزای مستقل صرفاً زمانی استخراج شوند که مرز و استفادهٔ واقعی داشته باشند، نه به قیمت پیچیدگی زودهنگام. مجوزها همچنان یک حوزهٔ مستقل‌اند و مشخصات آن‌ها بعداً با کاربر تعیین می‌شود.
+
+نام‌های پیشنهادی، نه ساختار نهایی یا قابلیت موجود:
+
+| نام | مسئولیت / جایگاه |
+|---|---|
+| Authentication & Session Management | احراز هویت، نشست، روش‌های ورود و بازیابی؛ موجود و در حال تکامل |
+| Authorization / Access Control | نقش، permission، scope و delegation؛ هسته محدود موجود، توسعه لازم |
+| Access Administration | صفحات و عملیات مجاز مدیریت نقش و مجوز شامل قابلیت‌های مالک، روی هسته authorization؛ پنل Owner جدا نیست |
+| User Management | فهرست و عملیات مجاز کاربران در پنل مدیریت؛ حذف، غیرفعال‌سازی و retention نیازمند تصمیم جدا |
+| Teacher Management | درخواست، پروفایل، بررسی و وضعیت مدرس |
+| Learner Workspace / Dashboard | layout و صفحات پنل پایه، مصرف‌کنندهٔ سرویس‌های حوزه‌ای؛ منطق مشترک دوره در LMS می‌ماند |
+| Teacher Workspace | رابط مدرس برای قابلیت‌های LMS و CMS مجاز |
+| Admin Workspace | layout و صفحات مشترک ادمین/مالک برای قابلیت‌های مجاز |
+| Learning Management / LMS | مدیریت دوره، درس، enrollment و یادگیری، با قابلیت‌های مناسب هر workspace |
+| Content Management / CMS | مدیریت محتوای مقاله و پادکست و workflow مربوط |
+| Media Management | بارگذاری، ذخیره و دسترسی فایل؛ مشترک با سیاست‌های منابع مختلف |
+| Website Management | چیدمان و تنظیمات مورد تأیید سایت، مستقل از منطق CMS و LMS |
+| Audit Logging | ثبت رویدادهای حساس با دسترسی محدود و بدون اسرار |
+| Support، Commerce، Notifications، Bookmarks، Roadmaps، Reporting | کاندیدهای دامنه‌ای؛ نیاز، حدود و زمان اجرای هرکدام تأیید نشده است |
+
+پنل یک **workspace و رابط کاربری Next.js با routeهای frontend** است، نه صرفاً تعدادی URL در backend. صفحات از طریق قرارداد API به Express درخواست می‌دهند. backend routeهای API، controller/service و policy را برای دسترسی به داده اجرا می‌کند؛ کامپوننت بصری React مرجع داده یا امنیت نیست. frontend و backend مستقل می‌مانند و هیچ فرضی دربارهٔ import مستقیم کد سرور به مرورگر نمی‌شود.
+
+بررسی فعلی: backend در `backend/src/modules/auth/` فایل‌های auth، routeها و serviceهای تفکیک‌شده دارد و `backend/src/app.ts` routeهایشان را ثبت می‌کند؛ frontend در `src/features/auth/` کامپوننت، API client و context دارد. بنابراین Auth **تا حدی ماژولار سازمان‌دهی شده**، اما صرف ساختار پوشه تضمین استقلال، قابلیت انتقال یا تست کامل نیست؛ ارزیابی عمیق‌تر پیش از بازآرایی لازم است. `backend/src/modules/authorization/authorization.ts` هستهٔ فعلیِ محدود مجوز است و مدل قابل تنظیم هنوز وجود ندارد. این ثبت، اجازهٔ بازنویسی auth یا پیاده‌سازی ماژول‌ها نیست.
+
+گام بعدی پیشنهادی: کاربر ساختار و قابلیت‌های مورد انتظار هر بخش و اولویت را مشخص کند؛ سپس با هم مسئولیت، مصرف‌کنندگان، مجوزها، داده، API، حالت‌های UI و معیار تست را برای اولین برش توافق کنیم. پیش از هر migration روی DB واقعی backup و تأیید لازم است.
