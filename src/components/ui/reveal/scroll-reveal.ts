@@ -27,7 +27,7 @@ function offsetOf(element: HTMLElement): number {
   const side = element.dataset.reveal || element.dataset.revealItem;
   if (side !== 'start' && side !== 'end') return 0;
   const rtl = document.documentElement.dir === 'rtl';
-  const distance = document.documentElement.clientWidth < 500 ? NARROW_DISTANCE : DISTANCE;
+  const distance = document.documentElement.clientWidth < 600 ? NARROW_DISTANCE : DISTANCE;
   return (side === 'start') === rtl ? distance : -distance;
 }
 

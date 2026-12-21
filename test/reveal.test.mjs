@@ -45,10 +45,14 @@ test('scroll reveal animates both entry and exit and cleans up', async () => {
   notify([{ target: el, isIntersecting: true }]);
   notify([{ target: el, isIntersecting: false }]);
   assert.equal(calls[5].frames[1].translate, '-6px 0');
-  document.documentElement.clientWidth = 500;
+  document.documentElement.clientWidth = 599;
   notify([{ target: el, isIntersecting: true }]);
   notify([{ target: el, isIntersecting: false }]);
-  assert.equal(calls[7].frames[1].translate, '-56px 0');
+  assert.equal(calls[7].frames[1].translate, '-6px 0');
+  document.documentElement.clientWidth = 600;
+  notify([{ target: el, isIntersecting: true }]);
+  notify([{ target: el, isIntersecting: false }]);
+  assert.equal(calls[9].frames[1].translate, '-56px 0');
   cleanup();
   assert.equal(disconnected, true);
 });
