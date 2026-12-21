@@ -68,7 +68,7 @@ export async function authPost<T>(path: string, body: unknown): Promise<T> {
   try { return await postOnce<T>(path, body); }
   catch (error) {
     // Only endpoints authenticated with access cookies are retried; never replay a login or one-use code.
-    if (!(path.startsWith('email/') || path.startsWith('contact/')) || !(error instanceof AuthApiError) || error.stage !== 'request' || error.status !== 401) throw error;
+    if (!(path.startsWith('email/') || path.startsWith('contact/') || path.startsWith('profile/')) || !(error instanceof AuthApiError) || error.stage !== 'request' || error.status !== 401) throw error;
     if (!await refreshSession()) throw error;
     return postOnce<T>(path, body);
   }

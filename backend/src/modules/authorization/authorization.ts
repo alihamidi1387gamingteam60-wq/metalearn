@@ -6,15 +6,15 @@ import type { AuthUser } from '../auth/password-login.js';
 import { isAdminPermission, type AdminPermission } from './catalog.js';
 
 export type Role = 'user' | 'teacher' | 'admin' | 'owner';
-export type Permission = 'profile:read' | 'email:manage' | 'contact:manage';
+export type Permission = 'profile:read' | 'profile:update' | 'email:manage' | 'contact:manage';
 export interface Principal { user: AuthUser; sessionId: string; expiresAt: Date; roles: Role[]; }
 export type PrincipalResolver = (token: string) => Promise<Principal | null>;
 interface RoleRow extends RowDataPacket { role_id: string; }
 
 /** Explicit minimum grants only. Admin/owner do not imply teacher or other roles. */
 const rolePermissions: Readonly<Record<Role, readonly Permission[]>> = {
-  user: ['profile:read', 'email:manage', 'contact:manage'],
-  teacher: ['profile:read', 'email:manage', 'contact:manage'],
+  user: ['profile:read', 'profile:update', 'email:manage', 'contact:manage'],
+  teacher: ['profile:read', 'profile:update', 'email:manage', 'contact:manage'],
   admin: [],
   owner: []
 };

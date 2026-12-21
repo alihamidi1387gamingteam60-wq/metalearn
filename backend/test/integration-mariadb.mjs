@@ -18,6 +18,7 @@ import { createAccessManagement } from '../dist/modules/authorization/access-man
 import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
+import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
@@ -99,6 +100,18 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('profile changes affect only the authenticated active account', async () => {
+      const user = randomUUID(), other = randomUUID(), session = randomUUID(), now = new Date();
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Before name', 'active'), (?, 'Other name', 'active')", [user, other]);
+      await pool.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [session, user, now, new Date(now.getTime() + 60000)]);
+      const writer = createProfileWriter(pool);
+      assert.equal(await writer.updateName(other, session, 'Wrong target'), false);
+      assert.equal(await writer.updateName(user, session, 'Updated name'), true);
+      const [[row]] = await pool.execute('SELECT display_name FROM users WHERE id=?', [user]);
+      assert.equal(row.display_name, 'Updated name');
+      await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?", [session]);
+      assert.equal(await writer.updateName(user, session, 'After revoke'), false);
     });
     await t.test('the shared fixed-window limiter is atomic under concurrent calls', async () => {
       const key = Buffer.alloc(32, 9), now = new Date();

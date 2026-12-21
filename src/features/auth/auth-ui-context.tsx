@@ -18,6 +18,8 @@ export interface AuthUIProfile {
 
 interface AuthUIContextValue {
   isSignedIn: boolean;
+  sessionStatus: 'loading' | 'ready' | 'error';
+  retrySession: () => void;
   profile: AuthUIProfile;
   setAuthenticatedUser: (user: AuthUser) => void;
   clearAuthenticatedUser: () => void;
@@ -40,26 +42,43 @@ const AuthUIContext = createContext<AuthUIContextValue | null>(null);
 /** Session state is hydrated from the backend, never inferred from form inputs. */
 export function AuthUIProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(false);
+  const [sessionStatus, setSessionStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [profile, setProfile] = useState<AuthUIProfile>(EMPTY_PROFILE);
   const modalFromAppRef = useRef(false);
   const authGeneration = useRef(0);
   const setAuthenticatedUser = useCallback((user: AuthUser) => {
     authGeneration.current += 1;
     setIsSignedIn(true);
+    setSessionStatus('ready');
     setProfile({ roles: user.roles ?? [], fullName: user.displayName, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
-  useEffect(() => {
-    let active = true;
+  const retrySession = useCallback(() => {
     const generation = authGeneration.current;
+    setSessionStatus('loading');
     void currentUser().then(user => {
-      if (active && user && generation === authGeneration.current) setAuthenticatedUser(user);
-    }).catch(() => { /* Backend is unavailable; never fabricate an authenticated state. */ });
+      if (generation !== authGeneration.current) return;
+      if (user) setAuthenticatedUser(user);
+      else setSessionStatus('ready');
+    }).catch(() => {
+      if (generation === authGeneration.current) setSessionStatus('error');
+    });
+  }, [setAuthenticatedUser]);
+  useEffect(() => {
+    // The generation guard prevents stale hydration from overwriting a newer login/logout.
+    const generation = authGeneration.current;
+    let active = true;
+    void currentUser().then(user => {
+      if (!active || generation !== authGeneration.current) return;
+      if (user) setAuthenticatedUser(user);
+      else setSessionStatus('ready');
+    }).catch(() => { if (active && generation === authGeneration.current) setSessionStatus('error'); });
     return () => { active = false; };
   }, [setAuthenticatedUser]);
 
   const clearAuthenticatedUser = useCallback(() => {
     authGeneration.current += 1;
     setIsSignedIn(false);
+    setSessionStatus('ready');
     setProfile(EMPTY_PROFILE);
   }, []);
 
@@ -100,6 +119,8 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthUIContextValue>(() => ({
     isSignedIn,
+    sessionStatus,
+    retrySession,
     profile,
     setAuthenticatedUser,
     clearAuthenticatedUser,
@@ -112,6 +133,8 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     isSignedIn,
     markModalOpenedInApp,
     profile,
+    retrySession,
+    sessionStatus,
     setAuthenticatedUser,
     signOut
   ]);
