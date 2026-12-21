@@ -100,7 +100,7 @@ body:has(.dashboard-gate) .site-header {
 }
 .dashboard-user__identity strong {
   overflow: hidden;
-  font-size: 13px;
+  font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -108,8 +108,8 @@ body:has(.dashboard-gate) .site-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #9caf9f;
-  font-size: 9px;
+  color: #afc6b3;
+  font-size: 12px;
 }
 .dashboard-nav {
   margin-top: 16px;
@@ -121,14 +121,15 @@ body:has(.dashboard-gate) .site-header {
   align-items: center;
   gap: 11px;
   width: 100%;
-  min-height: 43px;
-  padding: 0 12px;
+  min-height: 48px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 11px;
   background: transparent;
-  color: #b0aeb0;
+  color: #d0ced0;
   font: inherit;
-  font-size: 12px;
+  font-size: 15px;
+  line-height: 1.6;
   text-align: start;
   text-decoration: none;
 }
@@ -166,12 +167,12 @@ body:has(.dashboard-gate) .site-header {
 }
 .dashboard-nav__item--disabled {
   cursor: not-allowed;
-  opacity: 0.62;
+  opacity: 0.85;
 }
 .dashboard-nav__item small {
   margin-inline-start: auto;
-  color: #929099;
-  font-size: 9px;
+  color: #aaa8b0;
+  font-size: 11px;
 }
 .dashboard-sidebar__bottom {
   margin-top: 16px;
@@ -598,7 +599,7 @@ body:has(.dashboard-gate) .site-header {
 }
 @media (max-width: 1000px) {
   .dashboard-grid {
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
     gap: 15px;
   }
   .dashboard-cards {
@@ -861,7 +862,7 @@ body:has(.dashboard-page) #siteSettings { display: none; }
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     width: 100%; min-height: 44px; padding: 8px 12px; margin-top: 8px;
     border: 1px solid #ffffff18; border-radius: 10px; background: #ffffff08;
-    color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-align: start;
+    color: var(--text); font: inherit; font-size: 15px; font-weight: 600; text-align: start;
     cursor: pointer;
   }
   .dashboard-menu-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -908,7 +909,7 @@ body:has(.dashboard-page) #siteSettings { display: none; }
 }
 @media (max-width: 360px) {
   .dashboard-page, .dashboard-gate { padding-inline: 12px; }
-  .dashboard-nav__item { font-size: 11px; }
+  .dashboard-nav__item { font-size: 14px; }
   .dashboard-profile-card { padding: 14px; }
   .dashboard-gate__card { padding: 24px 18px; }
 }
