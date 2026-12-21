@@ -208,20 +208,6 @@ body:has(.dashboard-gate) .site-header {
   font-size: 12px;
   line-height: 1.9;
 }
-.dashboard-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 700;
-}
-.dashboard-eyebrow i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
 .dashboard-hero {
   position: relative;
   min-height: 252px;

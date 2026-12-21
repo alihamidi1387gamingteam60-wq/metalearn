@@ -108,9 +108,6 @@ export function DashboardProfile() {
     <>
       <div className="dashboard-heading">
         <div>
-          <span className="dashboard-eyebrow">
-            <i /> {fa ? 'تنظیمات حساب' : 'ACCOUNT SETTINGS'}
-          </span>
           <h1>{fa ? 'پروفایل من' : 'My profile'}</h1>
           <p>
             {fa
@@ -120,15 +117,6 @@ export function DashboardProfile() {
         </div>
       </div>
       <section className="dashboard-profile-card">
-        <div className="dashboard-profile-card__heading">
-          <div>
-            <h2>{fa ? 'اطلاعات شخصی' : 'Personal details'}</h2>
-            <p>{fa ? 'جزئیاتی که مربوط به حساب تو هستند.' : 'Details associated with your account.'}</p>
-          </div>
-          <span className="dashboard-profile-card__icon">
-            <DashboardIcon name="user" />
-          </span>
-        </div>
         <div className="dashboard-avatar-row">
           <span className="dashboard-avatar-large">
             <DashboardIcon name="user" />
