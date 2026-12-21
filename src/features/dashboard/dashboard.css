@@ -109,17 +109,8 @@ body:has(.dashboard-gate) .site-header {
   color: #9caf9f;
   font-size: 9px;
 }
-.dashboard-sidebar__label {
-  display: flex;
-  justify-content: space-between;
-  padding: 22px 10px 10px;
-  color: #858389;
-  font-size: 10px;
-}
-.dashboard-sidebar__label span {
-  color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
 .dashboard-nav {
+  margin-top: 16px;
   display: grid;
   gap: 4px;
 }
@@ -642,9 +633,6 @@ body:has(.dashboard-gate) .site-header {
   }
   .dashboard-user {
     padding: 8px 7px 13px;
-  }
-  .dashboard-sidebar__label {
-    padding: 13px 7px 8px;
   }
   .dashboard-nav {
     display: flex;

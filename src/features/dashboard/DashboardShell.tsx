@@ -16,7 +16,7 @@ const navigation: { icon: DashboardIconName; fa: string; en: string; href?: stri
   { icon: 'map', fa: 'رودمپ‌های من', en: 'My roadmaps' },
   { icon: 'wallet', fa: 'کیف پول من', en: 'My wallet' },
   { icon: 'orders', fa: 'سفارش‌های من', en: 'My orders' },
-  { icon: 'ticket', fa: 'تیکت‌های من', en: 'My tickets' },
+  { icon: 'ticket', fa: 'تیکت‌های من', en: 'My tickets', href: '/dashboard/tickets' },
   { icon: 'user', fa: 'پروفایل', en: 'Profile', href: '/dashboard/profile' },
   { icon: 'shield', fa: 'امنیت', en: 'Security' },
 ];
@@ -101,10 +101,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                   {fa ? 'حساب فعال' : 'Active account'}
                 </small>
               </div>
-            </div>
-            <div className="dashboard-sidebar__label">
-              {fa ? 'منوی کاربری' : 'YOUR MENU'}
-              <span>✦</span>
             </div>
             <nav className="dashboard-nav" aria-label={fa ? 'منوی پنل کاربری' : 'Account dashboard navigation'}>
               {navigation.map((item) =>

@@ -60,6 +60,15 @@ export function DashboardOverview() {
         </div>
         <p className="dashboard-recent__empty">{fa ? 'دوره‌ای برای نمایش وجود ندارد.' : 'There are no courses to display.'}</p>
       </section>
+      <section className="dashboard-recent" aria-labelledby="dashboard-tickets-title">
+        <div className="dashboard-recent__heading">
+          <h2 id="dashboard-tickets-title">{fa ? 'تیکت‌های من' : 'My tickets'}</h2>
+          <Link href="/dashboard/tickets" className="dashboard-recent__link" aria-label={fa ? 'رفتن به تیکت‌های من' : 'Go to my tickets'} title={fa ? 'تیکت‌های من' : 'My tickets'}>
+            <DashboardIcon name="arrow" />
+          </Link>
+        </div>
+        <p className="dashboard-recent__empty">{fa ? 'تیکتی برای نمایش وجود ندارد.' : 'There are no tickets to display.'}</p>
+      </section>
     </>
   );
 }
