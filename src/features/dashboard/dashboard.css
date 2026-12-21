@@ -388,17 +388,6 @@ body:has(.dashboard-gate) .site-header {
   right: 18%;
   font-size: 18px;
 }
-.dashboard-hero__coordinates {
-  position: absolute;
-  bottom: 18px;
-  left: 18px;
-  color: #c6bb865e;
-  font:
-    8px/1.6 Arial,
-    sans-serif;
-  letter-spacing: 0.15em;
-  direction: ltr;
-}
 .dashboard-section {
   margin-top: 31px;
 }
@@ -753,9 +742,6 @@ body:has(.dashboard-gate) .site-header {
   .dashboard-hero__orb svg {
     width: 35px;
     height: 35px;
-  }
-  .dashboard-hero__coordinates {
-    display: none;
   }
   .dashboard-profile-prompt {
     flex-wrap: wrap;

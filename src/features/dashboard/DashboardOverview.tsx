@@ -43,19 +43,6 @@ export function DashboardOverview() {
   const fa = language === 'fa';
   return (
     <>
-      <div className="dashboard-heading">
-        <div>
-          <span className="dashboard-eyebrow">
-            <i /> {fa ? 'پیشخوان شما' : 'YOUR DASHBOARD'}
-          </span>
-          <h1>{fa ? 'پنل کاربری' : 'Your dashboard'}</h1>
-          <p>
-            {fa
-              ? 'همه چیز برای ادامه مسیر یادگیری، یک‌جا کنار تو.'
-              : 'Everything you need for your learning journey, in one place.'}
-          </p>
-        </div>
-      </div>
       <section className="dashboard-hero">
         <div className="dashboard-hero__content">
           <span className="dashboard-hero__tag">
@@ -85,13 +72,6 @@ export function DashboardOverview() {
           </span>
           <span className="dashboard-hero__spark dashboard-hero__spark--one">✳</span>
           <span className="dashboard-hero__spark dashboard-hero__spark--two">✦</span>
-          <span className="dashboard-hero__coordinates">
-            LEARN
-            <br />
-            GROW
-            <br />
-            REPEAT.
-          </span>
         </div>
       </section>
       <section className="dashboard-section">
