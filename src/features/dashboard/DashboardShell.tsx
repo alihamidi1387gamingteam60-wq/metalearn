@@ -86,9 +86,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <Link href="/">{fa ? 'خانه' : 'Home'}</Link>
           <span>/</span>
           <span>{fa ? 'پنل کاربری' : 'Dashboard'}</span>
-          <span className="dashboard-breadcrumb__end">
-            {fa ? 'فضای یادگیری شما' : 'YOUR LEARNING SPACE'} <i />
-          </span>
         </div>
         <div className="dashboard-grid">
           <aside className="dashboard-sidebar">
@@ -150,12 +147,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           </aside>
           <div className="dashboard-main">{children}</div>
-        </div>
-        <div className="dashboard-footer">
-          <span>
-            META LEARN <b>✦</b> ACADEMY
-          </span>
-          <span>{fa ? 'برای مسیر یادگیری تو ساخته شده' : 'MADE FOR YOUR LEARNING JOURNEY'}</span>
         </div>
       </div>
     </main>

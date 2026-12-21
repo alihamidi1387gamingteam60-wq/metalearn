@@ -172,11 +172,6 @@ export function DashboardProfile() {
           </span>
         </div>
         <ProfileEmailCard />
-        <p className="dashboard-contact-note">
-          {fa
-            ? 'توجه: وضعیت شماره همراه در محیط فعلی به معنی اثبات واقعی مالکیت آن نیست.'
-            : 'Note: the phone status in this environment does not prove ownership.'}
-        </p>
       </section>
     </>
   );
