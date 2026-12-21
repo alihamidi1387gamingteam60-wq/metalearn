@@ -4,9 +4,11 @@ import { Icon } from '@/components/ui/icon/Icon';
 export function AccountAvatar({
   avatarId,
   avatarPhotoKey = null,
+  loading = 'lazy',
 }: {
   avatarId: number | null;
   avatarPhotoKey?: string | null;
+  loading?: 'eager' | 'lazy';
 }) {
   if (
     avatarPhotoKey &&
@@ -21,6 +23,7 @@ export function AccountAvatar({
         width={96}
         height={96}
         unoptimized
+        loading={loading}
         className="account-avatar-image"
       />
     );
@@ -34,6 +37,7 @@ export function AccountAvatar({
       alt=""
       width={96}
       height={96}
+      loading={loading}
       className="account-avatar-image"
     />
   ) : (

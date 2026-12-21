@@ -112,6 +112,7 @@ function AvatarSelector() {
           <AccountAvatar
             avatarId={profile.avatarId}
             avatarPhotoKey={profile.avatarPhotoKey}
+            loading="eager"
           />
         </span>
         <div>
@@ -166,7 +167,7 @@ function AvatarSelector() {
               disabled={busy}
               aria-label={fa ? `آواتار ${id}` : `Avatar ${id}`}
             />
-            <AccountAvatar avatarId={id} />
+            <AccountAvatar avatarId={id} loading="eager" />
           </label>
         ))}
       </div>

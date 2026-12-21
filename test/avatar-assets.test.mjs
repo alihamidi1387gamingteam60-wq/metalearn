@@ -12,3 +12,15 @@ test('the eight local avatar choices are valid PNG files with positive dimension
     assert.ok(image.readUInt32BE(16) > 0 && image.readUInt32BE(20) > 0, `${name} has valid dimensions`);
   }
 });
+
+test('visible avatars load eagerly while the shared component defaults to lazy loading', async () => {
+  const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+  const avatar = await read('../src/components/ui/avatar/AccountAvatar.tsx');
+  assert.match(avatar, /loading = 'lazy'/);
+  assert.equal((avatar.match(/loading=\{loading\}/g) ?? []).length, 2);
+  const profile = await read('../src/features/dashboard/DashboardProfile.tsx');
+  assert.match(profile, /avatarPhotoKey=\{profile\.avatarPhotoKey\}\s+loading="eager"/);
+  assert.match(profile, /<AccountAvatar avatarId=\{id\} loading="eager"/);
+  const shell = await read('../src/features/dashboard/DashboardShell.tsx');
+  assert.match(shell, /<AccountAvatar[^>]*loading="eager"/);
+});
