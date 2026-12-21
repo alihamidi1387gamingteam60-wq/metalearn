@@ -24,6 +24,11 @@
 /* The theme colours (--page-bg, --accent, --visual-accent, --accent-secondary, --crystal, --energy-accent, --line) are not here: they come from features/theme/themes.ts, painted on <html> by the root layout. */
 :root{color-scheme:dark;--page-container:1210px;--page-container-gap:18px;--education-label:#fff;--text:#fff;--muted:#aab7ca}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{position:relative;isolation:isolate;min-height:100vh;margin:0;overflow-x:hidden;background:var(--page-bg);color:var(--text);font-family:var(--font-body);transition:background .4s,color .3s}button,a,input{font:inherit}button{color:inherit}a,a:hover,a:focus-visible{text-decoration:none}#cursorField{position:fixed;z-index:-1;inset:0;width:100%;height:100%;pointer-events:none}
+/* Interactive controls use the native pointer; disabled and drag surfaces keep their own cursors. */
+:where(button:not(:disabled):not([aria-disabled="true"]), a[href]:not([aria-disabled="true"]), input:is([type="button"], [type="submit"], [type="reset"]):not(:disabled):not([aria-disabled="true"]), [role="button"]:not([aria-disabled="true"]), [role="link"]:not([aria-disabled="true"])) {
+  cursor: pointer;
+}
+
 /* Keep the native page scrollbar usable while matching the active theme. */
 html {
   scrollbar-width: thin;
