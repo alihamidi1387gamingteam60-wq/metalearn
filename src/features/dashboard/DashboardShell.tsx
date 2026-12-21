@@ -12,7 +12,7 @@ import './dashboard.css';
 
 const navigation: { icon: DashboardIconName; fa: string; en: string; href?: string }[] = [
   { icon: 'home', fa: 'پیشخوان', en: 'Overview', href: '/dashboard' },
-  { icon: 'book', fa: 'دوره‌های من', en: 'My courses' },
+  { icon: 'book', fa: 'دوره‌های من', en: 'My courses', href: '/dashboard/courses' },
   { icon: 'map', fa: 'رودمپ‌های من', en: 'My roadmaps' },
   { icon: 'wallet', fa: 'کیف پول من', en: 'My wallet' },
   { icon: 'orders', fa: 'سفارش‌های من', en: 'My orders' },

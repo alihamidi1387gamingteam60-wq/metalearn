@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon, type DashboardIconName } from './dashboard-icons';
 
@@ -49,6 +50,15 @@ export function DashboardOverview() {
             <strong aria-label={fa ? 'صفر نمایشی؛ آمار واقعی هنوز آماده نیست' : 'Placeholder zero; actual statistics are not available yet'}>0</strong>
           </div>
         ))}
+      </section>
+      <section className="dashboard-recent" aria-labelledby="dashboard-recent-title">
+        <div className="dashboard-recent__heading">
+          <h2 id="dashboard-recent-title">{fa ? 'اخیراً مشاهده‌شده' : 'Recently viewed'}</h2>
+          <Link href="/dashboard/courses" className="dashboard-recent__link" aria-label={fa ? 'رفتن به دوره‌های من' : 'Go to my courses'} title={fa ? 'دوره‌های من' : 'My courses'}>
+            <DashboardIcon name="arrow" />
+          </Link>
+        </div>
+        <p className="dashboard-recent__empty">{fa ? 'دوره‌ای برای نمایش وجود ندارد.' : 'There are no courses to display.'}</p>
       </section>
     </>
   );
