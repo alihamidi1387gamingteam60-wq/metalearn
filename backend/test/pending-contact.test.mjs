@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';
+
+function fixture({ owned = [], claimed = [], sessionUser = 'u', conflictOnInsert = false } = {}) {
+  let pending; const calls = [], sent = [];
+  const connection = {
+    async beginTransaction() { calls.push('begin'); }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {},
+    async execute(sql, args) {
+      calls.push([sql, args]);
+      if (sql.startsWith('SELECT attempts')) return [[{ attempts: 1 }], []];
+      if (sql.startsWith('SELECT s.user_id')) return [sessionUser ? [{ user_id: sessionUser }] : [], []];
+      if (sql.startsWith('SELECT id, normalized_value')) return [owned, []];
+      if (sql.startsWith('SELECT user_id FROM user_contacts')) return [claimed, []];
+      if (sql.startsWith('SELECT p.id')) return [pending && pending.user_id === args[0] && pending.type === args[1] ? [pending] : [], []];
+      if (sql.startsWith('INSERT INTO pending_contacts')) pending = { id: args[0], user_id: args[1], type: args[2], value: args[3], normalized_value: args[4], code_digest: args[5], expires_at: args[6], attempts_count: 0 };
+      if (sql.startsWith('UPDATE pending_contacts SET attempts_count')) pending.attempts_count++;
+      if (sql.startsWith('INSERT INTO user_contacts')) { if (conflictOnInsert) { const e = new Error('duplicate'); e.code = 'ER_DUP_ENTRY'; throw e; } owned.push({ id: args[0], normalized_value: args[4], verified_at: args[5] }); }
+      if (sql.startsWith('DELETE FROM pending_contacts')) pending = undefined;
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+  const pool = { async getConnection() { return connection; } };
+  const email = { async sendVerificationCode(to, code) { sent.push([to, code]); } }, sms = { async sendVerificationCode(to, code) { sent.push([to, code]); } };
+  return { service: createPendingContactService(pool, email, sms, Buffer.alloc(32, 1), Buffer.alloc(32, 2)), calls, sent, owned };
+}
+
+test('email candidate stays outside user contacts until verified and is bound to its user', async () => {
+  const { service, calls, sent, owned } = fixture();
+  assert.equal(await service.start('u', 's', 'email', 'Person@example.test', 'ip'), 'accepted');
+  assert.equal(owned.length, 0); assert.equal(sent.length, 1);
+  assert.equal(await service.verify('other', 'email', sent[0][1], 'ip'), false);
+  assert.equal(await service.verify('u', 'email', '000000' === sent[0][1] ? '000001' : '000000', 'ip'), false);
+  assert.equal(owned.length, 0);
+  assert.equal(await service.verify('u', 'email', sent[0][1], 'ip'), true);
+  assert.equal(owned.length, 1); assert.ok(owned[0].verified_at instanceof Date);
+  assert.equal(await service.verify('u', 'email', sent[0][1], 'ip'), false);
+  assert.ok(calls.some(call => Array.isArray(call) && call[0].startsWith('DELETE FROM pending_contacts')));
+});
+
+test('existing or conflicting contact never sends or transfers to another user', async () => {
+  const existing = fixture({ claimed: [{ user_id: 'other' }] });
+  assert.equal(await existing.service.start('u', 's', 'email', 'person@example.test', 'ip'), 'accepted');
+  assert.equal(existing.sent.length, 0);
+  assert.equal(existing.calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO pending_contacts')), false);
+  const raced = fixture({ conflictOnInsert: true });
+  await raced.service.start('u', 's', 'email', 'person@example.test', 'ip');
+  assert.equal(await raced.service.verify('u', 'email', raced.sent[0][1], 'ip'), false);
+  assert.equal(raced.owned.length, 0); assert.ok(raced.calls.includes('rollback'));
+});
+
+test('contact addition requires a recent matching session', async () => {
+  const { service, sent } = fixture({ sessionUser: 'other' });
+  assert.equal(await service.start('u', 's', 'email', 'person@example.test', 'ip'), 'reauth');
+  assert.equal(sent.length, 0);
+});
+
+test('phone contact is committed only to the authenticated user after the current confirmation flow', async () => {
+  const { service, sent, owned } = fixture();
+  assert.equal(await service.start('u', 's', 'phone', '09121234567', 'ip'), 'accepted');
+  assert.equal(owned.length, 0); assert.equal(sent.length, 1);
+  assert.equal(await service.verify('other', 'phone', '12345', 'ip'), false);
+  assert.equal(await service.verify('u', 'phone', '00000', 'ip'), false);
+  assert.equal(await service.verify('u', 'phone', '12345', 'ip'), true);
+  assert.equal(owned.length, 1);
+});

@@ -32,3 +32,9 @@ test('suspended users cannot verify and challenge consumption is rolled back', a
   await assert.rejects(verifyContact(params));
   assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
 });
+test('failure issuing a session rolls back contact verification and activation', async () => {
+  const { params, calls } = setup();
+  params.onVerified = async () => { throw new Error('session insert failed'); };
+  await assert.rejects(verifyContact(params), /session insert failed/);
+  assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
+});

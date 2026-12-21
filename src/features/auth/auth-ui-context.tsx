@@ -2,13 +2,16 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { authPost, currentUser, type AuthUser } from './auth-api';
+import { authPost, currentUser, type AuthRole, type AuthUser } from './auth-api';
+import { createSessionRevalidator } from './session-revalidator';
 
 export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verified';
 
 export interface AuthUIProfile {
+  roles: AuthRole[];
   fullName: string;
   phone: string;
+  phoneVerified: boolean;
   email: string;
   emailStatus: EmailVerificationState;
 }
@@ -24,8 +27,10 @@ interface AuthUIContextValue {
 }
 
 const EMPTY_PROFILE: AuthUIProfile = {
+  roles: [],
   fullName: '',
   phone: '',
+  phoneVerified: false,
   email: '',
   emailStatus: 'none'
 };
@@ -41,7 +46,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
   const setAuthenticatedUser = useCallback((user: AuthUser) => {
     authGeneration.current += 1;
     setIsSignedIn(true);
-    setProfile({ fullName: user.displayName, phone: user.phone ?? '', email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
+    setProfile({ roles: user.roles ?? [], fullName: user.displayName, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
   useEffect(() => {
     let active = true;
@@ -57,6 +62,26 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     setIsSignedIn(false);
     setProfile(EMPTY_PROFILE);
   }, []);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    const monitor = createSessionRevalidator({
+      check: currentUser,
+      generation: () => authGeneration.current,
+      onUser: setAuthenticatedUser,
+      onInvalid: clearAuthenticatedUser
+    });
+    const checkVisible = () => { if (document.visibilityState === 'visible') void monitor.check(); };
+    window.addEventListener('focus', checkVisible);
+    document.addEventListener('visibilitychange', checkVisible);
+    const timer = window.setInterval(checkVisible, 30_000);
+    return () => {
+      monitor.stop();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkVisible);
+      document.removeEventListener('visibilitychange', checkVisible);
+    };
+  }, [isSignedIn, setAuthenticatedUser, clearAuthenticatedUser]);
 
   const signOut = useCallback(async () => {
     await authPost('logout', {});

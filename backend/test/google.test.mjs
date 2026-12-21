@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
 import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
 
+const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
+
 test('Google routes use fixed return targets, host-only cookies and generic failures', async () => {
   const calls = [];
   const service = {
     async start() { return { token: 'T'.repeat(43), url: 'https://accounts.google.com/o/oauth2/v2/auth?state=state' }; },
     async callback(token, state, query) { calls.push([token, state, query.get('code')]); return state === 'good' ? { token: 'session-secret', expiresAt: new Date(Date.now() + 60000) } : null; }
   };
-  const server = createApp(['http://localhost:3000'], { secureCookies: true, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
+  const server = createApp(['http://localhost:3000'], { accessTokens, secureCookies: true, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
@@ -54,7 +56,7 @@ test('Google service binds one-use state and does not link equal email or fabric
     async authorization(state) { startedState = state; return 'https://accounts.google.com/auth'; },
     async exchange(url, state, nonce, verifier) { assert.equal(url.origin, 'http://localhost:4000'); assert.equal(state, startedState); assert.equal(nonce, flow.nonce); assert.equal(verifier, flow.verifier); return { sub: 'google-subject', name: 'Test', email: 'person@example.test', email_verified: true }; }
   };
-  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', undefined, 'v1');
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), provider, 'http://localhost:4000/api/v1/auth/google/callback', undefined);
   const started = await service.start('127.0.0.1');
   const bad = new URLSearchParams({ state: 'A'.repeat(43), code: 'code' });
   assert.equal(await service.callback(started.token, bad.get('state'), bad), null);
@@ -62,14 +64,12 @@ test('Google service binds one-use state and does not link equal email or fabric
   const result = await service.callback(started.token, startedState, query);
   assert.ok(result.pendingToken);
   assert.equal(calls.some(([sql]) => sql.startsWith('INSERT INTO users')), false);
-  assert.equal(await service.complete(result.pendingToken, false, 'v1'), null);
-  assert.equal(await service.complete(result.pendingToken, true, 'old'), null);
-  const session = await service.complete(result.pendingToken, true, 'v1');
-  assert.equal(await service.complete(result.pendingToken, true, 'v1'), null);
+  assert.equal(await service.complete(result.pendingToken, false), null);
+  const session = await service.complete(result.pendingToken, true);
+  assert.equal(await service.complete(result.pendingToken, true), null);
   assert.equal(session.userId, id); assert.match(session.token, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.callback(started.token, startedState, query), null);
   assert.equal(calls.some(([sql]) => sql.includes('INSERT INTO user_contacts')), false);
-  assert.equal(calls.filter(([sql]) => sql.includes('INSERT INTO user_consents')).length, 1);
 });
 
 test('Google diagnostics expose only fixed stages and never callback secrets', async () => {
@@ -117,10 +117,10 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
   const service = {
     async start() { return null; },
     async callback() { return { pendingToken: 'P'.repeat(43) }; },
-    async complete(token, accepted, version) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); assert.equal(version, 'v1'); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
+    async complete(token, accepted) { completions++; assert.equal(token, 'P'.repeat(43)); assert.equal(accepted, true); return { token: 'session-token', expiresAt: new Date(Date.now() + 60000) }; }
   };
   const origin = 'http://localhost:3000';
-  const server = createApp([origin], { google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
+  const server = createApp([origin], { accessTokens, google: { service, frontendOrigin: origin } }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
@@ -133,9 +133,66 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
     const csrfCookie = csrf.headers.get('set-cookie').split(';')[0];
     const csrfToken = (await csrf.json()).data.csrfToken;
     const headers = { Origin: origin, 'Content-Type': 'application/json', Cookie: `${pending.split(';')[0]}; ${csrfCookie}`, 'X-CSRF-Token': csrfToken };
-    const denied = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: false, termsVersion: 'v1' }) });
+    const denied = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: false }) });
     assert.equal(denied.status, 400); assert.equal(completions, 0);
-    const ok = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: true, termsVersion: 'v1' }) });
+    const ok = await fetch(`${root}/google/complete`, { method: 'POST', headers, body: JSON.stringify({ termsAccepted: true }) });
     assert.equal(ok.status, 200); assert.match(ok.headers.get('set-cookie'), /metalearn-session=/); assert.equal(completions, 1);
   } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});
+
+test('only provider-verified Gmail can become an automatic verified contact', async () => {
+  const { verifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  assert.equal(verifiedGoogleGmail('Person@GMAIL.COM', true), 'person@gmail.com');
+  assert.equal(verifiedGoogleGmail('person@gmail.com', 1), 'person@gmail.com');
+  assert.equal(verifiedGoogleGmail('person@gmail.com', false), null);
+  assert.equal(verifiedGoogleGmail('person@example.test', true), null);
+  assert.equal(verifiedGoogleGmail('person@gmail.com.evil.test', true), null);
+  assert.equal(verifiedGoogleGmail(null, true), null);
+});
+
+test('Google Gmail promotion is limited to its own account and never transfers contacts on conflict', async () => {
+  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  let conflict = false, ownContacts = []; const calls = [];
+  const connection = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
+    calls.push([sql, args]);
+    if (sql.startsWith('SELECT id FROM users')) return [[{ id: 'u' }], []];
+    if (sql.startsWith('SELECT id, normalized_value')) return [ownContacts, []];
+    if (sql.startsWith('INSERT INTO user_contacts') && conflict) { const e = new Error('duplicate'); e.code = 'ER_DUP_ENTRY'; throw e; }
+    return [{ affectedRows: 1 }, []];
+  } };
+  const pool = { async getConnection() { return connection; } };
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.ok(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts') && call[1][1] === 'u'));
+  calls.length = 0; conflict = true;
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.ok(calls.includes('rollback'));
+  calls.length = 0; ownContacts = [{ id: 'own', normalized_value: Buffer.from('different@example.com'), verified_at: new Date() }];
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@gmail.com', true);
+  assert.equal(calls.some(call => Array.isArray(call) && /^(INSERT|UPDATE) user_contacts/.test(call[0])), false);
+  calls.length = 0;
+  await attachVerifiedGoogleGmail(pool, 'u', 'person@example.com', true);
+  assert.equal(calls.length, 0);
+});
+
+test('new Google account stores only authoritative verified Gmail and rejects collisions atomically', async () => {
+  let row, conflict = false; const calls = [];
+  const db = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
+    calls.push([sql, args]);
+    if (sql.startsWith('SELECT subject')) return [[row], []];
+    if (sql.startsWith('SELECT u.account_status')) return [[{ account_status: 'active' }], []];
+    if (sql.startsWith('INSERT INTO user_contacts') && conflict) { const e = new Error('conflict'); e.code = 'ER_DUP_ENTRY'; throw e; }
+    return [{ affectedRows: 1 }, []];
+  } };
+  const pool = { async getConnection() { return db; } };
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), {}, 'http://localhost:4000/api/v1/auth/google/callback');
+  row = { subject: Buffer.from('sub'), display_name: 'Google user', email: 'Owner@Gmail.com', email_verified: 1 };
+  assert.ok(await service.complete('A'.repeat(43), true));
+  const insert = calls.find(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts'));
+  assert.ok(insert); assert.equal(insert[1][2], 'owner@gmail.com'); assert.ok(insert[1][4] instanceof Date);
+  calls.length = 0; conflict = true;
+  assert.equal(await service.complete('A'.repeat(43), true), null); assert.ok(calls.includes('rollback'));
+  assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO auth_sessions')), false);
+  calls.length = 0; conflict = false; row.email = 'person@external.example';
+  assert.ok(await service.complete('A'.repeat(43), true));
+  assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts')), false);
 });

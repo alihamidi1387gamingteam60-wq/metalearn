@@ -29,7 +29,7 @@ export const passwordCredentials = mysqlTable('password_credentials', {
 export const roles = mysqlTable('roles', { id: varchar('id', { length: 32 }).primaryKey() });
 export const userRoleAssignments = mysqlTable('user_role_assignments', {
   userId: id('user_id').notNull().references(() => users.id), roleId: varchar('role_id', { length: 32 }).notNull().references(() => roles.id), createdAt: created()
-}, t => [primaryKey({ columns: [t.userId, t.roleId] })]);
+}, t => [primaryKey({ columns: [t.userId, t.roleId] }), check('assignments_no_owner_check', sql`${t.roleId} <> 'owner'`)]);
 export const platformOwner = mysqlTable('platform_owner', {
   singleton: int('singleton').notNull().primaryKey().default(1), userId: id('user_id').notNull().references(() => users.id), createdAt: created()
 }, t => [check('owner_singleton_check', sql`${t.singleton} = 1`), uniqueIndex('owner_user_unique').on(t.userId)]);
@@ -49,11 +49,6 @@ export const authChallenges = mysqlTable('auth_challenges', {
   codeDigest: varbinary('code_digest', { length: 64 }).notNull(), expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
   attemptsCount: int('attempts_count').notNull().default(0), maxAttempts: int('max_attempts').notNull(), consumedAt: datetime('consumed_at', { fsp: 3 }), createdAt: created()
 }, t => [index('challenge_contact_purpose_idx').on(t.contactId, t.purpose), index('challenge_expiry_idx').on(t.expiresAt)]);
-export const userConsents = mysqlTable('user_consents', {
-  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id), consentType: mysqlEnum('consent_type', ['terms', 'privacy']).notNull(),
-  policyVersion: varchar('policy_version', { length: 64 }).notNull(), acceptedAt: datetime('accepted_at', { fsp: 3 }).notNull()
-}, t => [uniqueIndex('consent_user_type_version_unique').on(t.userId, t.consentType, t.policyVersion)]);
-
 // A shared, persistent fixed-window counter; keys are keyed digests, not raw identifiers.
 export const authRateLimits = mysqlTable('auth_rate_limits', {
   keyHash: varbinary('key_hash', { length: 32 }).notNull().primaryKey(),
@@ -113,3 +108,13 @@ export const googlePendingRegistrations = mysqlTable('google_pending_registratio
   expiresAt: datetime('expires_at', { fsp: 3 }).notNull(),
   createdAt: created()
 }, t => [index('google_pending_expiry_idx').on(t.expiresAt)]);
+
+// A proposed contact is not a login/recovery contact until successfully verified.
+export const pendingContacts = mysqlTable('pending_contacts', {
+  id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
+  type: mysqlEnum('type', ['email', 'phone']).notNull(), value: varchar('value', { length: 254 }).notNull(),
+  normalizedValue: varbinary('normalized_value', { length: 254 }).notNull(),
+  codeDigest: varbinary('code_digest', { length: 64 }).notNull(),
+  expiresAt: datetime('expires_at', { fsp: 3 }).notNull(), attemptsCount: int('attempts_count').notNull().default(0),
+  createdAt: created()
+}, t => [uniqueIndex('pending_contacts_user_type_unique').on(t.userId, t.type), index('pending_contacts_expiry_idx').on(t.expiresAt)]);

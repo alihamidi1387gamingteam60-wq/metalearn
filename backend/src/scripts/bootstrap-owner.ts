@@ -1,42 +1,36 @@
 import 'dotenv/config';
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { stdin, stdout } from 'node:process';
-import { and, eq, isNotNull } from 'drizzle-orm';
 import { createDatabase } from '../database/connection.js';
-import { platformOwner, userContacts, userRoleAssignments, users } from '../database/schema/auth.js';
+import { bootstrapOwner } from '../modules/auth/owner-bootstrap.js';
+import { readChallengeKey } from '../modules/auth/challenge-code.js';
+import { temporaryPhoneProvider } from '../modules/auth/temporary-phone.js';
+import { createResendEmailProvider } from '../modules/email/resend-email-provider.js';
 
-// Bootstrap only promotes an already active, contact-verified account. It does
-// not create credentials, verify a contact, or grant ownership via a public API.
 if (!stdin.isTTY || !stdout.isTTY) throw new Error('Owner bootstrap requires an interactive local terminal.');
-const prompt = createInterface({ input: stdin, output: stdout });
-let userId = '';
-try {
-  userId = (await prompt.question('Existing active, verified user ID: ')).trim();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
-    throw new Error('A valid user ID is required.');
-  }
-  if ((await prompt.question('Type CREATE OWNER to confirm: ')).trim() !== 'CREATE OWNER') {
-    throw new Error('Owner bootstrap cancelled.');
-  }
-} finally {
-  prompt.close();
+let muted = false;
+const output = new Writable({ write(chunk, encoding, callback) { if (!muted) stdout.write(chunk, encoding); callback(); } });
+const prompt = createInterface({ input: stdin, output, terminal: true });
+async function askPassword(): Promise<string> {
+  stdout.write('Account password (hidden): ');
+  muted = true;
+  try { return await prompt.question(''); } finally { muted = false; stdout.write('\n'); }
 }
-
-const { db, pool } = createDatabase();
+let identifier = '';
 try {
-  await db.transaction(async tx => {
-    const [user] = await tx.select({ id: users.id, status: users.accountStatus }).from(users).where(eq(users.id, userId)).limit(1).for('update');
-    if (!user || user.status !== 'active') throw new Error('An active account is required.');
-    const [contact] = await tx.select({ id: userContacts.id }).from(userContacts)
-      .where(and(eq(userContacts.userId, userId), isNotNull(userContacts.verifiedAt))).limit(1).for('update');
-    if (!contact) throw new Error('At least one verified contact is required.');
-    const [existingOwner] = await tx.select({ userId: platformOwner.userId }).from(platformOwner).where(eq(platformOwner.singleton, 1)).limit(1).for('update');
-    if (existingOwner) throw new Error('A primary owner already exists.');
-    // The singleton PK and CHECK constraint prevent competing initializations.
-    await tx.insert(platformOwner).values({ singleton: 1, userId });
-    await tx.insert(userRoleAssignments).values({ userId, roleId: 'owner' }).onDuplicateKeyUpdate({ set: { roleId: 'owner' } });
-  });
-  console.log('Primary owner initialized.');
-} finally {
-  await pool.end();
-}
+  identifier = await prompt.question('Existing account Gmail or mobile: ');
+  const key = readChallengeKey(process.env.OTP_HMAC_SECRET);
+  const encodedRateKey = process.env.RATE_LIMIT_HMAC_SECRET;
+  if (!encodedRateKey || !/^[A-Za-z0-9+/]+={0,2}$/.test(encodedRateKey)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
+  const rateKey = Buffer.from(encodedRateKey, 'base64');
+  if (rateKey.length < 32 || rateKey.toString('base64') !== encodedRateKey || rateKey.equals(key)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
+  const { pool } = createDatabase();
+  try {
+    await bootstrapOwner({ pool, key, rateKey, identifier, email: { async sendVerificationCode(to, code) { await createResendEmailProvider(process.env, undefined, (name, status, detail) => console.error(`Resend: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`)).sendVerificationCode(to, code); }, async sendRecoveryCode() { throw new Error('Unsupported'); }, async sendPasswordChangedNotice() { throw new Error('Unsupported'); } },
+      sms: temporaryPhoneProvider, askPassword,
+      confirm: async () => (await prompt.question('Type CREATE OWNER to confirm: ')).trim() === 'CREATE OWNER',
+      askCode: () => prompt.question('Verification code: ') });
+    console.log('Primary owner initialized. Previous sessions were revoked.');
+  } finally { await pool.end(); }
+} finally { prompt.close(); }

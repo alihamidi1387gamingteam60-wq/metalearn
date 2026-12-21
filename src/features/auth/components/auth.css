@@ -353,10 +353,11 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
   line-height: 1.5;
 }
 
-/* Password rules checklist matching reference screenshot. */
+/* A compact two-column checklist; long labels can wrap within their column. */
 .auth-rules {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
   margin: 4px 0 2px;
   padding: 0;
   list-style: none;
@@ -364,7 +365,8 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
 
 .auth-rule {
   display: flex;
-  align-items: center;
+  min-width: 0;
+  align-items: flex-start;
   gap: 8px;
   color: var(--muted);
   font-size: 12.5px;

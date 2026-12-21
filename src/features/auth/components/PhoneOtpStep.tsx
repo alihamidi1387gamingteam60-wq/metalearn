@@ -3,13 +3,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 import { Icon } from '@/components/ui/icon/Icon';
+import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
-import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, isValidOtp, sanitizeOtp } from '@/features/auth/validation';
+import { verificationErrorMessage, type VerificationContext } from '@/features/auth/auth-messages';
+import { AuthApiError } from '@/features/auth/auth-api';
+import { OTP_LENGTH, RESEND_COOLDOWN_SECONDS, sanitizeOtp } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 
 export interface PhoneOtpStepProps {
   phone: string;
   contactType?: 'phone' | 'email';
+  verificationContext?: VerificationContext;
   submitLabel?: string;
   onVerified: () => void;
   onVerifyCode?: (code: string) => Promise<void>;
@@ -18,15 +22,19 @@ export interface PhoneOtpStepProps {
 }
 
 /**
- * Reusable 6-digit phone OTP verification component used across Registration,
+ * Reusable phone or email OTP verification component used across Registration,
  * Phone Login, and Phone Password Recovery. Supports single-digit typing,
  * keyboard navigation, full code pasting, Persian/Arabic digit normalization,
  * resend countdown, loading, invalid, and success states.
  */
-export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
+export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext = 'verification', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
+  const phoneCode = contactType === 'phone';
+  const codeLength = phoneCode ? 5 : OTP_LENGTH;
+  const codeLabel = phoneCode ? (language === 'fa' ? 'کد تایید ۵ رقمی' : '5-digit verification code') : AUTH_TEXT.otp.label[language];
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [edited, setEdited] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [verified, setVerified] = useState(false);
   const [resentNotice, setResentNotice] = useState(false);
@@ -50,20 +58,21 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     return () => window.clearInterval(timer);
   }, [secondsLeft, verified]);
 
-  const digits = Array.from({ length: OTP_LENGTH }, (_, index) => code[index] ?? '');
+  const digits = Array.from({ length: codeLength }, (_, index) => code[index] ?? '');
   const formattedSeconds = new Intl.NumberFormat(language === 'en' ? 'en-US' : 'fa-IR').format(secondsLeft);
-  const canSubmit = isValidOtp(sanitizeOtp(code));
+  const canSubmit = code.length === codeLength && /^\d+$/.test(code);
 
   function updateDigit(index: number, raw: string) {
     if (submitting || verified) return;
-    const cleaned = sanitizeOtp(raw);
+    setEdited(true);
+    const cleaned = sanitizeOtp(raw).slice(0, codeLength);
     setError('');
     setResentNotice(false);
 
     if (cleaned.length > 1) {
       // Handles mobile SMS autofill or multi-character input cleanly.
       setCode(cleaned);
-      const targetIndex = Math.min(OTP_LENGTH - 1, cleaned.length - 1);
+      const targetIndex = Math.min(codeLength - 1, cleaned.length - 1);
       inputRefs.current[targetIndex]?.focus();
       return;
     }
@@ -71,7 +80,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     const nextDigits = [...digits];
     nextDigits[index] = cleaned;
     setCode(nextDigits.join(''));
-    if (cleaned && index < OTP_LENGTH - 1) {
+    if (cleaned && index < codeLength - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   }
@@ -82,7 +91,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     } else if (event.key === 'ArrowLeft' && index > 0) {
       event.preventDefault();
       inputRefs.current[index - 1]?.focus();
-    } else if (event.key === 'ArrowRight' && index < OTP_LENGTH - 1) {
+    } else if (event.key === 'ArrowRight' && index < codeLength - 1) {
       event.preventDefault();
       inputRefs.current[index + 1]?.focus();
     }
@@ -91,12 +100,13 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
   function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
     event.preventDefault();
     if (submitting || verified) return;
-    const pasted = sanitizeOtp(event.clipboardData.getData('text'));
+    setEdited(true);
+    const pasted = sanitizeOtp(event.clipboardData.getData('text')).slice(0, codeLength);
     if (!pasted) return;
     setError('');
     setResentNotice(false);
     setCode(pasted);
-    const focusIndex = Math.min(OTP_LENGTH - 1, pasted.length - 1);
+    const focusIndex = Math.min(codeLength - 1, pasted.length - 1);
     inputRefs.current[focusIndex]?.focus();
   }
 
@@ -107,10 +117,11 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       if (!onResendCode) throw new Error('not available');
       await onResendCode();
       if (!mountedRef.current) return;
-      setCode(''); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
+      setCode(''); setEdited(false); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
+      showToast(language === 'fa' ? 'درخواست ثبت شد.' : 'Request received.', 'info');
       inputRefs.current[0]?.focus();
     } catch {
-      if (mountedRef.current) setError(language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.');
+      if (mountedRef.current) { const message = language === 'fa' ? 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.' : 'Resending is unavailable. Please try again.'; setError(message); showToast(message, 'error'); }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
@@ -119,7 +130,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
     if (submitting || verified) return;
 
     const normalized = sanitizeOtp(code);
-    if (!isValidOtp(normalized)) {
+    if (normalized.length !== codeLength || !/^\d+$/.test(normalized)) {
       setError(AUTH_TEXT.errors.otpIncomplete[language]);
       return;
     }
@@ -130,8 +141,12 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
       await onVerifyCode(normalized);
       if (!mountedRef.current) return;
       setVerified(true); onVerified();
-    } catch {
-      if (mountedRef.current) setError(language === 'fa' ? 'کد معتبر نیست یا سرویس در دسترس نیست.' : 'The code is invalid or the service is unavailable.');
+    } catch (failure) {
+      if (mountedRef.current) {
+        const message = verificationErrorMessage(language, verificationContext, failure instanceof AuthApiError ? failure.status : 0, failure instanceof AuthApiError ? failure.stage : 'unknown');
+        setError(message);
+        showToast(message, 'error');
+      }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 
@@ -146,9 +161,9 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
 
       <div className="auth-field">
         <span className="visually-hidden" id="otp-group-label">
-          {AUTH_TEXT.otp.label[language]}
+          {codeLabel}
         </span>
-        <div className="auth-otp__boxes" role="group" aria-labelledby="otp-group-label">
+        <div className="auth-otp__boxes" style={{ gridTemplateColumns: `repeat(${codeLength}, minmax(0, 1fr))` }} role="group" aria-labelledby="otp-group-label" aria-describedby={error || (edited && !canSubmit) ? "otp-error" : undefined}>
           {digits.map((digit, index) => (
             <input
               key={index}
@@ -159,20 +174,20 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? 'one-time-code' : 'off'}
-              maxLength={OTP_LENGTH}
+              maxLength={codeLength}
               value={digit}
               onChange={event => updateDigit(index, event.target.value)}
               onKeyDown={event => handleKeyDown(index, event)}
               onPaste={handlePaste}
-              aria-label={`${AUTH_TEXT.otp.label[language]} ${index + 1}`}
+              aria-label={`${codeLabel} ${index + 1}`}
               disabled={submitting || verified}
             />
           ))}
         </div>
-        <p className="auth-hint">{AUTH_TEXT.otp.pasteHint[language]}</p>
-        {error ? (
-          <p className="auth-field__error" role="alert">
-            {error}
+        <p className="auth-hint">{phoneCode ? (language === 'fa' ? 'در حال حاضر پیامکی ارسال نمی‌شود.' : 'No SMS is currently sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
+        {error || (edited && !canSubmit) ? (
+          <p className="auth-field__error" id="otp-error" role="alert">
+            {error || (phoneCode ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
           </p>
         ) : null}
       </div>
@@ -190,7 +205,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', submitLabel, onVeri
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="check" />
-            <span>{AUTH_TEXT.otp.resent[language]}</span>
+            <span>{phoneCode ? (language === 'fa' ? 'پیامکی ارسال نشد.' : 'No SMS was sent.') : AUTH_TEXT.otp.resent[language]}</span>
           </div>
         </div>
       ) : null}

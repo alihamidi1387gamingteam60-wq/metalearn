@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../config/token-lifetimes.js';
 import * as oidc from 'openid-client';
 import Joi from 'joi';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { consumeRateLimit } from '../security/mysql-rate-limit.js';
-import { issueGoogleSession, type NewSession } from './session-store.js';
+import { issueGoogleSession, issueGoogleSessionInTransaction, type NewSession } from './session-store.js';
 
 const hash = (value: string) => createHash('sha256').update(value, 'ascii').digest();
 const validToken = (value: string) => /^[A-Za-z0-9_-]{43}$/.test(value);
@@ -11,6 +12,30 @@ interface FlowRow extends RowDataPacket { nonce: string; code_verifier: string; 
 interface IdentityRow extends RowDataPacket { user_id: string; }
 interface PendingRow extends RowDataPacket { subject: Buffer; display_name: string; email: string | null; email_verified: boolean | null; }
 export interface GoogleClaims { sub: string; name?: string; email?: string; email_verified?: boolean; }
+/** Only Google-authoritative, verified Gmail is eligible for automatic verified contact creation. */
+export function verifiedGoogleGmail(email: string | null, verified: boolean | number | null): string | null {
+  if (verified !== true && verified !== 1) return null;
+  const value = email?.trim().toLowerCase() ?? '';
+  if (!value.endsWith('@gmail.com') || Joi.string().email({ tlds: { allow: false } }).max(254).required().validate(value).error) return null;
+  return value;
+}
+interface ExistingEmail extends RowDataPacket { id: string; normalized_value: Buffer; verified_at: Date | null; }
+/** Refresh an existing Google account's authoritative Gmail without merging or moving contacts. */
+export async function attachVerifiedGoogleGmail(pool: Pool, userId: string, email: string | null, verified: boolean | number | null): Promise<void> {
+  const gmail = verifiedGoogleGmail(email, verified); if (!gmail) return;
+  const now = new Date(), connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    try {
+      const [users] = await connection.execute<RowDataPacket[]>("SELECT id FROM users WHERE id = ? AND account_status = 'active' FOR UPDATE", [userId]);
+      if (!users[0]) { await connection.rollback(); return; }
+      const [contacts] = await connection.execute<ExistingEmail[]>("SELECT id, normalized_value, verified_at FROM user_contacts WHERE user_id = ? AND type = 'email' FOR UPDATE", [userId]);
+      if (!contacts.length) await connection.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at, is_primary) VALUES (?, ?, 'email', ?, ?, ?, 1)", [randomUUID(), userId, gmail, Buffer.from(gmail), now]);
+      else if (contacts.length === 1 && !contacts[0].verified_at && contacts[0].normalized_value.equals(Buffer.from(gmail))) await connection.execute('UPDATE user_contacts SET verified_at = ?, updated_at = ? WHERE id = ? AND user_id = ?', [now, now, contacts[0].id, userId]);
+      await connection.commit();
+    } catch (error) { try { await connection.rollback(); } catch {} if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY') return; throw error; }
+  } finally { connection.release(); }
+}
 export interface GoogleProvider {
   authorization(state: string, nonce: string, verifier: string): Promise<string>;
   exchange(callback: URL, state: string, nonce: string, verifier: string): Promise<GoogleClaims>;
@@ -18,7 +43,7 @@ export interface GoogleProvider {
 export interface GoogleService {
   start(ip: string): Promise<{ token: string; url: string } | null>;
   callback(token: string, state: string, query: URLSearchParams): Promise<NewSession | { pendingToken: string } | null>;
-  complete(token: string, termsAccepted: boolean, termsVersion: string): Promise<NewSession | null>;
+  complete(token: string, termsAccepted: boolean): Promise<NewSession | null>;
 }
 
 /** Only the fixed Google issuer is discovered; user input cannot select the issuer or callback. */
@@ -102,7 +127,7 @@ export function googleExchangeEndpoint(error: unknown): 'google_keys' | 'google_
 }
 
 export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
-export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, termsVersion = ''): GoogleService {
+export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
   if (fixedCallback.username || fixedCallback.password || fixedCallback.search || fixedCallback.hash || !['http:', 'https:'].includes(fixedCallback.protocol)) throw new Error('Invalid Google callback URL.');
@@ -148,32 +173,35 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
           await pool.execute('INSERT INTO google_pending_registrations (token_hash, subject, display_name, email, email_verified, expires_at) VALUES (?, ?, ?, ?, ?, ?)', [hash(pendingToken), Buffer.from(claims.sub), displayName, email, claims.email_verified ?? null, new Date(now.getTime() + 600000)]);
           return { pendingToken };
         }
-        // No email-based auto-linking, invented consent or automatic contact verification.
+        // Only an already linked Google identity can update its own authoritative Gmail; never merge accounts.
+        await attachVerifiedGoogleGmail(pool, userId, claims.email ?? null, claims.email_verified ?? null);
         stage = 'session_issue';
-        return await issueGoogleSession(pool, userId, claims.sub, new Date());
+        return await issueGoogleSession(pool, userId, claims.sub, new Date(), lifetimes);
       } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined, stage === 'token_exchange' ? googleExchangeHttpStatus(error) : undefined, stage === 'token_exchange' ? googleExchangeEndpoint(error) : undefined); throw error; }
     },
-    async complete(token, accepted, submittedVersion) {
-      if (!validToken(token) || accepted !== true || !/^[A-Za-z0-9._-]{1,64}$/.test(termsVersion) || submittedVersion !== termsVersion) return null;
+    async complete(token, accepted) {
+      if (!validToken(token) || accepted !== true) return null;
       const now = new Date();
       const db = await pool.getConnection();
-      let userId: string | undefined, subject: string | undefined;
+      let session: NewSession | undefined;
       try {
         await db.beginTransaction();
         try {
           const [rows] = await db.execute<PendingRow[]>('SELECT subject, display_name, email, email_verified FROM google_pending_registrations WHERE token_hash = ? AND expires_at > ? FOR UPDATE', [hash(token), now]);
           const pending = rows[0];
           if (!pending) { await db.rollback(); return null; }
-          subject = pending.subject.toString(); userId = randomUUID();
+          const subject = pending.subject.toString(), userId = randomUUID();
           await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
           await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), userId, pending.subject, pending.email, pending.email_verified]);
           await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
-          await db.execute("INSERT INTO user_consents (id, user_id, consent_type, policy_version, accepted_at) VALUES (?, ?, 'terms', ?, ?)", [randomUUID(), userId, termsVersion, now]);
+          const gmail = verifiedGoogleGmail(pending.email, pending.email_verified);
+          if (gmail) await db.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at, is_primary) VALUES (?, ?, 'email', ?, ?, ?, 1)", [randomUUID(), userId, gmail, Buffer.from(gmail), now]);
           await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
+          session = await issueGoogleSessionInTransaction(db, userId, subject, now, lifetimes);
           await db.commit();
-        } catch (error) { try { await db.rollback(); } catch {} throw error; }
+        } catch (error) { try { await db.rollback(); } catch {} if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY') return null; throw error; }
       } finally { db.release(); }
-      return issueGoogleSession(pool, userId, subject, new Date());
+      return session ?? null;
     }
   };
 }

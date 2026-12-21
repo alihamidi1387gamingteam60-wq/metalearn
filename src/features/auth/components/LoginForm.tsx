@@ -1,14 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AuthNavigationLink } from './AuthNavigationLink';
-import { Icon } from '@/components/ui/icon/Icon';
+import { showToast } from '@/components/ui/toast/toast';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
-import { authPost, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
-import { isValidEmail, isValidPhone, normalizePhone } from '@/features/auth/validation';
+import { authPost, currentUser, AuthApiError, type AuthUser } from '@/features/auth/auth-api';
+import { isValidEmail, isValidPhone, normalizePhone, validationMessage } from '@/features/auth/validation';
 import { useLocale } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
@@ -17,7 +17,15 @@ type LoginMethod = 'phone' | 'email';
 
 export function LoginForm() {
   const { language } = useLocale();
-  const { setAuthenticatedUser } = useAuthUI();
+  const { setAuthenticatedUser, consumeModalOpenedInApp } = useAuthUI();
+  const router = useRouter();
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('oauth') !== 'error') return;
+    url.searchParams.delete('oauth');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    showToast(language === 'fa' ? 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.' : 'Google sign-in failed. Please try again.', 'error');
+  }, [language]);
 
   const [method, setMethod] = useState<LoginMethod>('phone');
   const [phone, setPhone] = useState('');
@@ -31,7 +39,6 @@ export function LoginForm() {
   const [passwordError, setPasswordError] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
   const canSubmitPhone = isValidPhone(phone) && phonePassword.length > 0;
   const canSubmitEmail = isValidEmail(email.trim()) && password.length > 0;
 
@@ -50,9 +57,12 @@ export function LoginForm() {
     setPhoneError(''); setPhonePasswordError(''); setSubmitting(true);
     try {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: normalizePhone(phone), password: phonePassword });
-      setAuthenticatedUser(result.data.user);
-      setPhonePassword(''); setDone(true);
+      const user = await currentUser().catch(() => null);
+      setAuthenticatedUser(user ?? result.data.user);
+      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
+      setPhonePassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
+      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
       setPhonePasswordError(error instanceof AuthApiError && error.status === 401
         ? (language === 'fa' ? 'شماره یا رمز عبور نامعتبر است.' : 'Invalid phone number or password.')
         : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
@@ -85,9 +95,12 @@ export function LoginForm() {
     setSubmitting(true);
     try {
       const result = await authPost<{ data: { user: AuthUser } }>('login', { identifier: trimmedEmail, password });
-      setAuthenticatedUser(result.data.user);
-      setPassword(''); setDone(true);
+      const user = await currentUser().catch(() => null);
+      setAuthenticatedUser(user ?? result.data.user);
+      showToast(language === 'fa' ? 'با موفقیت وارد شدید.' : 'Signed in successfully.', 'success');
+      setPassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
+      showToast(language === 'fa' ? 'ورود انجام نشد؛ اطلاعات را بررسی کنید.' : 'Sign-in failed. Check your details.', 'error');
       setPasswordError(error instanceof AuthApiError && error.status === 401
         ? (language === 'fa' ? 'ایمیل یا رمز عبور نامعتبر است.' : 'Invalid email or password.')
         : (language === 'fa' ? 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.' : 'Sign-in is unavailable. Please try again.'));
@@ -103,30 +116,6 @@ export function LoginForm() {
     setPhonePasswordError('');
   }
 
-  if (done) {
-    return (
-      <div className="auth-form">
-        <header className="auth-header" style={{ marginBottom: 8 }}>
-          <h1 className="auth-title">{AUTH_TEXT.login.doneTitle[language]}</h1>
-          <p className="auth-subtitle">{AUTH_TEXT.login.doneBody[language]}</p>
-        </header>
-        <div className="auth-banner auth-banner--accent" role="status">
-          <div className="auth-banner__head">
-            <Icon name="shield" />
-            <span>{AUTH_TEXT.login.doneTitle[language]}</span>
-          </div>
-        </div>
-        <div className="auth-actions">
-          <Link className="auth-submit" href="/profile">
-            {AUTH_TEXT.register.goToProfile[language]}
-          </Link>
-          <Link className="auth-secondary" href="/" style={{ width: '100%' }}>
-            {AUTH_TEXT.backHome[language]}
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <>
@@ -161,6 +150,7 @@ export function LoginForm() {
           <form className="auth-form" onSubmit={handlePhoneSubmit} noValidate>
             <AuthField
               id="login-phone"
+              validate={value => isValidPhone(value) ? undefined : validationMessage.phone(language)}
               name="phone"
               type="tel"
               inputMode="tel"
@@ -168,6 +158,15 @@ export function LoginForm() {
               label={AUTH_TEXT.fields.phone[language]}
               value={phone}
               onChange={value => {
+                // Password managers sometimes put a saved email in the phone field.
+                // Move it to the matching tab instead of treating it as a phone number.
+                if (value.includes('@')) {
+                  setEmail(value);
+                  setPhone('');
+                  setPhoneError('');
+                  setMethod('email');
+                  return;
+                }
                 setPhone(value);
                 if (phoneError) setPhoneError('');
               }}
@@ -177,7 +176,7 @@ export function LoginForm() {
               error={phoneError}
               disabled={submitting}
             />
-            <AuthField id="login-phone-password" name="password" type="password" dir="ltr"
+            <AuthField id="login-phone-password" validate={value => value ? undefined : validationMessage.required(language)} name="password" type="password" dir="ltr"
               label={AUTH_TEXT.fields.password[language]} value={phonePassword} onChange={value => { setPhonePassword(value); if (phonePasswordError) setPhonePasswordError(''); }}
               icon="lock" required autoComplete="current-password" error={phonePasswordError} disabled={submitting} />
             <div className="auth-inline-row"><AuthNavigationLink href="/forgot-password">{AUTH_TEXT.login.forgot[language]}</AuthNavigationLink></div>
@@ -187,8 +186,10 @@ export function LoginForm() {
           </form>
       ) : (
         <form className="auth-form" onSubmit={handleEmailSubmit} noValidate>
+          <p className="auth-hint">{language === 'fa' ? 'برای ورود با ایمیل، ابتدا باید آن را تأیید کرده باشید. برای تأیید اولیه با شماره موبایل وارد شوید.' : 'Email sign-in requires a verified email. To verify it for the first time, sign in with your phone.'}</p>
           <AuthField
             id="login-email"
+            validate={value => isValidEmail(value) ? undefined : validationMessage.email(language)}
             name="email"
             type="email"
             inputMode="email"
@@ -201,12 +202,13 @@ export function LoginForm() {
             }}
             icon="mail"
             required
-            autoComplete="email"
+            autoComplete="username"
             error={emailError}
             disabled={submitting}
           />
           <AuthField
             id="login-password"
+            validate={value => value ? undefined : validationMessage.required(language)}
             name="password"
             type="password"
             dir="ltr"

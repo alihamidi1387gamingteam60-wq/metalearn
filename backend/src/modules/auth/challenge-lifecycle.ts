@@ -1,3 +1,4 @@
+import { TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { matchesChallengeCode, type ChallengePurpose } from './challenge-code.js';
 
 export interface LockedChallenge {
@@ -34,14 +35,18 @@ export async function consumeChallenge<T, Tx extends ChallengeTransaction>(optio
   code: string;
   now: Date;
   onSuccess: (tx: Tx, challenge: LockedChallenge) => Promise<T>;
+  /** Temporary insecure phone-only acceptance of the fixed test code. */
+  acceptFixedPhoneCode?: boolean;
 }): Promise<{ ok: true; value: T } | { ok: false }> {
   const { store, key, challengeId, userId, contactId, purpose, code, now, onSuccess } = options;
   return store.transaction(async tx => {
     const challenge = await tx.lock(challengeId);
     if (!challenge || challenge.userId !== userId || challenge.contactId !== contactId || challenge.purpose !== purpose ||
-        challenge.consumedAt || challenge.expiresAt.getTime() <= now.getTime() ||
-        challenge.maxAttempts <= 0 || challenge.attemptsCount >= challenge.maxAttempts) return { ok: false };
-    const valid = matchesChallengeCode(key, { challengeId, contactId, purpose }, code, challenge.codeDigest);
+        challenge.consumedAt || (!options.acceptFixedPhoneCode && (challenge.expiresAt.getTime() <= now.getTime() ||
+        challenge.maxAttempts <= 0 || challenge.attemptsCount >= challenge.maxAttempts))) return { ok: false };
+    const valid = options.acceptFixedPhoneCode
+      ? (purpose === 'phone_verification' || purpose === 'password_recovery') && code === TEMPORARY_PHONE_ACCEPTED_CODE
+      : matchesChallengeCode(key, { challengeId, contactId, purpose }, code, challenge.codeDigest);
     await tx.recordAttempt(challengeId, challenge.attemptsCount + 1, valid ? now : null);
     if (!valid) return { ok: false };
     return { ok: true, value: await onSuccess(tx, challenge) };

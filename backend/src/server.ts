@@ -1,64 +1,84 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { readAppConfig } from './config/env.js';
+import { readTokenLifetimes } from './config/token-lifetimes.js';
 import { createDatabase } from './database/connection.js';
+import { createAuthorization, createPrincipalResolver } from './modules/authorization/authorization.js';
+import { createAccessTokens } from './modules/auth/access-token.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
-import { createFarazSmsProvider } from './modules/sms/faraz-sms-provider.js';
+import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';
-import { createEmailVerification } from './modules/auth/email-verification.js';
-import { createResendEmailProvider } from './modules/email/resend-email-provider.js';
-import { createRecoveryService } from './modules/auth/recovery-service.js';
-import { createGoogleProvider, createGoogleService } from './modules/auth/google-service.js';
+import { temporaryPhoneProvider } from './modules/auth/temporary-phone.js';
+import { createPendingContactService } from './modules/auth/pending-contact.js';
+import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/email-verification.js';
+import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
+import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/recovery-service.js';
+import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/google-service.js';
 
 const config = readAppConfig();
-const passwordEnabled = process.env.AUTH_PASSWORD_ENABLED === 'true';
-const registrationEnabled = process.env.AUTH_REGISTRATION_ENABLED === 'true';
-const emailEnabled = process.env.AUTH_EMAIL_ENABLED === 'true';
-const recoveryEnabled = process.env.AUTH_RECOVERY_ENABLED === 'true';
-const googleEnabled = process.env.AUTH_GOOGLE_ENABLED === 'true';
-if (googleEnabled && !passwordEnabled) throw new Error('Google login requires session routes to be enabled.');
-if (emailEnabled && !passwordEnabled) throw new Error('Email verification requires password authentication.');
-let passwordAuth;
-let registration;
-let emailVerification;
-let recovery;
-let google;
-if (passwordEnabled || registrationEnabled || emailEnabled || recoveryEnabled || googleEnabled) {
-  const encoded = process.env.RATE_LIMIT_HMAC_SECRET;
-  if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
-  const key = Buffer.from(encoded, 'base64');
-  if (key.length < 32 || key.toString('base64') !== encoded) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
-  const { pool } = createDatabase();
-  if (passwordEnabled) passwordAuth = await createPasswordAuth(pool, key);
-  if (googleEnabled) {
-    const frontend = process.env.FRONTEND_URL ?? '';
-    if (!config.origins.includes(frontend)) throw new Error('FRONTEND_URL must match an allowed origin.');
-    const backend = new URL(process.env.BACKEND_URL ?? '');
-    if (backend.username || backend.password || backend.origin !== backend.href.replace(/\/$/, '') ||
-        (backend.protocol !== 'https:' && !(config.nodeEnv !== 'production' && backend.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(backend.hostname)))) throw new Error('Invalid BACKEND_URL.');
-    const callback = new URL('/api/v1/auth/google/callback', backend).href;
-    if (process.env.GOOGLE_CALLBACK_URL !== callback) throw new Error('GOOGLE_CALLBACK_URL must match BACKEND_URL and the fixed callback path.');
-    const provider = await createGoogleProvider(process.env.GOOGLE_CLIENT_ID ?? '', process.env.GOOGLE_CLIENT_SECRET ?? '', callback);
-    // Opt-in local diagnostics contain only a fixed stage name, never provider data or URLs.
-    const diagnostic = config.nodeEnv !== 'production' && process.env.AUTH_GOOGLE_DEBUG === 'true'
-      ? (stage: string, detail?: string, status?: number, endpoint?: string) => console.warn(`Google login diagnostic: ${stage}${detail ? ` / ${detail}` : ''}${status === undefined ? '' : ` / HTTP ${status}`}${endpoint ? ` / ${endpoint}` : ''}`) : undefined;
-    google = { service: createGoogleService(pool, key, provider, callback, diagnostic, process.env.TERMS_VERSION ?? ''), frontendOrigin: frontend };
-    // Expired, unused onboarding data is purged even when no new user signs up.
-    const purgePending = () => { void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [new Date()]).catch(() => console.warn('Google pending registration cleanup failed.')); };
-    purgePending();
-    setInterval(purgePending, 10 * 60_000).unref();
-  }
-  if (registrationEnabled || emailEnabled || recoveryEnabled) {
-    const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
-    if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
-    if (registrationEnabled) registration = createRegistrationService(pool, createFarazSmsProvider(), otpKey, key, {
-      termsVersion: process.env.TERMS_VERSION ?? ''
-    });
-    if (emailEnabled) emailVerification = createEmailVerification(pool, createResendEmailProvider(), otpKey, key);
-    if (recoveryEnabled) recovery = createRecoveryService(pool, createFarazSmsProvider(), createResendEmailProvider(), otpKey, key);
-  }
-}
-createApp(config.origins, { secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+const lifetimes = readTokenLifetimes();
+console.warn('WARNING: fixed phone verification code is active; SMS delivery is disabled. Do not deploy.');
+// Diagnostics contain fixed labels only; no submitted values, secrets or provider responses.
+const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production'
+  ? (stage, detail) => console.warn(`Registration diagnostic: ${stage} / ${detail}`) : undefined;
+const recoveryDiagnostic: RecoveryDiagnostic | undefined = config.nodeEnv !== 'production'
+  ? (stage, detail) => console.warn(`Recovery diagnostic: ${stage} / ${detail}`) : undefined;
+const googleDiagnostic = config.nodeEnv !== 'production'
+  ? (stage: string, detail?: string, status?: number, endpoint?: string) => console.warn(`Google login diagnostic: ${stage}${detail ? ` / ${detail}` : ''}${status === undefined ? '' : ` / HTTP ${status}`}${endpoint ? ` / ${endpoint}` : ''}`) : undefined;
+
+const encoded = process.env.RATE_LIMIT_HMAC_SECRET;
+if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
+const key = Buffer.from(encoded, 'base64');
+if (key.length < 32 || key.toString('base64') !== encoded) throw new Error('Invalid RATE_LIMIT_HMAC_SECRET.');
+const otpKey = readChallengeKey(process.env.OTP_HMAC_SECRET);
+if (key.equals(otpKey)) throw new Error('Rate limit and OTP keys must be independent.');
+const frontend = process.env.FRONTEND_URL ?? '';
+if (!config.origins.includes(frontend)) throw new Error('FRONTEND_URL must match an allowed origin.');
+const backend = new URL(process.env.BACKEND_URL ?? '');
+if (backend.username || backend.password || backend.origin !== backend.href.replace(/\/$/, '') ||
+    (backend.protocol !== 'https:' && !(config.nodeEnv !== 'production' && backend.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(backend.hostname)))) throw new Error('Invalid BACKEND_URL.');
+const callback = new URL('/api/v1/auth/google/callback', backend).href;
+if (process.env.GOOGLE_CALLBACK_URL !== callback) throw new Error('GOOGLE_CALLBACK_URL must match BACKEND_URL and the fixed callback path.');
+const clientId = process.env.GOOGLE_CLIENT_ID ?? '';
+const clientSecret = process.env.GOOGLE_CLIENT_SECRET ?? '';
+if (!clientId || !clientSecret) throw new Error('Google OAuth configuration missing.');
+
+// Discovery is deferred to Google requests, and a failed network request can be retried.
+let discovery: Promise<GoogleProvider> | undefined;
+const provider = (): Promise<GoogleProvider> => {
+  if (!discovery) discovery = createGoogleProvider(clientId, clientSecret, callback).catch(error => { discovery = undefined; throw error; });
+  return discovery;
+};
+const googleProvider: GoogleProvider = {
+  async authorization(...args) { return (await provider()).authorization(...args); },
+  async exchange(...args) { return (await provider()).exchange(...args); }
+};
+const accessTokens = createAccessTokens(process.env.JWT_ACCESS_SECRET, lifetimes.accessSeconds);
+const jwtKey = Buffer.from(process.env.JWT_ACCESS_SECRET!, 'base64');
+if (jwtKey.equals(otpKey) || jwtKey.equals(key)) throw new Error('JWT, OTP and rate limit keys must be independent.');
+const { pool } = createDatabase();
+const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
+const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
+// TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
+const sms = temporaryPhoneProvider;
+const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
+  ? (name, status, detail) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`) : undefined;
+const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);
+const registration = createRegistrationService(pool, sms, otpKey, key, registrationDiagnostic, lifetimes);
+const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv !== 'production'
+  ? event => console.warn(`Email verification diagnostic: ${event}`) : undefined;
+const emailVerification = createEmailVerification(pool, email, otpKey, key, emailDiagnostic);
+const pendingContacts = createPendingContactService(pool, email, sms, otpKey, key);
+const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDiagnostic);
+const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend };
+const purgePending = () => {
+  const now = new Date();
+  void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(() => console.warn('Google pending registration cleanup failed.'));
+  void pool.execute('DELETE FROM pending_contacts WHERE expires_at < ?', [now]).catch(() => console.warn('Pending contact cleanup failed.'));
+};
+purgePending();
+setInterval(purgePending, 10 * 60_000).unref();
+createApp(config.origins, { authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

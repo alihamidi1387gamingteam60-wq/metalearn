@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createApp } from '../dist/app.js';
+import { createAuthorization } from '../dist/modules/authorization/authorization.js';
+
+const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
 
 test('password routes enforce CSRF, strict body and secure session cookies', async () => {
   const calls = [];
   const auth = {
     async login(identifier, password) { calls.push([identifier, password]); return password === 'correct-password' ? { session: { token: 'secret-token', sessionId: 's', userId: 'u', expiresAt: new Date(Date.now() + 60000) }, user: { id: 'u', displayName: 'Test' } } : null; },
-    async me(token) { return token === 'secret-token' ? { id: 'u', displayName: 'Test' } : null; },
+    async me(token) { return token === 'access-token' ? { id: 'u', displayName: 'Test' } : null; },
     async refresh(token) { return token === 'secret-token' ? { session: { token: 'rotated-token', expiresAt: new Date(Date.now() + 60000) }, user: { id: 'u', displayName: 'Test' } } : null; },
     async logout(token) { calls.push(['logout', token]); },
     async logoutAll(token) { calls.push(['logout-all', token]); }
   };
-  const server = createApp(['http://localhost:3000'], { secureCookies: true, passwordAuth: auth }).listen(0, '127.0.0.1');
+  const authorization = createAuthorization(async token => { const user = await auth.me(token); return user ? { user, sessionId: 's', roles: ['user'], expiresAt: new Date(Date.now() + 60000) } : null; }, true);
+  const server = createApp(['http://localhost:3000'], { authorization, accessTokens, secureCookies: true, passwordAuth: auth }).listen(0, '127.0.0.1');
   try {
     await new Promise(resolve => server.once('listening', resolve));
     const root = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -29,7 +33,8 @@ test('password routes enforce CSRF, strict body and secure session cookies', asy
     const sessionCookie = login.headers.get('set-cookie');
     assert.match(sessionCookie, /^__Host-metalearn-session=/); assert.match(sessionCookie, /HttpOnly/); assert.match(sessionCookie, /Secure/);
     assert.equal(JSON.stringify(await login.json()).includes('secret-token'), false);
-    const cookie = `${csrfCookie}; ${sessionCookie.split(';')[0]}`;
+    assert.match(sessionCookie, /__Host-metalearn-access=access-token/);
+    const cookie = `${csrfCookie}; ${sessionCookie.split(';')[0]}; __Host-metalearn-access=access-token`;
     const me = await fetch(`${root}/me`, { headers: { Cookie: cookie } });
     assert.deepEqual((await me.json()).data.user, { id: 'u', displayName: 'Test' });
     const refresh = await post('refresh', {}, { ...headers, Cookie: cookie });

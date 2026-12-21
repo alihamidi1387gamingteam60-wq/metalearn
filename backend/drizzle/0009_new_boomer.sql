@@ -1,0 +1,1 @@
+ALTER TABLE `user_role_assignments` ADD CONSTRAINT `assignments_no_owner_check` CHECK (`user_role_assignments`.`role_id` <> 'owner');

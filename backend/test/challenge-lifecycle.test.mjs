@@ -33,3 +33,17 @@ test('expired or mismatched context never invokes success', async () => {
   assert.deepEqual(await run({ now: row.expiresAt }), { ok: false });
   assert.equal(row.attemptsCount, 0);
 });
+
+test('temporary fixed phone code accepts older exhausted and expired phone challenges only once', async () => {
+  const { row, run } = fixture();
+  row.codeDigest = digestChallengeCode(key, binding, '654321');
+  row.attemptsCount = 9;
+  row.expiresAt = new Date(now.getTime() - 1000);
+  assert.deepEqual(await run({ code: '12345', acceptFixedPhoneCode: true }), { ok: true, value: 'verified' });
+  assert.deepEqual(await run({ code: '12345', acceptFixedPhoneCode: true }), { ok: false });
+});
+test('fixed phone code does not bypass email challenge validation', async () => {
+  const { row, run } = fixture();
+  row.purpose = 'email_verification';
+  assert.deepEqual(await run({ purpose: 'email_verification', code: '12345', acceptFixedPhoneCode: true }), { ok: false });
+});

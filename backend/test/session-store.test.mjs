@@ -5,7 +5,7 @@ import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSess
 const now = new Date('2026-01-01T00:00:00Z');
 const token = 'A'.repeat(43);
 function fixture(rowOverrides = {}) {
-  const row = { id: 'token-id', session_id: 'session-id', family_id: 'family-id', user_id: 'user-id', consumed_at: null, revoked_at: null, token_expires_at: new Date(now.getTime() + 100000), session_status: 'active', session_expires_at: new Date(now.getTime() + 100000), account_status: 'active', ...rowOverrides };
+  const row = { id: 'token-id', session_id: 'session-id', family_id: 'family-id', user_id: 'user-id', consumed_at: null, revoked_at: null, token_expires_at: new Date(now.getTime() + 100000), session_status: 'active', session_expires_at: new Date(now.getTime() + 100000), session_last_seen_at: new Date(now), account_status: 'active', ...rowOverrides };
   const calls = [];
   const connection = { async beginTransaction() { calls.push('begin'); }, async execute(sql, params) { calls.push([sql, params]); if (sql.startsWith('SELECT r.id')) return [[row], []]; if (sql.startsWith('SELECT account_status')) return [[{ account_status: row.account_status }], []]; if (sql.startsWith('SELECT p.password_hash')) return [[{ password_hash: 'hash' }], []]; return [{ affectedRows: 1 }, []]; }, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() { calls.push('release'); } };
   return { calls, pool: { async getConnection() { return connection; } } };
@@ -57,4 +57,48 @@ test('session profile returns only the authenticated user and contact verificati
   const pool = { async execute(sql, args) { assert.match(sql, /r\.token_hash = \?/); assert.equal(Buffer.isBuffer(args[0]), true); return [[{ id: 'u', display_name: 'User', email: 'person@example.test', phone: null, email_verified: 0, phone_verified: null }], []]; } };
   const user = await readSession(pool, token, now);
   assert.deepEqual(user, { id: 'u', displayName: 'User', email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
+});
+
+test('access session lookup binds subject and active server session', async () => {
+  const { readAccessSession } = await import('../dist/modules/auth/session-store.js');
+  let query, params;
+  const pool = { async execute(sql, args) { query = sql; params = args; return [[], []]; } };
+  assert.equal(await readAccessSession(pool, 's', 'u', now), null);
+  assert.match(query, /s\.status = 'active'/);
+  assert.match(query, /u\.account_status = 'active'/);
+  assert.deepEqual(params, ['s', 'u', now]);
+});
+
+
+test('inactive refresh family expires and is revoked', async () => {
+  const { calls, pool } = fixture({ session_last_seen_at: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) });
+  assert.equal(await rotateSession(pool, token, now), null);
+  assert.ok(calls.some(c => Array.isArray(c) && c[0].includes('WHERE family_id = ?')));
+  assert.equal(calls.some(c => Array.isArray(c) && c[0].startsWith('INSERT INTO refresh_tokens')), false);
+});
+
+test('configured session and idle lifetimes apply to password, Google and registration', async () => {
+  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/session-store.js');
+  const lifetimes = { accessSeconds: 10, sessionSeconds: 120, refreshIdleSeconds: 30 };
+  for (const issue of [
+    (pool) => issueSession(pool, 'user-id', now, { contactId: 'contact-id', passwordHash: 'hash' }, lifetimes),
+    (pool) => issueGoogleSession(pool, 'user-id', 'subject', now, lifetimes),
+    (pool) => issueVerifiedPhoneSession(pool, 'user-id', 'contact-id', now, lifetimes)
+  ]) {
+    const calls = [];
+    const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {}, async execute(sql, args) {
+      calls.push([sql, args]);
+      if (sql.startsWith('SELECT account_status') || sql.startsWith('SELECT u.account_status')) return [[{ account_status: 'active' }], []];
+      if (sql.startsWith('SELECT p.password_hash')) return [[{ password_hash: 'hash' }], []];
+      return [{ affectedRows: 1 }, []];
+    } };
+    const result = await issue({ async getConnection() { return connection; } });
+    assert.equal(result.expiresAt.getTime(), now.getTime() + 120000);
+    assert.equal(calls.find(([sql]) => sql.startsWith('INSERT INTO refresh_tokens'))[1][4].getTime(), now.getTime() + 120000);
+  }
+  const valid = fixture({ session_last_seen_at: new Date(now.getTime() - 29000) });
+  assert.ok(await rotateSession(valid.pool, token, now, lifetimes));
+  const expired = fixture({ session_last_seen_at: new Date(now.getTime() - 30000) });
+  assert.equal(await rotateSession(expired.pool, token, now, lifetimes), null);
+  assert.ok(expired.calls.some(c => Array.isArray(c) && c[0].includes('WHERE family_id = ?')));
 });

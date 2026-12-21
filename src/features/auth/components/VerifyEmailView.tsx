@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { showToast } from '@/components/ui/toast/toast';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/ui/icon/Icon';
 import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost, currentUser } from '@/features/auth/auth-api';
@@ -12,14 +14,15 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 export function VerifyEmailView() {
   const { language } = useLocale();
   const { profile, isSignedIn, setAuthenticatedUser } = useAuthUI();
-  const [step, setStep] = useState<'start' | 'code' | 'success'>('start');
+  const params = useSearchParams();
+  const [step, setStep] = useState<'start' | 'code' | 'success'>(() => params.get('state') === 'verifying' ? 'code' : 'start');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function send() { await authPost('email/send-code', {}); }
   async function begin() {
     setBusy(true); setError('');
-    try { await send(); setStep('code'); }
-    catch { setError(language === 'fa' ? 'ارسال کد در دسترس نیست؛ ابتدا وارد حساب شوید.' : 'Unable to request a code. Please sign in.'); }
+    try { await send(); setStep('code'); showToast(language === 'fa' ? 'درخواست ثبت شد؛ در صورت واجد شرایط بودن کد ارسال می‌شود.' : 'Request received; a code is sent if eligible.', 'info'); }
+    catch { const message = language === 'fa' ? 'ارسال کد در دسترس نیست؛ ابتدا وارد حساب شوید.' : 'Unable to request a code. Please sign in.'; setError(message); showToast(message, 'error'); }
     finally { setBusy(false); }
   }
   return (
@@ -28,7 +31,7 @@ export function VerifyEmailView() {
       {step === 'success' ? (
         <div className="auth-banner auth-banner--accent" role="status"><div className="auth-banner__head"><Icon name="check" /><span>{AUTH_TEXT.verifyEmail.successTitle[language]}</span></div><p className="auth-banner__body">{AUTH_TEXT.verifyEmail.successBody[language]}</p></div>
       ) : step === 'code' ? (
-        <PhoneOtpStep phone={profile.email || (language === 'fa' ? 'ایمیل حساب' : 'Account email')} onVerified={() => setStep('success')} onVerifyCode={async code => { await authPost('email/verify-code', { code }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Verification succeeded; session data can refresh later. */ } }} onResendCode={send} />
+        <PhoneOtpStep contactType="email" phone={profile.email || (language === 'fa' ? 'ایمیل حساب' : 'Account email')} onVerified={() => { setStep('success'); showToast(language === 'fa' ? 'ایمیل تأیید شد.' : 'Email verified.', 'success'); }} onVerifyCode={async code => { await authPost('email/verify-code', { code }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* Verification succeeded; session data can refresh later. */ } }} onResendCode={send} />
       ) : (
         <div className="auth-banner auth-banner--warn" role="status"><div className="auth-banner__head"><Icon name="mail" /><span>{language === 'fa' ? 'دریافت کد تأیید ایمیل' : 'Request an email verification code'}</span></div><p className="auth-banner__body">{language === 'fa' ? 'اگر ایمیل تأییدنشده‌ای در حساب شما باشد، کد ارسال می‌شود.' : 'If your account has an eligible unverified email, a code will be sent.'}</p><button className="auth-secondary" type="button" onClick={() => void begin()} disabled={busy || !isSignedIn}>{language === 'fa' ? 'درخواست کد' : 'Request code'}</button>{error ? <p className="auth-field__error" role="alert">{error}</p> : null}</div>
       )}

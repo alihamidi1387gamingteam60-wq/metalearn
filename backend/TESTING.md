@@ -1,6 +1,6 @@
 # Test and local setup guide (experimental)
 
-The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and disabled by default. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
+The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and enabled without feature flags. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
 
 ## Offline tests (no database or real providers)
 
@@ -34,8 +34,8 @@ Run `npm run test:integration --prefix backend`. It refuses root accounts, non-t
 
 1. Review the migration SQL, back up anything important and coordinate separately before creating or migrating the application database. Never use the disposable integration database as the application database. The `db:migrate` command creates the configured database if absent (the migration account needs permission) and uses the Drizzle ORM migrator and migration account from `backend/.env`; `db:seed` uses the runtime account. Local development permits an explicitly empty migration password; production does not. Do not execute either without authorization.
 2. Copy `backend/.env.example` to `backend/.env` and populate it only on the target computer. Runtime credentials, migration credentials, OAuth client secret, provider keys and independently generated HMAC keys must remain private and out of Git. Confirm that the FarazSMS account supports the documented IranPayamak pattern API. Google callback, allowed origins, sending domains and provider templates must match the local configuration.
-3. Root `.env.example` documents the server-side proxy and published policy URL/version variables. Copy to `.env.local` only when actual terms/privacy documents exist; registration records only acceptance of published terms with a matching version; it does not record privacy consent. Review applicable privacy notice and consent requirements before real use. Do not invent policy content or acceptance. The frontend variables are public build configuration, never secrets.
-4. The route flags in the backend example default to `false`. Do not switch them on for real users until the unfinished security issues and integration tests are addressed. Starting the backend alone opens no connection until a feature uses the pool; the health endpoint is liveness, not readiness.
+3. Root `.env.example` documents the server-side proxy. Registration requires a checked acknowledgement but does not require a configured terms URL or version and does not persist a versioned consent record. Review published terms and applicable privacy and consent requirements before real use; no privacy consent is recorded. The frontend variables are public build configuration, never secrets.
+4. Auth routes are always enabled; do not use real accounts until the unfinished security issues and integration tests are addressed. Startup runs a Google pending-registration cleanup against the database; the health endpoint is liveness, not readiness.
 5. Only after implementation and database review, coordinate actual SMS/Resend/Google testing. Provider acceptance is not proof of delivery or ownership. The Google OAuth flow requires outbound access from the backend machine. Never send keys or passwords in chat.
 
 ## Optional live SMS provider smoke test
@@ -48,4 +48,43 @@ Set `RESEND_API_KEY` and `EMAIL_FROM` in the ignored backend `.env` and optional
 
 ### Google first-time registration and terms
 
-Apply the reviewed `0006` migration only after a database backup. Existing Google identities sign in normally; a new verified Google identity must accept the published terms before an account is created. Configure `TERMS_VERSION` in the backend and matching `NEXT_PUBLIC_TERMS_VERSION` and a published `NEXT_PUBLIC_TERMS_URL` in the frontend environment, then restart both processes (Next.js public variables are build-time). Do not use placeholder policies or fabricate consent. Pending Google registrations expire after ten minutes; expired rows are removed by a ten-minute cleanup while the Google-enabled backend is running and when new pending registrations are created. If the backend is stopped, cleanup resumes on startup. Google key endpoint access is still needed; this change does not fix HTTP 403 connectivity.
+Apply the reviewed `0006` migration only after a database backup. Existing Google identities sign in normally; a new verified Google identity must explicitly check the acknowledgement before an account is created. No terms URL or version is required and no versioned consent record is fabricated; publish real terms and review consent requirements before real use. Pending Google registrations expire after ten minutes; expired rows are removed by a ten-minute cleanup while the backend is running and when new pending registrations are created. If the backend is stopped, cleanup resumes on startup. Google key endpoint access is still needed; this change does not fix HTTP 403 connectivity.
+
+### New account and password validation
+
+New registrations require a trimmed name longer than five Unicode code points (up to 120), a valid Iranian mobile number, and, if provided, a valid email. Newly created or reset passwords must contain 15–128 Unicode code points (maximum 512 UTF-8 bytes), at least one ASCII uppercase letter, one ASCII lowercase letter, and one ASCII digit. Existing password login is not subject to the new composition rule. The frontend now depends on `libphonenumber-js`; install frontend dependencies after pulling. Run the validation unit tests with `backend/node_modules/.bin/tsx --test test/auth-validation.test.ts` after installing backend dependencies.
+
+### TEMPORARY — fixed phone code (remove before deployment)
+
+Phone registration and phone recovery currently accept the fixed code `12345` for a scoped challenge. The server does not send SMS. This applies in **all environments** and allows anyone who knows this code to pass phone verification or recover a phone account. It is unsafe for any network-exposed or real environment. Email verification and email recovery still use their real email code path. A phone marked verified this way has not been verified in reality.
+
+**TODO restore random six-digit codes and FarazSMS delivery before deployment.** Keep fake-verified accounts and data out of production; do not treat those contacts as verified. OTP and rate-limit secrets are still required. Recovery still requires configured email settings.
+
+### Authentication diagnostics (development only)
+
+In development, registration, recovery and Google emit safe diagnostic labels automatically; no debug switches are needed. They do not include submitted values, SQL, credentials, tokens or provider response bodies. In development the forms also show request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists. Diagnostics do not prove SMS delivery.
+
+All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit, OTP and JWT HMAC keys, Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.
+
+
+### JWT access and refresh rotation
+
+`JWT_ACCESS_SECRET` in the ignored backend `.env` must be an independent canonical base64 encoding of at least 32 cryptographically random bytes; do not reuse the OTP or rate-limit keys and never commit or share it. For local setup, generate a value with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`, place it only in the local `.env`, then restart the backend. Retain it across restarts, otherwise access tokens become invalid. Install backend dependencies after pulling. No new database migration is required for this change.
+
+Access JWTs use an explicit HS256 algorithm, issuer, audience, type, subject, session ID and a maximum 10-minute lifetime. The API also checks the active account and session in the database for immediate revocation. The separate opaque refresh cookie is rotated transactionally; reuse revokes its family. Its maximum lifetime is 30 days and its inactivity limit is seven days. Browser auto-renewal serializes across tabs using Web Locks; browsers lacking Web Locks must sign in again when access expires. If a refresh response is lost, replay protection can require signing in again. Previous opaque session cookies can be rotated through the refresh endpoint, subject to the idle and absolute expiry limits.
+
+These changes have automated tests with mocked databases and HTTP requests, but require browser/proxy and disposable MariaDB tests, including concurrent refresh, revocation, expired tokens, registration and Google flows. Never run integration migrations against real data.
+
+### Migration 0007: retire the unused consent table
+
+Stop application/worker writers, take and verify a database backup, and review both pending migrations (including 0006 if it has not yet been applied). The standard `npm run db:migrate` checks the old `user_consents` table and refuses to migrate if it contains any rows; inspect and decide how to preserve those records rather than bypassing the check. Migration 0007 drops the table and is destructive. A fresh install also creates it in the immutable original migration and drops it in 0007. Do not run migrations while writers are active or through an alternate runner that skips the check. MariaDB DDL may partially commit. No migration was applied by the code change itself.
+
+### Token lifetimes
+
+`ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_SESSION_TTL_SECONDS`, and `REFRESH_IDLE_TTL_SECONDS` are backend-only integer seconds. Defaults are 600, 2592000 and 604800 respectively. See `backend/README.md` for ranges, restart behavior and existing-session effects. The frontend schedules renewal based on the server-provided access duration. Unit tests use mocked sessions; a real MariaDB and browser test with shortened lifetimes is still required.
+
+### Troubleshooting email verification
+
+In development the backend logs fixed `Email verification diagnostic` labels only. `send_limited` means the account or IP sending limit was reached (the per-user window allows three requests in 15 minutes); `send_no_unverified_contact` means there is no eligible unverified email on the authenticated account; `send_provider_error` means the provider call failed or was rejected; `send_provider_accepted` means Resend accepted the request, not that the email was delivered. `add_` labels describe the corresponding email-add attempt. The generic HTTP response remains unchanged; diagnostics contain no email addresses, codes, user IDs, API keys or provider response text and are disabled in production. A standalone email smoke test sends a real message, independently of this flow, only after explicit interactive confirmation. The current UI allows opening the code entry after an acknowledged request without issuing a second send. Verify actual delivery and browser behavior separately; unit tests use mocks.
+
+The existing interactive `npm run email:test-live` command reports Resend's error name, HTTP status and message with configured keys, address and code redacted. A limited network error code is also reported when the SDK encounters a fetch failure. Provider messages may still contain sensitive information: inspect output before sharing. The test makes a real send only after confirmation; production API responses stay generic. Backend development diagnostics can include similarly redacted messages and are disabled in production.

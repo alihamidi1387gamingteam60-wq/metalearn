@@ -7,16 +7,21 @@ import { createPasswordRoutes } from './modules/auth/routes.js';
 import type { PasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
 import type { RegistrationService } from './modules/auth/registration-service.js';
+import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
+import { createPendingContactRoutes } from './modules/auth/pending-contact-routes.js';
+import type { PendingContactService } from './modules/auth/pending-contact.js';
 import { createEmailRoutes } from './modules/auth/email-routes.js';
 import type { EmailVerification } from './modules/auth/email-verification.js';
 import { createRecoveryRoutes } from './modules/auth/recovery-routes.js';
 import type { RecoveryService } from './modules/auth/recovery-service.js';
 import { createGoogleRoutes } from './modules/auth/google-routes.js';
 import type { GoogleService } from './modules/auth/google-service.js';
+import type { Authorization } from './modules/authorization/authorization.js';
+import type { AccessTokens } from './modules/auth/access-token.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -25,14 +30,17 @@ export function createApp(origins: readonly string[], options: { secureCookies?:
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
-  if (options.google) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin));
+  if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');
+  if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
+  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
-  if (options.registration) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false));
-  if (options.passwordAuth && options.emailVerification) app.use('/api/v1/auth', createEmailRoutes(options.passwordAuth, options.emailVerification, options.secureCookies ?? false));
-  if (options.passwordAuth) {
-    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false);
+  if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic));
+  if (options.pendingContacts && options.authorization) app.use('/api/v1/auth', createPendingContactRoutes(options.pendingContacts, options.authorization));
+  if (options.emailVerification && options.authorization) app.use('/api/v1/auth', createEmailRoutes(options.emailVerification, options.authorization));
+  if (options.passwordAuth && options.accessTokens && options.authorization) {
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens);
     app.use('/api/v1/auth', auth.router);
-    app.get('/api/v1/me', auth.me);
+    app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
   }
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));

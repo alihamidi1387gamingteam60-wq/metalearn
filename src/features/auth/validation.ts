@@ -1,3 +1,5 @@
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
+
 export const OTP_LENGTH = 6;
 export const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -15,7 +17,7 @@ export function normalizePhone(value: string): string {
 /** The current SMS provider supports Iranian mobile numbers only. */
 export function isValidPhone(value: string): boolean {
   const normalized = normalizePhone(value);
-  return /^(\+98|0098|98|0)?9\d{9}$/.test(normalized);
+  try { const phone = parsePhoneNumberFromString(normalized, 'IR'); return !!phone && phone.country === 'IR' && phone.getType() === 'MOBILE' && phone.isValid(); } catch { return false; }
 }
 
 export function isValidEmail(value: string): boolean {
@@ -41,7 +43,7 @@ export function getPasswordChecks(password: string, confirmPassword: string): Pa
 }
 
 export function isPasswordChecklistComplete(checks: PasswordChecks): boolean {
-  return checks.length && checks.match;
+  return checks.length && checks.upper && checks.lower && checks.digit && checks.match;
 }
 
 export function sanitizeOtp(value: string): string {
@@ -51,3 +53,21 @@ export function sanitizeOtp(value: string): string {
 export function isValidOtp(value: string): boolean {
   return sanitizeOtp(value).length === OTP_LENGTH;
 }
+
+export function isValidFullName(value: string): boolean {
+  const length = Array.from(value.trim()).length;
+  return length > 5 && length <= 120;
+}
+export function validNewPassword(value: string): boolean {
+  const checks = getPasswordChecks(value, value);
+  return checks.length && checks.upper && checks.lower && checks.digit;
+}
+export type AuthLanguage = 'fa' | 'en';
+export const validationMessage = {
+  name: (language: AuthLanguage) => language === 'fa' ? 'نام و نام خانوادگی باید بیشتر از ۵ نویسه باشد.' : 'Name must contain more than 5 characters.',
+  phone: (language: AuthLanguage) => language === 'fa' ? 'شماره موبایل معتبر وارد کنید.' : 'Enter a valid mobile number.',
+  email: (language: AuthLanguage) => language === 'fa' ? 'ایمیل معتبر وارد کنید.' : 'Enter a valid email address.',
+  password: (language: AuthLanguage) => language === 'fa' ? 'رمز باید ۱۵ تا ۱۲۸ نویسه و شامل حروف بزرگ و کوچک انگلیسی و عدد باشد.' : 'Use 15–128 characters including uppercase, lowercase and a number.',
+  confirm: (language: AuthLanguage) => language === 'fa' ? 'تکرار رمز عبور یکسان نیست.' : 'Passwords do not match.',
+  required: (language: AuthLanguage) => language === 'fa' ? 'این فیلد الزامی است.' : 'This field is required.'
+};

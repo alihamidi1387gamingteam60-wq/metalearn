@@ -1,20 +1,26 @@
-# Initial identity data model — proposed
+# Identity data model
 
-A preliminary TypeScript schema and generated initial migration now exist, but have not been applied or validated against MariaDB; they are draft, not the final authentication model. Types, indexes, limits, collation, identifier encoding, UTC precision, MySQL version and exact deletion behavior require migration review against the actual server. Use stable random UUID or UUIDv7 only after checking MySQL/Drizzle support and indexing tradeoffs; never use contact as user ID. All IDs in the API are opaque strings.
+The current schema in `backend/src/database/schema/auth.ts` has 18 tables. These implement the present account and authentication workflows, not future course or enrollment features. Database behavior and concurrency still require validation on a disposable MariaDB matching the deployment. IDs are opaque; contacts are not user IDs.
 
-| Table | Fields / invariants |
+| Table(s) | Purpose |
 |---|---|
-| `users` | id PK; display_name; account_status; onboarding state/timestamp nullable; created_at, updated_at. Status independent of contacts and roles. |
-| `user_contacts` | id PK, user_id FK, type email/phone, display value, normalized value, nullable verified_at, primary flag, timestamps; unique `(type, normalized_value)` with deliberate binary/case normalization semantics. Prevent multiple primary contacts per user/type using a tested MySQL-compatible constraint or locking strategy; do not assume a partial index exists. Pending contact reservation expiration needs explicit design. |
-| `external_identities` | id, user_id FK, provider, provider_subject case-sensitive, provider_email nullable, provider_email_verified claim nullable, timestamps; unique `(provider, provider_subject)`; no automatic link by email. |
-| `password_credentials` | id, unique user_id FK, Argon2id hash, changed_at, timestamps; no confirmation password. Optional for social-only users. |
-| `auth_sessions` | id, user_id FK, status, minimal device/user-agent metadata, optional privacy-reviewed IP metadata, last_seen_at, absolute expires_at, revoked_at, created_at; indexes by user/status and expiry. |
-| `refresh_tokens` | id, session_id FK, unique digest, family_id, consumed_at, replaced_by_id nullable, revoked_at, expires_at, created_at; indexes by session/family and expiry. Atomic consume and replacement; never raw values. |
-| `auth_challenges` | id, user_id/contact_id FK, channel, purpose, keyed code digest, expiry, attempt count/max, consumed_at, created_at; challenge subject/contact/purpose binding, unique/active policy and cleanup. |
-| `user_consents` | id, user_id FK, consent_type, policy_version, accepted_at; unique user/type/version where appropriate. Store actual consent, never fabricate it. |
-| `roles` | id or fixed identifier unique: `user`, `teacher`, `admin`, `owner`; idempotent reference seeder, no accounts or passwords. |
-| `user_role_assignments` | user_id and role_id FK, created_at; unique pair; every account receives `user`, and `teacher`/`admin`/`owner` can be assigned independently as authorized. Teacher inherits user capabilities in the future policy; do not duplicate permission state in this table. |
+| `users`, `user_contacts` | Account status and contact methods; contact uniqueness is enforced. The pending reservation and primary-contact lifecycle require further review. |
+| `password_credentials`, `external_identities` | Optional password and separate provider identity; Google subjects are not linked by email alone. |
+| `roles`, `user_role_assignments`, `platform_owner` | Additive roles and the primary-owner singleton. Owner bootstrap must be tested on MariaDB. |
+| `auth_sessions`, `refresh_tokens` | Active sessions and hashed refresh-token rotation/reuse detection. |
+| `auth_challenges`, `registration_flows` | Contact challenge and a restricted, one-use registration flow. |
+| `recovery_flows`, `password_reset_grants` | Distinct stages for recovery and a short-lived one-use password reset grant. |
+| `google_oauth_flows`, `google_pending_registrations` | One-use browser-bound OAuth state, then temporary verified provider identity awaiting terms acknowledgement. |
+| `pending_contacts` | Expiring contact proposals scoped to an authenticated user. A contact is not inserted as usable until verification. |
+| `auth_rate_limits` | Shared database-backed request counters. |
+| `security_notifications` | Persistent outbox for password-change notifications, processed separately. |
 
-Additional transient reset grant and OAuth state persistence are required: design dedicated time-limited one-use records or a reviewed safe alternative; they cannot be an unbound client flag. An explicit protected primary-owner singleton/constraint must prevent simultaneous bootstrap races; a role alone cannot guarantee one owner. Delivery outbox and pending registration lifecycle may require further tables; final schema depends on approved workflows, not the list above being artificially exhaustive.
+The unused consent table is retired in migration 0007. The required terms checkbox is still checked, but no versioned acknowledgement is stored; privacy consent is not collected. Before real use, publish applicable policies and separately design any legally required records based on actual user action; do not fabricate consent.
 
-Foreign keys and database unique constraints enforce identity and relationship integrity. Use transactions around registration, Google linking, challenge consumption, password reset and refresh rotation, with conditional updates/row locks. Verify collation for case-sensitive provider subjects and exact contact uniqueness; handle duplicate-key races generically. Prevent primary-contact deletion from removing the last usable authentication method using a transactional service rule. Avoid cascade deletion of security/consent records without an explicit retention/privacy policy. No raw OTP, access/refresh tokens, passwords or OAuth secrets in tables or logs.
+Historic migrations are immutable because some databases have already applied them: the original migration creates the retired table and migration 0007 removes it. **The latter is destructive.** Stop all database writers, take a verified backup, inspect any data in the retired table, and review migrations 0006 and 0007 before running the standard migrator. It refuses to proceed if the retired table has records. Do not bypass this check with another migration runner. The check does not prevent concurrent writers; stop them first. MariaDB DDL may partially commit, so inspect failures before retrying. No migration has been applied by this change.
+
+Retention/cleanup remains incomplete for multiple temporary flows, tokens, counters and challenges. Foreign keys, contact ownership invariants, constraints, indexes, timestamp updates from direct SQL, role grants and transaction concurrency need real-database verification. Do not delete records automatically without a reviewed retention policy, backup and dependency-aware deletion order. The current phone verification behavior does not establish real ownership; a verified flag alone is not sufficient proof.
+
+Migration 0008 adds `pending_contacts`; it has not been applied by the agent. Stop writers, back up and review pending migrations before applying. Existing unverified contacts remain in place and use the legacy verification route; no historical data is silently promoted or deleted. Temporary proposed contacts expire and are removed by the backend cleanup. Expired, isolated pending phone registrations may be restarted without deleting accounts; unusual legacy records with additional contacts or links require review.
+
+Migration 0009 adds a CHECK preventing owner assignments in user_role_assignments. Owner authority is derived solely from platform_owner; legacy owner assignments must be reviewed, not automatically deleted. The migration runner blocks if such assignments exist. Deploy in a controlled window with old writers stopped. Neither migration 0008 nor 0009 was applied by the agent. Database administrator privileges can bypass or alter these controls.
