@@ -315,6 +315,8 @@ html[dir='ltr'] .nav-actions {
 /* The account popover sits outside the clipped button, and is shared by all roles. */
 .account-menu { position: relative; }
 .account-menu__trigger { border: 0; }
+.account-menu__trigger-avatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; overflow: hidden; flex: none; }
+.account-menu__trigger-avatar .ui-icon { font-size: 20px; }
 .account-menu__panel { position: absolute; top: calc(100% + 12px); inset-inline-end: 0; z-index: 30; width: 252px; padding: 9px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--page-bg) 92%, #25252b); box-shadow: 0 18px 55px #0009; white-space: normal; }
 .account-menu__panel::before { content: ""; position: absolute; inset-inline: 0; bottom: 100%; height: 12px; }
 .account-menu__identity { display: flex; align-items: center; gap: 10px; padding: 11px 9px 15px; border-bottom: 1px solid var(--line); }

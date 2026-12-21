@@ -820,3 +820,11 @@ body:has(.dashboard-page) #siteSettings { display: none; }
 .dashboard-avatar-choice img { display: block; }
 .dashboard-avatar-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
 @media (max-width: 900px) { .dashboard-avatar-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.dashboard-photo-row { display: flex; align-items: center; gap: 18px; padding: 0 0 24px; margin-bottom: 24px; border-bottom: 1px solid #ffffff16; }
+.dashboard-photo-row h2 { margin: 0 0 6px; font-size: 13px; }
+.dashboard-photo-row p { margin: 0 0 10px; font-size: 10px; line-height: 1.8; color: var(--muted); }
+.dashboard-photo-input { display: none; }
+.dashboard-photo-button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid #ffffff25; border-radius: 9px; background: #ffffff0a; font-size: 11px; }
+.dashboard-photo-button svg { width: 16px; height: 16px; }
+.dashboard-photo-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dashboard-photo-button:disabled { opacity: .6; }

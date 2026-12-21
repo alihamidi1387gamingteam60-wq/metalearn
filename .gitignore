@@ -21,3 +21,6 @@ coverage/
 # os / editor
 .DS_Store
 Thumbs.db
+
+# User-uploaded files are private runtime data
+backend/uploads/

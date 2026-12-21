@@ -93,7 +93,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <aside className="dashboard-sidebar">
             <div className="dashboard-user">
               <span className="dashboard-user__avatar">
-                <AccountAvatar avatarId={profile.avatarId} />
+                <AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} />
               </span>
               <div className="dashboard-user__identity">
                 <strong>{profile.fullName}</strong>

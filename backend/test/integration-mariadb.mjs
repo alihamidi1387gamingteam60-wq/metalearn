@@ -5,6 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { createAvatarPhotos } from '../dist/modules/auth/avatar-photo.js';
 import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
@@ -110,10 +115,25 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateName(user, session, 'Updated name'), true);
       const [[row]] = await pool.execute('SELECT display_name FROM users WHERE id=?', [user]);
       assert.equal(row.display_name, 'Updated name');
+      const directory = await mkdtemp(join(tmpdir(), 'metalearn-integration-avatar-'));
+      try {
+        const photos = createAvatarPhotos(pool, Buffer.alloc(32, 7), directory);
+        const image = await sharp({create: {width: 20, height: 20, channels: 3, background: '#aabbcc'}}).png().toBuffer();
+        assert.equal(await photos.save(other, session, image), false);
+        assert.equal(await photos.save(user, session, image), true);
+        const [[stored]] = await pool.execute('SELECT avatar_id, avatar_photo_key FROM users WHERE id=?', [user]);
+        assert.equal(stored.avatar_id, null); assert.ok(stored.avatar_photo_key);
+        assert.equal((await sharp(await photos.read(stored.avatar_photo_key)).metadata()).format, 'webp');
+      } finally { await rm(directory, { recursive: true, force: true }); }
       assert.equal(await writer.updateAvatar(other, session, 2), false);
       assert.equal(await writer.updateAvatar(user, session, 5), true);
       const [[avatarRow]] = await pool.execute('SELECT avatar_id FROM users WHERE id=?', [user]);
       assert.equal(avatarRow.avatar_id, 5);
+      const photoKey = randomUUID();
+      await pool.execute('UPDATE users SET avatar_id=NULL, avatar_photo_key=? WHERE id=?', [photoKey, user]);
+      assert.equal(await writer.updateAvatar(user, session, 4), true);
+      const [[switched]] = await pool.execute('SELECT avatar_id, avatar_photo_key FROM users WHERE id=?', [user]);
+      assert.equal(switched.avatar_id, 4); assert.equal(switched.avatar_photo_key, null);
       await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?", [session]);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);

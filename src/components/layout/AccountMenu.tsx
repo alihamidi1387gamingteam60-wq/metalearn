@@ -84,14 +84,14 @@ export function AccountMenu() {
         aria-controls="account-menu-panel"
         onClick={(event) => setOpen((wasOpen) => (event.detail > 0 && mouseOver.current ? true : !wasOpen))}
       >
-        <Icon name="user" />
+        <span className="account-menu__trigger-avatar"><AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} /></span>
         <span>{language === 'fa' ? 'حساب کاربری' : 'Account'}</span>
       </button>
       {open && (
         <div className="account-menu__panel" id="account-menu-panel">
           <div className="account-menu__identity">
             <span className="account-menu__avatar">
-              <AccountAvatar avatarId={profile.avatarId} />
+              <AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} />
             </span>
             <div>
               <strong>{profile.fullName}</strong>

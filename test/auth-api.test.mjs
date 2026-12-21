@@ -36,7 +36,7 @@ test('session hydration accepts only the current server response', async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () => new Response(JSON.stringify({ data: { user: { id: 'u', displayName: 'User', avatarId: 4, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false } } }), { status: 200 });
-    assert.deepEqual(await currentUser(), { roles: [], id: 'u', displayName: 'User', avatarId: 4, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false });
+    assert.deepEqual(await currentUser(), { roles: [], id: 'u', displayName: 'User', avatarId: 4, avatarPhotoKey: null, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false });
   } finally { globalThis.fetch = original; }
 });
 
@@ -149,4 +149,21 @@ test('browser accepts configured access lifetimes above the old ten-minute limit
     globalThis.fetch = oldFetch; globalThis.setTimeout = oldSetTimeout; globalThis.clearTimeout = oldClearTimeout;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
+});
+
+test('photo upload passes multipart through with CSRF without overriding the boundary', async () => {
+  const original = globalThis.fetch, calls = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      calls.push([url, options]);
+      return new Response(JSON.stringify(calls.length === 1 ? { data: { csrfToken: 'A'.repeat(43) } } : { data: { saved: true } }), { status: 200 });
+    };
+    const form = new FormData(); form.append('photo', new Blob(['image']), 'photo.jpg');
+    await authPost('profile/photo', form);
+    assert.equal(calls[1][0], '/api/v1/auth/profile/photo');
+    assert.equal(calls[1][1].body, form);
+    assert.equal(calls[1][1].headers['X-CSRF-Token'], 'A'.repeat(43));
+    assert.equal(calls[1][1].headers['Content-Type'], undefined);
+    assert.equal(calls[1][1].credentials, 'same-origin');
+  } finally { globalThis.fetch = original; }
 });

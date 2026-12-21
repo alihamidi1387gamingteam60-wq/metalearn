@@ -11,7 +11,7 @@ function scheduleRenewal(result: unknown) {
   renewalTimer = setTimeout(() => { renewalTimer = undefined; void refreshSession().catch(() => { /* A future request may retry; never retry a lost rotation automatically. */ }); }, duration + 1000);
 }
 export type AuthRole = 'user' | 'teacher' | 'admin' | 'owner';
-export interface AuthUser { roles?: AuthRole[]; id: string; displayName: string; avatarId?: number | null; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
+export interface AuthUser { roles?: AuthRole[]; id: string; displayName: string; avatarId?: number | null; avatarPhotoKey?: string | null; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
 
 async function postOnce<T>(path: string, body: unknown): Promise<T> {
   let csrfResponse: Response;
@@ -21,8 +21,9 @@ async function postOnce<T>(path: string, body: unknown): Promise<T> {
   const payload: unknown = await csrfResponse.json();
   const token = (payload as { data?: { csrfToken?: unknown } })?.data?.csrfToken;
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new AuthApiError(0, 'csrf');
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let response: Response;
-  try { response = await fetch(`/api/v1/auth/${path}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(body) }); }
+  try { response = await fetch(`/api/v1/auth/${path}`, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: isForm ? { 'X-CSRF-Token': token } : { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: isForm ? body : JSON.stringify(body) }); }
   catch { throw new AuthApiError(0, 'request'); }
   if (!response.ok) throw new AuthApiError(response.status, 'request');
   if (response.status === 204) { if (path === 'logout' || path === 'logout-all' || path === 'recovery/reset-password') clearRenewal(); return undefined as T; }
@@ -42,7 +43,7 @@ async function readCurrentUser(): Promise<AuthUser | null> {
   const roleData = (result as { data?: { roles?: unknown } })?.data?.roles;
   const allowedRoles = new Set<AuthRole>(['user', 'teacher', 'admin', 'owner']);
   const roles = Array.isArray(roleData) ? roleData.filter((value): value is AuthRole => typeof value === 'string' && allowedRoles.has(value as AuthRole)) : [];
-  return { roles, id: user.id, displayName: user.displayName, avatarId: typeof user.avatarId === 'number' && Number.isInteger(user.avatarId) && user.avatarId >= 1 && user.avatarId <= 8 ? user.avatarId : null, email: typeof user.email === 'string' ? user.email : null, phone: typeof user.phone === 'string' ? user.phone : null, emailVerified: user.emailVerified === true, phoneVerified: user.phoneVerified === true };
+  return { roles, id: user.id, displayName: user.displayName, avatarId: typeof user.avatarId === 'number' && Number.isInteger(user.avatarId) && user.avatarId >= 1 && user.avatarId <= 8 ? user.avatarId : null, avatarPhotoKey: typeof user.avatarPhotoKey === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(user.avatarPhotoKey) ? user.avatarPhotoKey : null, email: typeof user.email === 'string' ? user.email : null, phone: typeof user.phone === 'string' ? user.phone : null, emailVerified: user.emailVerified === true, phoneVerified: user.phoneVerified === true };
 }
 
 let refreshing: Promise<AuthUser | null> | undefined;

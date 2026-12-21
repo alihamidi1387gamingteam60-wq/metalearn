@@ -7,6 +7,7 @@ import { createAuthorization, createPrincipalResolver, createAdminPermissionChec
 import { createAccessManagement } from './modules/authorization/access-management.js';
 import { createAccessTokens } from './modules/auth/access-token.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
+import { createAvatarPhotos } from './modules/auth/avatar-photo.js';
 import { createProfileWriter } from './modules/auth/profile-routes.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
@@ -81,6 +82,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { avatarPhotos: createAvatarPhotos(pool, key), profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

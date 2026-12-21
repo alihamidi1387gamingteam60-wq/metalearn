@@ -21,10 +21,12 @@ import { createAccessRoutes } from './modules/authorization/access-routes.js';
 import type { AccessManagement } from './modules/authorization/access-management.js';
 import type { AccessTokens } from './modules/auth/access-token.js';
 import { createProfileRoutes, type ProfileWriter } from './modules/auth/profile-routes.js';
+import { createAvatarPhotoRoutes } from './modules/auth/avatar-photo-routes.js';
+import type { AvatarPhotos } from './modules/auth/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -38,6 +40,8 @@ export function createApp(origins: readonly string[], options: { profileWriter?:
     app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
+  if (options.avatarPhotos && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.avatarPhotos && options.authorization) app.use('/api/v1/auth', createAvatarPhotoRoutes(options.avatarPhotos, options.authorization));
   if (options.profileWriter && !options.authorization) throw new Error('Authorization service is required.');
   if (options.profileWriter && options.authorization) app.use('/api/v1/auth', createProfileRoutes(options.profileWriter, options.authorization));
   if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');

@@ -56,7 +56,7 @@ test('session profile returns only the authenticated user and contact verificati
   const token = 'C'.repeat(43);
   const pool = { async execute(sql, args) { assert.match(sql, /r\.token_hash = \?/); assert.equal(Buffer.isBuffer(args[0]), true); return [[{ id: 'u', display_name: 'User', avatar_id: 3, email: 'person@example.test', phone: null, email_verified: 0, phone_verified: null }], []]; } };
   const user = await readSession(pool, token, now);
-  assert.deepEqual(user, { id: 'u', displayName: 'User', avatarId: 3, email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
+  assert.deepEqual(user, { id: 'u', displayName: 'User', avatarId: 3, avatarPhotoKey: null, email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
 });
 
 test('access session lookup binds subject and active server session', async () => {

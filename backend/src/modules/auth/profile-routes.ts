@@ -12,7 +12,7 @@ export function createProfileWriter(pool: Pool): ProfileWriter {
   return {
     async updateAvatar(userId, sessionId, avatarId) {
       const [result] = await pool.execute<ResultSetHeader>(
-        "UPDATE users u JOIN auth_sessions s ON s.user_id=u.id SET u.avatar_id=? WHERE u.id=? AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) AND u.account_status='active'",
+        "UPDATE users u JOIN auth_sessions s ON s.user_id=u.id SET u.avatar_id=?, u.avatar_photo_key=NULL WHERE u.id=? AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) AND u.account_status='active'",
         [avatarId, userId, sessionId],
       );
       return result.affectedRows === 1;

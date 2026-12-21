@@ -11,6 +11,7 @@ export interface AuthUIProfile {
   roles: AuthRole[];
   fullName: string;
   avatarId: number | null;
+  avatarPhotoKey: string | null;
   phone: string;
   phoneVerified: boolean;
   email: string;
@@ -33,6 +34,7 @@ const EMPTY_PROFILE: AuthUIProfile = {
   roles: [],
   fullName: '',
   avatarId: null,
+  avatarPhotoKey: null,
   phone: '',
   phoneVerified: false,
   email: '',
@@ -52,7 +54,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     authGeneration.current += 1;
     setIsSignedIn(true);
     setSessionStatus('ready');
-    setProfile({ roles: user.roles ?? [], fullName: user.displayName, avatarId: user.avatarId ?? null, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
+    setProfile({ roles: user.roles ?? [], fullName: user.displayName, avatarId: user.avatarId ?? null, avatarPhotoKey: user.avatarPhotoKey ?? null, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
   const retrySession = useCallback(() => {
     const generation = authGeneration.current;

@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `avatar_photo_key` char(36);
