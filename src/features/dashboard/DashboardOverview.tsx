@@ -59,10 +59,6 @@ export function DashboardOverview() {
               ? 'این فضای توئه؛ جایی برای دنبال کردن یادگیری و مدیریت حساب کاربری‌ات.'
               : 'A space to follow your learning and manage your account.'}
           </p>
-          <Link href="/dashboard/profile" className="dash-button">
-            {fa ? 'مشاهده پروفایل' : 'View profile'}
-            <DashboardIcon name="arrow" />
-          </Link>
         </div>
         <div className="dashboard-hero__art" aria-hidden="true">
           <span className="dashboard-hero__orbit dashboard-hero__orbit--one" />

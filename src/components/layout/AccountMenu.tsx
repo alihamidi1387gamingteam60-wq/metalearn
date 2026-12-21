@@ -15,6 +15,7 @@ export function AccountMenu() {
   const [busy, setBusy] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const mouseOver = useRef(false);
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {
@@ -53,14 +54,34 @@ export function AccountMenu() {
     }
   }
   return (
-    <div className="account-menu" ref={wrapper}>
+    <div
+      className="account-menu"
+      ref={wrapper}
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') {
+          mouseOver.current = true;
+          setOpen(true);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') {
+          mouseOver.current = false;
+          if (!wrapper.current?.querySelector('.account-menu__panel')?.contains(document.activeElement)) {
+            setOpen(false);
+          }
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !mouseOver.current) setOpen(false);
+      }}
+    >
       <button
         ref={button}
         type="button"
         className="auth-button auth-button--link account-menu__trigger"
         aria-expanded={open}
         aria-controls="account-menu-panel"
-        onClick={() => setOpen(!open)}
+        onClick={(event) => setOpen((wasOpen) => (event.detail > 0 && mouseOver.current ? true : !wasOpen))}
       >
         <Icon name="user" />
         <span>{language === 'fa' ? 'حساب کاربری' : 'Account'}</span>
