@@ -55,7 +55,7 @@ The personal dashboard reuses the existing protected `/api/v1/me` and contact ve
 
 ### Profile avatars
 
-Migration `0011_petite_nextwave.sql` adds a nullable avatar identifier to `users`. Back up the database and stop writers before applying migrations; MariaDB DDL may partially commit. The API accepts only one of eight bundled avatar IDs for the authenticated active account, with the existing profile permission and CSRF checks. No user files are uploaded. The included avatar artwork is from https://github.com/alohe/avatars under the MIT license (`public/avatars/LICENSE.txt`).
+Migration `0011_petite_nextwave.sql` adds a nullable avatar identifier to `users`. Back up the database and stop writers before applying migrations; MariaDB DDL may partially commit. The API accepts only one of eight bundled avatar IDs for the authenticated active account, with the existing profile permission and CSRF checks. No user files are uploaded.
 
 ### Uploaded profile photos (local disk)
 
