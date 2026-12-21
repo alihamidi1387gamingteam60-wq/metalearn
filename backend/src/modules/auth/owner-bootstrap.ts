@@ -73,6 +73,7 @@ export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider
       await db.execute('INSERT INTO platform_owner (singleton, user_id) VALUES (1, ?)', [selected.user_id]);
       // Revoke earlier sessions so elevation requires a new login.
       await db.execute("UPDATE auth_sessions SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?) WHERE user_id = ?", [now(), selected.user_id]);
+      await db.execute('UPDATE refresh_tokens r JOIN auth_sessions s ON s.id = r.session_id SET r.revoked_at = COALESCE(r.revoked_at, ?) WHERE s.user_id = ?', [now(), selected.user_id]);
       await db.commit();
     } catch (error) { try { await db.rollback(); } catch {} throw error; }
   } finally { db.release(); }

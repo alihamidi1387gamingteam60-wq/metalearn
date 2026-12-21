@@ -5,7 +5,7 @@ import { bootstrapOwner, normalizeOwnerIdentifier } from '../dist/modules/auth/o
 
 const emailValue = 'test.owner@gmail.com', phoneValue = '+989121234567', password = 'A very strong password 93';
 const hash = await hashPassword(password);
-function setup({ owner = false, missing = '', status = 'active', failInsert = false, noPassword = false } = {}) {
+function setup({ owner = false, missing = '', status = 'active', failInsert = false, failRefreshRevoke = false, noPassword = false } = {}) {
   const credential = { hash: noPassword ? undefined : hash };
   const calls = [], delivered = [], now = new Date('2026-01-01T00:00:00Z');
   const contacts = [
@@ -20,6 +20,7 @@ function setup({ owner = false, missing = '', status = 'active', failInsert = fa
       if (sql.startsWith('SELECT attempts, expires_at')) return [[{ attempts: 1, expires_at: new Date(now.getTime() + 3600000) }], []];
       if (sql.startsWith('SELECT id, account_status')) return [[{ account_status: status }], []];
       if (sql.startsWith('SELECT id, user_id')) return [contacts, []];
+      if (sql.startsWith('UPDATE refresh_tokens') && failRefreshRevoke) throw new Error('refresh revoke failed');
       if (sql.startsWith('INSERT INTO platform_owner') && failInsert) throw new Error('duplicate owner');
       return [{ affectedRows: 1 }, []];
     }
@@ -45,6 +46,7 @@ test('owner Gmail challenge is sent once and successful promotion revokes earlie
   assert.equal(delivered.length, 1); assert.equal(delivered[0].to, emailValue);
   assert.ok(calls.some(x => x.startsWith('INSERT INTO platform_owner')));
   assert.ok(calls.some(x => x.startsWith('UPDATE auth_sessions')));
+  assert.ok(calls.some(x => x.startsWith('UPDATE refresh_tokens')));
   assert.deepEqual(calls.slice(-2), ['commit', 'release']);
 });
 test('both verified contacts are required and an existing owner blocks delivery', async () => {
@@ -94,4 +96,10 @@ test('confirmation follows password check and cancellation prevents delivery', a
   opts.askPassword = async () => { order.push('password'); return password; };
   opts.confirm = async () => { order.push('confirm'); return false; };
   await assert.rejects(bootstrapOwner(opts), /cancelled/); assert.deepEqual(order, ['password', 'confirm']); assert.equal(delivered.length, 0);
+});
+
+test('failure revoking refresh tokens rolls back ownership and session revocation', async () => {
+  const { opts, calls } = setup({ failRefreshRevoke: true });
+  await assert.rejects(bootstrapOwner(opts), /refresh revoke failed/);
+  assert.deepEqual(calls.slice(-2), ['rollback', 'release']);
 });

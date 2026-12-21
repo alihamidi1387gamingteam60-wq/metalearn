@@ -16,7 +16,8 @@ import { processSecurityNotification } from '../dist/modules/notifications/secur
 import { createPrincipalResolver } from '../dist/modules/authorization/authorization.js';
 import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
-import { issueGoogleSession, rotateSession } from '../dist/modules/auth/session-store.js';
+import { createAccessTokens } from '../dist/modules/auth/access-token.js';
+import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
 test('MariaDB draft migration and transactional concurrency', { skip: !enabled && 'Set explicit disposable database options to run; no database was touched.' }, async t => {
@@ -40,12 +41,21 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     await t.test('concurrent owner bootstraps can initialize only one owner', async () => {
       const userId = randomUUID(), now = new Date(), key = Buffer.alloc(32, 8), email = `test${randomUUID().replaceAll('-', '')}@gmail.com`, phone = '+989121234567';
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Owner candidate', 'active')", [userId]);
-      for (const [type, value] of [['email', email], ['phone', phone]]) await pool.execute('INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), userId, type, value, Buffer.from(value), now]);
-      const password = 'A strong test password 45';
-      await pool.execute('INSERT INTO password_credentials (id, user_id, password_hash, password_changed_at) VALUES (?, ?, ?, ?)', [randomUUID(), userId, await hashPassword(password), now]);
+      const phoneId = randomUUID();
+      for (const [type, value, contactId] of [['email', email, randomUUID()], ['phone', phone, phoneId]]) await pool.execute('INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, ?, ?, ?, ?)', [contactId, userId, type, value, Buffer.from(value), now]);
+      const password = 'A strong test password 45', passwordHash = await hashPassword(password);
+      await pool.execute('INSERT INTO password_credentials (id, user_id, password_hash, password_changed_at) VALUES (?, ?, ?, ?)', [randomUUID(), userId, passwordHash, now]);
+      const oldSession = await issueSession(pool, userId, now, { contactId: phoneId, passwordHash });
+      const accessTokens = createAccessTokens(Buffer.alloc(32, 11).toString('base64'));
+      const oldAccess = await accessTokens.issue(oldSession);
+      const realResolver = createPrincipalResolver(pool, accessTokens);
       const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askPassword: async () => password, confirm: async () => true, askCode: async () => '12345' };
       const results = await Promise.allSettled([bootstrapOwner(options), bootstrapOwner(options)]);
       assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+      assert.equal(await realResolver(oldAccess.token), null);
+      assert.equal(await rotateSession(pool, oldSession.token, new Date()), null);
+      const [oldTokens] = await pool.execute('SELECT revoked_at FROM refresh_tokens WHERE session_id = ?', [oldSession.sessionId]);
+      assert.ok(oldTokens[0].revoked_at);
       const [owners] = await pool.execute('SELECT user_id FROM platform_owner');
       assert.equal(owners.length, 1); assert.equal(owners[0].user_id, userId);
       await assert.rejects(bootstrapOwner(options));
