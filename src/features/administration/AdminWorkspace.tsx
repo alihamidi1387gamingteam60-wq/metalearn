@@ -16,7 +16,6 @@ import './administration.css';
 const links: { tab: 'users'|'admins'|'candidates'|'audit'; fa:string; en:string; icon:DashboardIconName }[] = [
   { tab:'users', fa:'کاربران', en:'Users', icon:'user' },
   { tab:'admins', fa:'ادمین‌ها', en:'Administrators', icon:'user' },
-  { tab:'candidates', fa:'انتصاب ادمین', en:'Appoint admin', icon:'plus' },
   { tab:'audit', fa:'گزارش دسترسی', en:'Access audit', icon:'shield' }
 ];
 const future: { fa:string; en:string; icon:DashboardIconName }[] = [

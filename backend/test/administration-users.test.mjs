@@ -11,13 +11,20 @@ test('user directory checks owner on every endpoint and validates parameters',as
   const server=createApp([],{authorization,administrationUsers}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   try{const base=`http://127.0.0.1:${server.address().port}/api/v1/admin/users`;const headers={Cookie:'metalearn-access=valid'};
     assert.equal((await fetch(base)).status,401);assert.equal((await fetch(base,{headers})).status,403);roles=['admin'];assert.equal((await fetch(base,{headers})).status,403);roles=['owner'];
-    assert.equal((await fetch(base+'?bad=x',{headers})).status,400);assert.equal((await fetch(base+'/bad',{headers})).status,400);
+    assert.equal((await fetch(base+'?bad=x',{headers})).status,400);assert.equal((await fetch(base+'?after='+encodeURIComponent('2026-02-30 20:29:00.123|'+id),{headers})).status,400);assert.equal((await fetch(base+'?after='+id,{headers})).status,400);assert.equal((await fetch(base+'/bad',{headers})).status,400);
     assert.equal((await fetch(base+'?q=ali',{headers})).status,200);assert.deepEqual(calls[0],['ali',null]);assert.equal((await fetch(base+'/'+id,{headers})).status,404);
   }finally{await new Promise(r=>server.close(r))}
 });
-test('directory limits pages and binds search as values, not SQL',async()=>{
-  let observed; const pool={async query(sql,args){observed={sql,args};return [Array.from({length:11},(_,i)=>({id:String(i),displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
-  const result=await createAdministrationUsers(pool).list('a%_',null);assert.equal(result.items.length,10);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);assert.match(observed.sql, /role_id='teacher'/);assert.equal(result.nextCursor,'9');assert.equal(observed.args[3],'a\\%\\_%');assert.ok(!observed.sql.includes('a%_'));
+test('directory uses newest-first stable cursors and binds searches',async()=>{
+  const observed=[]; const timestamp='2026-12-20 20:29:00.123';
+  const idFor=i=>`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`;
+  const pool={async query(sql,args){observed.push({sql,args});return [Array.from({length:observed.length===1?11:2},(_,i)=>({id:idFor(20-i),cursorCreatedAt:timestamp,displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
+  const users=createAdministrationUsers(pool);const result=await users.list('a%_',null);
+  assert.equal(result.items.length,10);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);
+  assert.match(observed[0].sql,/ORDER BY u.created_at DESC, u.id DESC/);assert.match(observed[0].sql,/u.created_at = \? AND u.id < \?/);assert.match(observed[0].sql,/role_id='teacher'/);
+  assert.equal(result.nextCursor,`${timestamp}|${idFor(11)}`);assert.equal(observed[0].args[5],'a\\%\\_%');assert.ok(!observed[0].sql.includes('a%_'));
+  assert.equal('cursorCreatedAt' in result.items[0],false);
+  await users.list('a%_',result.nextCursor);assert.deepEqual(observed[1].args.slice(0,4),[timestamp,timestamp,timestamp,idFor(11)]);
 });
 test('owner-only user wallet and target photo enforce access, cursor and target boundaries',async()=>{
   let roles=['user']; const reads=[]; const other='22222222-2222-4222-8222-222222222222';
@@ -38,7 +45,7 @@ test('owner-only user wallet and target photo enforce access, cursor and target 
 test('directory details do not expose stored photo keys, and list excludes detail columns',async()=>{
   const sqls=[]; const pool={async query(sql){sqls.push(sql);return [[]]},async execute(sql){sqls.push(sql);if(sql.includes('FROM users'))return [[{id,displayName:'User',status:'active',createdAt:'2026-12-20T20:29:00.123000',avatarId:2,avatarPhotoKey:'secret',isOwner:0,isAdmin:0,isTeacher:0}]];return [[]]}};
   const users=createAdministrationUsers(pool);await users.list('',null);const result=await users.detail(id);
-  assert.ok(!sqls[0].includes('created_at'));assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));assert.match(sqls[1], /DATE_FORMAT\(u\.created_at/);assert.equal(result.createdAt,'2026-12-20T20:29:00.123000');
+  assert.ok(!sqls[0].includes('AS createdAt')); assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));assert.match(sqls[1], /DATE_FORMAT\(u\.created_at/);assert.equal(result.createdAt,'2026-12-20T20:29:00.123000');
 });
 test('owner can read stored wallet entries when user top-ups are disabled',async()=>{
   let roles=['owner'];const calls=[];
