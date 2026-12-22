@@ -205,7 +205,7 @@ export function DashboardProfile() {
       <section className="dashboard-profile-card dashboard-contact-card">
         <div className="dashboard-profile-card__heading">
           <div>
-            <h2>{fa ? 'راه‌های ارتباطی' : 'Contact details'}</h2>
+            <h2>{fa ? 'اطلاعات حساب' : 'Account details'}</h2>
             <p>
               {fa
                 ? 'شماره همراه و ایمیل ثبت‌شده در حساب خودت را بررسی کن.'

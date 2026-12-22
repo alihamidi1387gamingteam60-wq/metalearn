@@ -99,7 +99,7 @@ export function AccountMenu() {
           </div>
           <Link href="/dashboard" className="account-menu__item" onClick={() => setOpen(false)}>
             <Icon name="user" />
-            <span>{language === 'fa' ? 'پنل پایه' : 'My dashboard'}</span>
+            <span>{language === 'fa' ? 'پیشخوان' : 'Dashboard'}</span>
           </Link>
           <div className="account-menu__divider" />
           <button
