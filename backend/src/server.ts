@@ -11,7 +11,7 @@ import { createPasswordChange } from './modules/auth/password-change.js';
 import { createSessionManagement } from './modules/auth/session-management.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createAvatarPhotos } from './modules/auth/avatar-photo.js';
-import { createProfileWriter } from './modules/auth/profile-routes.js';
+import { createProfileWriter } from './modules/auth/profile-writer.js';
 import { createRegistrationService } from './modules/auth/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/challenge-code.js';

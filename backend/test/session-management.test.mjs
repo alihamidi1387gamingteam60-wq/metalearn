@@ -54,3 +54,27 @@ test('password routes require authentication, csrf and current-account scope', a
     assert.deepEqual(calls.at(-1).slice(0,6),['change',user,current,'refresh-token',body.currentPassword,body.newPassword]);
   } finally {await new Promise(r=>server.close(r))}
 });
+
+test('session controller preserves error responses and forwards unexpected failures', async () => {
+  let result = 'unauthorized';
+  const service = {
+    async list() { throw new Error('private database detail'); },
+    async revoke() { return result; }
+  };
+  const authorization = createAuthorization(async token => token === 'valid'
+    ? { user: { id: user }, sessionId: current, roles: ['user'], expiresAt: new Date(Date.now() + 60000) }
+    : null, false);
+  const server = createApp(['http://localhost:3000'], { authorization, sessionManagement: service }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';
+    const csrf = await fetch(`${base}/csrf`, { headers: { Origin: origin } });
+    const headers = { Origin: origin, Cookie: `${csrf.headers.get('set-cookie').split(';')[0]}; metalearn-access=valid`, 'X-CSRF-Token': (await csrf.json()).data.csrfToken, 'Content-Type': 'application/json' };
+    const failure = await fetch(`${base}/security/sessions`, { headers });
+    assert.equal(failure.status, 500);
+    assert.deepEqual(await failure.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal error.' } });
+    const post = () => fetch(`${base}/security/sessions/revoke`, { method: 'POST', headers, body: JSON.stringify({ sessionId: other }) });
+    const unauthorized = await post(); assert.equal(unauthorized.status, 401); assert.equal((await unauthorized.json()).error.code, 'UNAUTHORIZED');
+    result = 'not_found'; const missing = await post(); assert.equal(missing.status, 404); assert.equal((await missing.json()).error.code, 'NOT_FOUND');
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

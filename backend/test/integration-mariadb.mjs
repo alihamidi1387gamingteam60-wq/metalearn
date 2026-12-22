@@ -23,7 +23,7 @@ import { createAccessManagement } from '../dist/modules/authorization/access-man
 import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
-import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
+import { createProfileWriter } from '../dist/modules/auth/profile-writer.js';
 import { createSessionManagement } from '../dist/modules/auth/session-management.js';
 import { createPasswordChange } from '../dist/modules/auth/password-change.js';
 import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';

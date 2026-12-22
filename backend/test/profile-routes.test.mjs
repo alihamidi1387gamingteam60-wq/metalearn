@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
 import { createAuthorization } from '../dist/modules/authorization/authorization.js';
-import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
+import { createProfileWriter } from '../dist/modules/auth/profile-writer.js';
 
 const userId = '11111111-1111-4111-8111-111111111111',
   sessionId = '22222222-2222-4222-8222-222222222222';
