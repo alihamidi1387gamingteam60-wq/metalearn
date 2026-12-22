@@ -47,14 +47,15 @@ function dimensions(fullScreen: boolean) {
   return [Math.max(8, Math.round(window.innerWidth / 30)), Math.max(8, Math.round(window.innerHeight / 30))] as const;
 }
 
-export default function SnakeGame({ fullScreen = false }: { fullScreen?: boolean }) {
+export default function SnakeGame({ fullScreen = false, autoStart = false }: { fullScreen?: boolean; autoStart?: boolean }) {
   const { language } = useLocale(), fa = language === 'fa';
-  const [game, setGame] = useState(() => initialGame(...dimensions(fullScreen))), [difficulty, setDifficulty] = useState<Difficulty>('medium'), [best, setBest] = useState(storedBest);
+  const [game, setGame] = useState<SnakeState>(() => ({ ...initialGame(...dimensions(fullScreen)), status: autoStart ? 'playing' as const : 'ready' as const })), [difficulty, setDifficulty] = useState<Difficulty>('medium'), [best, setBest] = useState(storedBest);
   const [visible, setVisible] = useState(true), [tabVisible, setTabVisible] = useState(true);
   const boardRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
   const scoreRef = useRef(0);
   useEffect(() => { scoreRef.current = Math.max(best, game.score); }, [best, game.score]);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => { if (autoStart) boardRef.current?.focus(); }, [autoStart]);
 
   useEffect(() => {
     if (!fullScreen) return;

@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { JSDOM } from 'jsdom';
+import ts from 'typescript';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+
+const nativeRequire = createRequire(import.meta.url);
+
+test('404 intro keeps game unmounted until play and preserves home navigation', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  const original = {};
+  for (const name of ['window', 'document', 'HTMLElement', 'CustomEvent']) { original[name] = globalThis[name]; globalThis[name] = dom.window[name]; }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const events = [];
+  document.addEventListener('error-screen-change', event => events.push(event.detail));
+  const code = ts.transpileModule(readFileSync('src/features/error-game/FullScreenError.tsx', 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
+  const record = { exports: {} };
+  const load = name => name === './ErrorGame' ? { ErrorGame: props => React.createElement('div', { 'data-game': String(props.autoStart) }) } : name.endsWith('.css') ? {} : nativeRequire(name);
+  new Function('require', 'module', 'exports', code)(load, record, record.exports);
+  const root = createRoot(document.getElementById('root'));
+  try {
+    const props = { code: '404', title: 'Page not found', description: 'Missing', action: React.createElement('a', { href: '/', className: 'full-screen-error__action' }, 'Home'), intro: { playLabel: 'Play?' } };
+    await act(async () => root.render(React.createElement(record.exports.FullScreenError, props)));
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog); assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(dialog.querySelector('a').getAttribute('href'), '/');
+    assert.equal(document.querySelector('.full-screen-error__message').hasAttribute('inert'), true);
+    assert.equal(document.querySelector('[data-game]'), null);
+    await act(async () => dialog.querySelector('button').click());
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(document.querySelector('[data-game]').dataset.game, 'true');
+    assert.equal(document.querySelector('.full-screen-error__message').hasAttribute('inert'), false);
+  } finally {
+    await act(async () => root.unmount());
+    assert.deepEqual(events, [true, false]);
+    dom.window.close();
+    for (const name of Object.keys(original)) globalThis[name] = original[name];
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});

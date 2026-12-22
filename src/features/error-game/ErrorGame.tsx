@@ -12,6 +12,6 @@ class GameBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-export function ErrorGame({ fullScreen = false }: { fullScreen?: boolean }) {
-  return <GameBoundary><SnakeGame fullScreen={fullScreen} /></GameBoundary>;
+export function ErrorGame({ fullScreen = false, autoStart = false }: { fullScreen?: boolean; autoStart?: boolean }) {
+  return <GameBoundary><SnakeGame fullScreen={fullScreen} autoStart={autoStart} /></GameBoundary>;
 }

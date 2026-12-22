@@ -10,6 +10,7 @@ export default function NotFound() {
   return <FullScreenError code="404"
     title={fa ? 'صفحه پیدا نشد' : 'Page not found'}
     description={fa ? 'آدرس مورد نظر در دسترس نیست.' : 'The requested page is unavailable.'}
-    action={<Link className="full-screen-error__action" href="/">{fa ? 'بازگشت به صفحه اصلی' : 'Back to home'}</Link>}
+    intro={{ playLabel: fa ? 'می‌خوای بازی کنی؟' : 'Want to play?' }}
+    action={<Link className="full-screen-error__action" href="/">{fa ? 'بازگشت به خانه' : 'Back to home'}</Link>}
   />;
 }
