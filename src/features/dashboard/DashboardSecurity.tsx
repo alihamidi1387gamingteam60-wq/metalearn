@@ -59,7 +59,7 @@ export function DashboardSecurity() {
       <div className="dashboard-security__sessions">{sessions?.map(item => <article key={item.id} className={`dashboard-security__session${item.current ? ' is-current' : ''}`}>
         <span className="dashboard-security__icon"><DashboardIcon name="shield" /></span><div className="dashboard-security__details"><div className="dashboard-security__name"><strong dir="auto">{deviceName(item.userAgent, fa)}</strong>{item.current ? <span className="dashboard-security__badge">{fa ? 'همین نشست' : 'This session'}</span> : null}</div>
         <p>{fa ? 'آخرین نوسازی نشست: ' : 'Last session refresh: '}{formattedDate(item.lastRefreshAt, language)}</p>
-        <p>{fa ? 'IP: نامشخص' : 'IP: Unknown'}</p></div>
+        </div>
         {!item.current ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={() => setConfirm(item.id)}>{fa ? 'خروج' : 'Sign out'}</button> : null}
       </article>)}</div>
       {confirm ? <div className="dashboard-security__confirm" role="alertdialog" aria-modal="false" aria-labelledby="security-confirm-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setConfirm(null); }}>
