@@ -30,3 +30,11 @@ test('large frame gaps are bounded', () => {
   const state = newShooter();
   assert.deepEqual(stepShooter(state, none, 30), stepShooter(state, none, .05));
 });
+test('touch target moves the ship within bounds and fires continuously while held', () => {
+  const state = newShooter();
+  const next = stepShooter(state, { ...none, targetX: -100, fire: true }, .05);
+  assert.equal(next.x, 18); assert.equal(next.shots.length, 1); assert.equal(next.shots[0].x, 18);
+  const right = stepShooter(next, { ...none, targetX: WIDTH + 200, fire: false }, .05);
+  assert.equal(right.x, WIDTH - 18); assert.equal(right.shots.length, 1);
+  assert.equal(stepShooter(right, none, .05).x, WIDTH - 18);
+});

@@ -1,4 +1,4 @@
-.shooter{position:absolute;inset:0;background:#100e1c;color:#f4f5fa;font-family:var(--font-body,system-ui,sans-serif)}
+.shooter{position:absolute;inset:0;touch-action:none;background:#100e1c;color:#f4f5fa;font-family:var(--font-body,system-ui,sans-serif)}
 .shooter__board{position:absolute;inset:0;margin:auto;width:min(100%,calc(100dvh * .667));height:100%;outline:none;touch-action:none;background:#100e1c}
 .shooter__board:focus-visible{outline:2px solid var(--accent,#f7df1e);outline-offset:-2px}.shooter__board canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
 .shooter__overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:rgba(8,7,14,.78)}.shooter__overlay strong{font-size:22px}.shooter__overlay button{padding:10px 20px;border:0;border-radius:9px;background:var(--accent,#f7df1e);color:#15150e;font-weight:700;cursor:pointer}
