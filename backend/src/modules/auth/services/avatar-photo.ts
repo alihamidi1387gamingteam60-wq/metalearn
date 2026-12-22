@@ -10,12 +10,14 @@ export const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const MAX_PIXELS = 20_000_000;
 const KEY =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const DEFAULT_AVATAR_DIR = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../../..',
-  'uploads',
-  'avatars',
-);
+// Anchor persistent storage at backend/, independent of src/ versus dist/ execution.
+const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+export const DEFAULT_AVATAR_DIR = join(backendRoot, 'uploads', 'avatars');
+// Refactored versions briefly used these paths; read them without moving or deleting user data.
+export const LEGACY_AVATAR_DIRS = [
+  join(backendRoot, 'src', 'uploads', 'avatars'),
+  join(backendRoot, 'dist', 'uploads', 'avatars'),
+] as const;
 export class InvalidPhotoError extends Error {}
 export interface AvatarPhotos {
   allow(userId: string): Promise<boolean>;
@@ -75,6 +77,7 @@ export function createAvatarPhotos(
   pool: Pool,
   rateKey: Buffer,
   directory = DEFAULT_AVATAR_DIR,
+  legacyDirectories: readonly string[] = directory === DEFAULT_AVATAR_DIR ? LEGACY_AVATAR_DIRS : [],
 ): AvatarPhotos {
   if (rateKey.length < 32) throw new Error('Invalid rate limiting key.');
   return {
@@ -108,12 +111,14 @@ export function createAvatarPhotos(
     },
     async read(key) {
       if (!KEY.test(key)) return null;
-      try {
-        return await readFile(join(directory, `${key}.webp`));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw error;
+      for (const location of [directory, ...legacyDirectories]) {
+        try {
+          return await readFile(join(location, `${key}.webp`));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        }
       }
+      return null;
     },
   };
 }

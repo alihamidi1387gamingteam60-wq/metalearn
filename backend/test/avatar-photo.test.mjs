@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { createApp } from '../dist/app.js';
 import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
 import {
   createAvatarPhotos,
+  DEFAULT_AVATAR_DIR,
+  LEGACY_AVATAR_DIRS,
   InvalidPhotoError,
   MAX_PHOTO_BYTES,
   processAvatar,
@@ -202,4 +204,25 @@ test('upload intake releases slots after upload errors and asynchronous save fai
     }
     assert.equal(calls, 6);
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+
+test('avatar storage uses the same backend directory in source and build, with safe legacy reads', async () => {
+  const root = resolve(process.cwd());
+  assert.equal(DEFAULT_AVATAR_DIR, join(root, 'uploads', 'avatars'));
+  assert.deepEqual(LEGACY_AVATAR_DIRS, [join(root, 'src', 'uploads', 'avatars'), join(root, 'dist', 'uploads', 'avatars')]);
+  const dir = await mkdtemp(join(tmpdir(), 'metalearn-avatar-legacy-'));
+  const canonical = join(dir, 'current'), oldSource = join(dir, 'old-source'), oldBuild = join(dir, 'old-build');
+  const key = '11111111-1111-4111-8111-111111111111';
+  const photos = createAvatarPhotos({ async execute() { return [{ affectedRows: 1 }]; } }, Buffer.alloc(32), canonical, [oldSource, oldBuild]);
+  try {
+    await mkdir(oldSource, { recursive: true }); await mkdir(oldBuild, { recursive: true });
+    await writeFile(join(oldSource, `${key}.webp`), 'source');
+    await writeFile(join(oldBuild, `${key}.webp`), 'build');
+    assert.equal((await photos.read(key)).toString(), 'source');
+    await mkdir(canonical, { recursive: true }); await writeFile(join(canonical, `${key}.webp`), 'current');
+    assert.equal((await photos.read(key)).toString(), 'current');
+    assert.equal(await photos.read('../secret'), null);
+    assert.equal(await photos.read('22222222-2222-4222-8222-222222222222'), null);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

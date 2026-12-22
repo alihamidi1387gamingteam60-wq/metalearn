@@ -17,7 +17,7 @@ test('visible avatars load eagerly while the shared component defaults to lazy l
   const read = path => readFile(new URL(path, import.meta.url), 'utf8');
   const avatar = await read('../src/components/ui/avatar/AccountAvatar.tsx');
   assert.match(avatar, /loading = 'lazy'/);
-  assert.equal((avatar.match(/loading=\{loading\}/g) ?? []).length, 2);
+  assert.equal((avatar.match(/loading=\{loading\}/g) ?? []).length, 3); // forwarded once, used on both image variants
   const profile = await read('../src/features/dashboard/DashboardProfile.tsx');
   assert.match(profile, /avatarPhotoKey=\{profile\.avatarPhotoKey\}\s+loading="eager"/);
   assert.match(profile, /<AccountAvatar avatarId=\{id\} loading="eager"/);
