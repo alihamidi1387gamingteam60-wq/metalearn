@@ -18,13 +18,13 @@ test('user directory checks owner on every endpoint and validates parameters',as
 test('directory uses newest-first stable cursors and binds searches',async()=>{
   const observed=[]; const timestamp='2026-12-20 20:29:00.123';
   const idFor=i=>`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`;
-  const pool={async query(sql,args){observed.push({sql,args});return [Array.from({length:observed.length===1?11:2},(_,i)=>({id:idFor(20-i),cursorCreatedAt:timestamp,displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
+  const pool={async query(sql,args){observed.push({sql,args});return [Array.from({length:observed.length===1?8:2},(_,i)=>({id:idFor(20-i),cursorCreatedAt:timestamp,displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
   const users=createAdministrationUsers(pool);const result=await users.list('a%_',null);
-  assert.equal(result.items.length,10);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);
-  assert.match(observed[0].sql,/ORDER BY u.created_at DESC, u.id DESC/);assert.match(observed[0].sql,/u.created_at = \? AND u.id < \?/);assert.match(observed[0].sql,/role_id='teacher'/);
-  assert.equal(result.nextCursor,`${timestamp}|${idFor(11)}`);assert.equal(observed[0].args[5],'a\\%\\_%');assert.ok(!observed[0].sql.includes('a%_'));
+  assert.equal(result.items.length,7);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);
+  assert.match(observed[0].sql,/ORDER BY u.created_at DESC, u.id DESC LIMIT 8/);assert.match(observed[0].sql,/u.created_at = \? AND u.id < \?/);assert.match(observed[0].sql,/role_id='teacher'/);
+  assert.equal(result.nextCursor,`${timestamp}|${idFor(14)}`);assert.equal(observed[0].args[5],'a\\%\\_%');assert.ok(!observed[0].sql.includes('a%_'));
   assert.equal('cursorCreatedAt' in result.items[0],false);
-  await users.list('a%_',result.nextCursor);assert.deepEqual(observed[1].args.slice(0,4),[timestamp,timestamp,timestamp,idFor(11)]);
+  const last=await users.list('a%_',result.nextCursor);assert.deepEqual(observed[1].args.slice(0,4),[timestamp,timestamp,timestamp,idFor(14)]);assert.equal(last.nextCursor,null);
 });
 test('owner-only user wallet and target photo enforce access, cursor and target boundaries',async()=>{
   let roles=['user']; const reads=[]; const other='22222222-2222-4222-8222-222222222222';

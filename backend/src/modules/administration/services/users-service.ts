@@ -3,6 +3,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: string; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null; cursorCreatedAt: string }
 interface ContactRow extends RowDataPacket { type: string; value: string; verifiedAt: Date | null; isPrimary: number }
+const USER_PAGE_SIZE = 7;
 const columns = `u.id, u.display_name AS displayName, u.account_status AS status,
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
   EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin,
@@ -20,11 +21,11 @@ export function createAdministrationUsers(pool: Pool) {
       const [rows] = await pool.query<UserRow[]>(`SELECT ${columns}, LEFT(DATE_FORMAT(u.created_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS cursorCreatedAt FROM users u
         WHERE (? IS NULL OR u.created_at < ? OR (u.created_at = ? AND u.id < ?)) AND (? = '' OR u.display_name LIKE ? OR EXISTS
           (SELECT 1 FROM user_contacts c WHERE c.user_id=u.id AND c.type IN ('email','phone') AND c.normalized_value LIKE ?))
-        ORDER BY u.created_at DESC, u.id DESC LIMIT 11`, [cursorTime, cursorTime, cursorTime, cursorId, query, prefix, Buffer.from(contactPrefix)]);
-      const page = rows.slice(0, 10);
+        ORDER BY u.created_at DESC, u.id DESC LIMIT ${USER_PAGE_SIZE + 1}`, [cursorTime, cursorTime, cursorTime, cursorId, query, prefix, Buffer.from(contactPrefix)]);
+      const page = rows.slice(0, USER_PAGE_SIZE);
       return {
         items: page.map(({cursorCreatedAt: _cursorCreatedAt, ...r}) => ({...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher})),
-        nextCursor: rows.length > 10 ? `${page[9].cursorCreatedAt}|${page[9].id}` : null
+        nextCursor: rows.length > USER_PAGE_SIZE ? `${page[USER_PAGE_SIZE - 1].cursorCreatedAt}|${page[USER_PAGE_SIZE - 1].id}` : null
       };
     },
     async setStatus(actor: { userId: string; sessionId: string }, id: string, expected: 'active' | 'suspended', name: string) {
