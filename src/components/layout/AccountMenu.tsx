@@ -102,7 +102,7 @@ export function AccountMenu() {
             <span>{language === 'fa' ? 'پیشخوان' : 'Dashboard'}</span>
           </Link>
           {profile.roles.includes('owner') && (
-            <Link href="/dashboard/admin" className="account-menu__item" onClick={() => setOpen(false)}>
+            <Link href="/admin" className="account-menu__item" onClick={() => setOpen(false)}>
               <Icon name="shield" />
               <span>{language === 'fa' ? 'پنل ادمین' : 'Admin panel'}</span>
             </Link>

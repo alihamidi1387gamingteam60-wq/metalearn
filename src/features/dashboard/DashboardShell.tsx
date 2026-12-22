@@ -146,7 +146,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                   ),
                 )}
               </nav>
-              {isOwner && <nav className="dashboard-nav" aria-label={fa ? 'مدیریت' : 'Administration'}><Link href="/dashboard/admin" className={`dashboard-nav__item${pathname.startsWith('/dashboard/admin') ? ' is-active' : ''}`} onClick={() => setMenuOpen(false)}><DashboardIcon name="shield" /><span>{fa ? 'پنل ادمین' : 'Admin panel'}</span></Link></nav>}
+              {isOwner && <nav className="dashboard-nav" aria-label={fa ? 'مدیریت' : 'Administration'}><Link href="/admin" className={`dashboard-nav__item${pathname.startsWith('/admin') ? ' is-active' : ''}`} onClick={() => setMenuOpen(false)}><DashboardIcon name="shield" /><span>{fa ? 'پنل ادمین' : 'Admin panel'}</span></Link></nav>}
               <div className="dashboard-sidebar__bottom">
                 <button
                   type="button"
