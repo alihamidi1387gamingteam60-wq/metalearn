@@ -7,6 +7,42 @@ import { historySchema } from '../../wallet/validators/wallet-validators.js';
 import { usersQuerySchema, userParamsSchema, userStatusSchema, deleteUserSchema } from '../validators/users-validators.js';
 export function createUsersController(users: AdministrationUsers, wallet?: Pick<DemoWallet, 'read'>, photos?: AvatarPhotos) {
   return {
+    staffPhoto: async (req:Request, res:Response) => {
+      const params=userParamsSchema.validate(req.params);if(params.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const p=principalFrom(res),key=await users.staffPhotoKey({userId:p.user.id,sessionId:p.sessionId},params.value.id);
+      const file=key&&photos?await photos.read(key):null;if(!file) return res.sendStatus(404);
+      res.set({'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});return res.send(file);
+    },
+    staffContacts: async (req:Request, res:Response) => {
+      const params=userParamsSchema.validate(req.params);if(params.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const p=principalFrom(res),result=await users.staffSensitiveRead({userId:p.user.id,sessionId:p.sessionId},params.value.id,'contacts');
+      if(result.status!=='ok') return res.status(result.status==='not_found'?404:403).json({error:{code:result.status.toUpperCase(),message:'Not available.'}});
+      return res.json({data:result.data});
+    },
+    staffWallet: async (req:Request, res:Response) => {
+      const params=userParamsSchema.validate(req.params),query=historySchema.validate({...req.query,limit:5});
+      if(params.error||query.error||'limit' in req.query) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      if(!wallet) return res.status(503).json({error:{code:'DEMO_UNAVAILABLE',message:'Wallet unavailable.'}});
+      const p=principalFrom(res),result=await users.staffSensitiveRead({userId:p.user.id,sessionId:p.sessionId},params.value.id,'wallet',query.value.before ?? null);
+      if(result.status!=='ok') return res.status(result.status==='not_found'?404:403).json({error:{code:result.status.toUpperCase(),message:'Not available.'}});
+      return res.json({data:{mode:'demo',...result.data}});
+    },
+    staffRemove: async (req:Request, res:Response) => {
+      const params=userParamsSchema.validate(req.params),body=deleteUserSchema.validate(req.body,{convert:false});
+      if(params.error||body.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const principal=principalFrom(res);
+      const result=await users.deleteAccount({userId:principal.user.id,sessionId:principal.sessionId},params.value.id,body.value.confirmName,true);
+      if(result!=='ok') return res.status(result==='unauthorized'?403:result==='not_found'?404:409).json({error:{code:result.toUpperCase(),message:'Unable to delete account.'}});
+      return res.status(204).end();
+    },
+    staffStatus: async (req:Request, res:Response) => {
+      const params=userParamsSchema.validate(req.params),body=userStatusSchema.validate(req.body,{convert:false});
+      if(params.error||body.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const principal=principalFrom(res);
+      const result=await users.setStatus({userId:principal.user.id,sessionId:principal.sessionId},params.value.id,body.value.expectedStatus,body.value.confirmName,true);
+      if(result!=='ok') return res.status(result==='unauthorized'?403:result==='not_found'?404:409).json({error:{code:result.toUpperCase(),message:'Unable to change account status.'}});
+      return res.json({data:{status:body.value.expectedStatus==='active'?'suspended':'active'}});
+    },
     staffList: async (req: Request, res: Response) => {
       const {value,error}=usersQuerySchema.validate(req.query);
       if(error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});

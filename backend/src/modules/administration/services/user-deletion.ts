@@ -1,18 +1,24 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
+import { lockStaffAction } from './staff-authorization.js';
 
 type Actor = { userId:string; sessionId:string };
 interface Target extends RowDataPacket { display_name:string; avatar_photo_key:string|null }
 
 /** Delete only explicitly-owned, currently implemented records. Unknown foreign keys fail closed. */
 export function createUserDeletion(pool:Pool, photos?:Pick<AvatarPhotos, 'remove'>) {
-  return async (actor:Actor, id:string, confirmedName:string) => {
+  return async (actor:Actor, id:string, confirmedName:string, staff=false) => {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
       try {
-        const [owner]=await conn.execute<RowDataPacket[]>("SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE",[actor.userId,actor.sessionId]);
-        if(owner.length!==1) { await conn.rollback(); return 'unauthorized' as const; }
+        if (staff) {
+          const allowed=await lockStaffAction(conn,actor,id,'users:delete');
+          if (allowed!=='ok') { await conn.rollback(); return allowed; }
+        } else {
+          const [owner]=await conn.execute<RowDataPacket[]>("SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE",[actor.userId,actor.sessionId]);
+          if(owner.length!==1) { await conn.rollback(); return 'unauthorized' as const; }
+        }
         if(actor.userId===id) { await conn.rollback(); return 'conflict' as const; }
         const [users]=await conn.execute<Target[]>('SELECT display_name, avatar_photo_key FROM users WHERE id=? FOR UPDATE',[id]);
         if(!users.length) { await conn.rollback(); return 'not_found' as const; }

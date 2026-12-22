@@ -128,13 +128,42 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       for(const [id,name] of [[staff,'Scoped Admin'],[ordinary,'Scoped Ordinary'],[otherAdmin,'Scoped Other Admin']])
         await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,?,'active')",[id,name]);
       const access=createAccessManagement(pool),ownerActor={userId:owner.user_id,sessionId:ownerSession.id};
-      await access.appoint(ownerActor,staff,null);await access.appoint(ownerActor,otherAdmin,null);
+      const assignment=await access.appoint(ownerActor,staff,null);await access.appoint(ownerActor,otherAdmin,null);
       await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[staffSession,staff,new Date(),new Date(Date.now()+3600000)]);
       const users=createAdministrationUsers(pool),actor={userId:staff,sessionId:staffSession};
       const result=await users.staffList(actor,'Scoped',null);
       assert.ok(result.items.some(item=>item.id===ordinary));assert.ok(!result.items.some(item=>item.id===staff||item.id===otherAdmin||item.id===owner.user_id));
       assert.equal(await users.staffDetail(actor,owner.user_id),null);assert.equal(await users.staffDetail(actor,otherAdmin),null);
       assert.equal((await users.staffDetail(actor,ordinary)).displayName,'Scoped Ordinary');
+      await pool.execute("INSERT INTO user_contacts (id,user_id,type,value,normalized_value,verified_at) VALUES (?,?,'email','scoped@example.test',?,?)",[randomUUID(),ordinary,Buffer.from(`scoped-${ordinary}@example.test`),new Date()]);
+      assert.equal((await users.staffSensitiveRead(actor,ordinary,'contacts')).status,'unauthorized');
+      assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items.length,0);
+      assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).status,'unauthorized');
+      assert.equal(await users.setStatus(actor,ordinary,'active','Scoped Ordinary',true),'unauthorized');
+      const changed=await access.update(ownerActor,staff,assignment.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete'],false,null);
+      assert.ok(changed);
+      assert.equal((await users.staffSensitiveRead(actor,ordinary,'contacts')).data[0].value,'scoped@example.test');
+      assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items[0].id,ordinary);
+      assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).data.balance,0);
+      assert.equal((await users.staffSensitiveRead(actor,otherAdmin,'contacts')).status,'not_found');
+      assert.equal(await users.setStatus(actor,otherAdmin,'active','Scoped Other Admin',true),'not_found');
+      assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'not_found');
+      const racingTarget=randomUUID();await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Scoped Race','active')",[racingTarget]);
+      const [appointRace,deleteRace]=await Promise.allSettled([
+        access.appoint(ownerActor,racingTarget,null),
+        users.deleteAccount(actor,racingTarget,'Scoped Race',true)
+      ]);
+      if (appointRace.status==='fulfilled') {
+        assert.equal(deleteRace.status,'fulfilled');assert.equal(deleteRace.value,'not_found');
+      } else {
+        assert.equal(appointRace.reason.code,'NOT_FOUND');assert.equal(deleteRace.status,'fulfilled');assert.equal(deleteRace.value,'ok');
+      }
+
+      assert.equal(await users.setStatus(actor,ordinary,'active','Scoped Ordinary',true),'ok');
+      assert.equal(await users.setStatus(actor,ordinary,'suspended','Scoped Ordinary',true),'ok');
+      assert.equal(await users.deleteAccount(actor,ordinary,'Wrong',true),'conflict');
+      assert.equal(await users.deleteAccount(actor,ordinary,'Scoped Ordinary',true),'ok');
+      assert.equal(await users.staffDetail(actor,ordinary),null);
       await pool.execute("DELETE FROM admin_permission_grants WHERE user_id=? AND permission='users:read'",[staff]);
       assert.equal((await users.staffList(actor,'Scoped',null)).items.length,0);assert.equal(await users.staffDetail(actor,ordinary),null);
       await pool.execute("INSERT INTO admin_permission_grants (user_id,permission) VALUES (?,'users:read')",[staff]);

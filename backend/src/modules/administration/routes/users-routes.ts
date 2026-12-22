@@ -9,7 +9,12 @@ export function createAdministrationUserRoutes(authorization: Authorization, use
   const controller = createUsersController(users, wallet, photos);
   // This narrow admin-only read slice is separate from the owner-only routes below.
   router.get('/staff/users', authorization.requireAdmin('users:read'), controller.staffList);
+  router.get('/staff/users/:id/photo', authorization.requireAdmin('users:read'), controller.staffPhoto);
+  router.get('/staff/users/:id/contacts', authorization.requireAdmin('users:contacts:read'), controller.staffContacts);
+  router.get('/staff/users/:id/wallet', authorization.requireAdmin('wallets:read'), controller.staffWallet);
   router.get('/staff/users/:id', authorization.requireAdmin('users:read'), controller.staffDetail);
+  router.put('/staff/users/:id/status', authorization.requireAdmin('users:suspend'), controller.staffStatus);
+  router.delete('/staff/users/:id', authorization.requireAdmin('users:delete'), controller.staffRemove);
   router.use(authorization.requireOwner());
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.get('/users', controller.list);

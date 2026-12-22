@@ -123,10 +123,10 @@ test('scoped admin directory binds name search and rechecks role, grant, session
   const users=createAdministrationUsers(pool),actor={userId:id,sessionId:id};
   const page=await users.staffList(actor,'a%_',null);
   assert.deepEqual(page.items,[{id,displayName:'Visible',status:'active',isTeacher:true}]);
-  assert.equal(queries[0].args.at(-1),'a\\%\\_%');
-  for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/target_admin/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.doesNotMatch(sql,/user_contacts|avatar_photo_key|demo_wallet_entries/)}
-  const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:false});
-  assert.match(queries[1].sql,/target_owner/);assert.match(queries[1].sql,/target_admin/);assert.match(queries[1].sql,/g\.permission='users:read'/);assert.doesNotMatch(queries[1].sql,/user_contacts|avatar_photo_key|demo_wallet_entries/);
+  assert.equal(queries[0].args[7],'a\\%\\_%');assert.equal(queries[0].args.at(-1).toString(),'a\\%\\_%');
+  for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/target_admin/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.match(sql,/contact_grant.permission='users:contacts:read'/);assert.doesNotMatch(sql,/avatar_photo_key|demo_wallet_entries/)}
+  const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:false,avatarId:null,hasPhoto:false});
+  assert.match(queries[1].sql,/target_owner/);assert.match(queries[1].sql,/target_admin/);assert.match(queries[1].sql,/g\.permission='users:read'/);assert.doesNotMatch(queries[1].sql,/user_contacts|demo_wallet_entries/);
   assert.deepEqual(queries[1].args,[id,id,id]);
 });
 
@@ -141,4 +141,80 @@ test('admin directory requires live admin role and users:read on every request',
     assert.equal((await fetch(base+'/bad',{headers})).status,400);assert.equal((await fetch(base+'/'+id,{headers})).status,404);
     roles=['user'];assert.equal((await fetch(base,{headers})).status,403);roles=['user','admin'];grant=false;assert.equal((await fetch(base,{headers})).status,403);
   } finally {await new Promise(r=>server.close(r))}
+});
+
+test('staff sensitive operations recheck permission, session and protected target under transaction locks', async () => {
+  const target='22222222-2222-4222-8222-222222222222';let allow=true,visible=true,owner=true;const calls=[];
+  const conn={async beginTransaction(){calls.push('begin')},async commit(){calls.push('commit')},async rollback(){calls.push('rollback')},release(){calls.push('release')},async execute(sql,args){calls.push([sql,args]);
+    if(sql.startsWith('SELECT user_id FROM platform_owner')) return [owner?[{user_id:'owner'}]:[]];
+    if(sql.startsWith('SELECT u.id FROM users u\n    JOIN auth_sessions')) return [allow?[{id}]:[]];
+    if(sql.startsWith('SELECT u.id FROM users u WHERE')) return [visible?[{id:target}]:[]];
+    if(sql.startsWith('SELECT display_name, account_status')) return [[{display_name:'Target',account_status:'active'}]];
+    if(sql.startsWith('SELECT display_name, avatar_photo_key')) return [[{display_name:'Target',avatar_photo_key:null}]];
+    return [{}];
+  }};
+  const users=createAdministrationUsers({async getConnection(){return conn}}),actor={userId:id,sessionId:id};
+  assert.equal(await users.setStatus(actor,target,'active','Target',true),'ok');
+  assert.ok(calls.some(c=>Array.isArray(c)&&c[0].includes('g.permission=?')&&c[1][1]==='users:suspend'));
+  assert.ok(calls.some(c=>Array.isArray(c)&&c[0].includes('NOT EXISTS')&&c[0].includes('FOR UPDATE')));
+  calls.length=0;allow=false;assert.equal(await users.setStatus(actor,target,'active','Target',true),'unauthorized');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('UPDATE users')));
+  allow=true;visible=false;calls.length=0;assert.equal(await users.deleteAccount(actor,target,'Target',true),'not_found');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE')));
+  visible=true;calls.length=0;assert.equal(await users.deleteAccount(actor,id,'Target',true),'not_found');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE')));
+  calls.length=0;assert.equal(await users.deleteAccount(actor,target,'Wrong',true),'conflict');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE')));
+  calls.length=0;assert.equal(await users.deleteAccount(actor,target,'Target',true),'ok');assert.ok(calls.some(c=>Array.isArray(c)&&c[1]?.[1]==='users:delete'));assert.ok(calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE FROM users')));
+  owner=false;assert.equal(await users.deleteAccount(actor,target,'Target',true),'unauthorized');
+});
+
+test('delegated status and deletion require independent grants and CSRF', async () => {
+  let grants=new Set(),roles=['user','admin'];const calls=[];
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles,expiresAt:new Date(Date.now()+60000)}:null,false,async(_id,p)=>grants.has(p));
+  const administrationUsers={async setStatus(...args){calls.push(['status',...args]);return 'ok'},async deleteAccount(...args){calls.push(['delete',...args]);return 'ok'}};
+  const origin='http://localhost:3000',server=createApp([origin],{authorization,administrationUsers}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try {const base=`http://127.0.0.1:${server.address().port}/api/v1/admin`,csrf=await fetch(base+'/csrf',{headers:{Origin:origin}}),token=(await csrf.json()).data.csrfToken,cookie=csrf.headers.get('set-cookie').split(';')[0];
+    const headers={Origin:origin,Cookie:`${cookie}; metalearn-access=valid`,'X-CSRF-Token':token,'Content-Type':'application/json'},target='22222222-2222-4222-8222-222222222222',url=base+'/staff/users/'+target;
+    const status=(h=headers)=>fetch(url+'/status',{method:'PUT',headers:h,body:JSON.stringify({expectedStatus:'active',confirmName:'Target'})});
+    const remove=()=>fetch(url,{method:'DELETE',headers,body:JSON.stringify({confirmName:'Target'})});
+    assert.equal((await status()).status,403);assert.equal((await remove()).status,403);grants.add('users:suspend');
+    assert.equal((await status({...headers,'X-CSRF-Token':'bad'})).status,403);assert.equal((await status()).status,200);assert.equal((await remove()).status,403);
+    grants.add('users:delete');assert.equal((await remove()).status,204);assert.equal(calls.length,2);assert.equal(calls[0].at(-1),true);assert.equal(calls[1].at(-1),true);
+    roles=['user'];assert.equal((await status()).status,403);assert.equal((await remove()).status,403);
+  } finally {await new Promise(r=>server.close(r))}
+});
+
+test('sensitive staff data requires both directory and separate data grants under locks', async () => {
+  const target='22222222-2222-4222-8222-222222222222',calls=[];let grants=new Set(['users:read']),visible=true;
+  const conn={async beginTransaction(){calls.push('begin')},async commit(){calls.push('commit')},async rollback(){calls.push('rollback')},release(){calls.push('release')},async execute(sql,args){calls.push([sql,args]);
+    if(sql.startsWith('SELECT user_id FROM platform_owner'))return [[{user_id:'owner'}]];
+    if(sql.startsWith('SELECT u.id FROM users u\n    JOIN auth_sessions'))return [grants.has(args[1])?[{id}]:[]];
+    if(sql.startsWith('SELECT u.id FROM users u WHERE'))return [visible?[{id:target}]:[]];
+    if(sql.startsWith('SELECT type, value'))return [[{type:'email',value:'user@example.test',verifiedAt:new Date(),isPrimary:1}]];
+    if(sql.includes('SUM(amount_toman)'))return [[{balance:'50'}]];
+    throw Error(`unexpected ${sql}`);
+  },async query(sql,args){calls.push([sql,args]);return [[{id:'1',amount:50,balanceAfter:'50',createdAt:new Date('2026-01-01T00:00:00Z')}]]}};
+  const users=createAdministrationUsers({async getConnection(){return conn}}),actor={userId:id,sessionId:id};
+  assert.equal((await users.staffSensitiveRead(actor,target,'contacts')).status,'unauthorized');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('SELECT type, value')));
+  grants.add('users:contacts:read');const contacts=await users.staffSensitiveRead(actor,target,'contacts');assert.equal(contacts.status,'ok');assert.equal(contacts.data[0].value,'user@example.test');
+  assert.equal((await users.staffSensitiveRead(actor,target,'wallet')).status,'unauthorized');grants.add('wallets:read');const wallet=await users.staffSensitiveRead(actor,target,'wallet');assert.equal(wallet.status,'ok');assert.equal(wallet.data.balance,50);
+  visible=false;assert.equal((await users.staffSensitiveRead(actor,target,'wallet')).status,'not_found');visible=true;grants.delete('users:read');assert.equal((await users.staffSensitiveRead(actor,target,'contacts')).status,'unauthorized');
+});
+
+test('staff contacts and wallet routes require their own grants and validate requests', async () => {
+  let grants=new Set(['users:read']);const calls=[];
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles:['user','admin'],expiresAt:new Date(Date.now()+60000)}:null,false,async(_id,p)=>grants.has(p));
+  const administrationUsers={async staffSensitiveRead(...args){calls.push(args);return args[2]==='wallet'?{status:'ok',kind:'wallet',data:{balance:0,entries:[],nextCursor:null}}:{status:'ok',kind:'contacts',data:[]}}};
+  const wallet={async read(){throw Error('must use locked connection')}};
+  const server=createApp([],{authorization,administrationUsers,adminWalletHistory:wallet}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try {const target='22222222-2222-4222-8222-222222222222',base=`http://127.0.0.1:${server.address().port}/api/v1/admin/staff/users/${target}`,headers={Cookie:'metalearn-access=valid'};
+    assert.equal((await fetch(base+'/contacts',{headers})).status,403);assert.equal((await fetch(base+'/wallet',{headers})).status,403);assert.equal(calls.length,0);
+    grants.add('users:contacts:read');assert.equal((await fetch(base+'/contacts',{headers})).status,200);assert.equal((await fetch(base+'/wallet',{headers})).status,403);
+    grants.add('wallets:read');assert.equal((await fetch(base+'/wallet?limit=6',{headers})).status,400);assert.equal((await fetch(base+'/wallet?before=1',{headers})).status,200);
+    assert.deepEqual(calls[1],[{userId:id,sessionId:id},target,'wallet','1']);
+  } finally {await new Promise(r=>server.close(r))}
+});
+
+test('staff photo lookup applies the same scoped read policy without exposing the key', async () => {
+  let query='';const actor={userId:id,sessionId:id},target='22222222-2222-4222-8222-222222222222';
+  const users=createAdministrationUsers({async execute(sql,args){query=sql;assert.deepEqual(args,[target,id,id]);return [[{avatarPhotoKey:'private-key'}]]}});
+  assert.equal(await users.staffPhotoKey(actor,target),'private-key');
+  assert.match(query,/target_owner/);assert.match(query,/target_admin/);assert.match(query,/g\.permission='users:read'/);assert.match(query,/s\.status='active'/);
 });
