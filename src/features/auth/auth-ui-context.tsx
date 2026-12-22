@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { authPost, currentUser, type AuthRole, type AuthUser } from './auth-api';
+import { useBackdropDismiss } from '@/hooks/use-backdrop-dismiss';
 import { useLocale } from '@/hooks/use-locale';
 import './sign-out-confirm.css';
 import { createSessionRevalidator } from './session-revalidator';
@@ -128,6 +129,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     if (signOutLock.current) return;
     const request = signOutRequest.current; signOutRequest.current = null; setSignOutOpen(false); request?.resolve(false);
   }, []);
+  const signOutBackdrop = useBackdropDismiss<HTMLDialogElement>(cancelSignOut, signOutBusy);
   const confirmSignOut = useCallback(async () => {
     if (signOutLock.current || !signOutRequest.current) return;
     signOutLock.current = true; setSignOutBusy(true);
@@ -179,7 +181,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
   ]);
 
   return <AuthUIContext.Provider value={value}>{children}
-    {signOutOpen && <dialog ref={dialogRef} className="sign-out-confirm" aria-modal="true" aria-labelledby="sign-out-confirm-title" onCancel={event => { event.preventDefault(); cancelSignOut(); }}>
+    {signOutOpen && <dialog {...signOutBackdrop} ref={dialogRef} className="sign-out-confirm" aria-modal="true" aria-labelledby="sign-out-confirm-title" onCancel={event => { event.preventDefault(); cancelSignOut(); }}>
       <span className="sign-out-confirm__icon" aria-hidden="true">↪</span>
       <h2 id="sign-out-confirm-title">{language === 'fa' ? 'از حساب خارج می‌شوید؟' : 'Sign out of your account?'}</h2>
       <p>{language === 'fa' ? 'برای ورود دوباره به حسابت باید مجدداً وارد شوی.' : 'You will need to sign in again to access your account.'}</p>

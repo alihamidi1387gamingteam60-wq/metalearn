@@ -146,3 +146,7 @@
 @media (hover:hover) and (prefers-reduced-motion:reduce) {
   .users-row:hover { border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); }
 }
+.administration-confirm { margin:auto; max-height:calc(100dvh - 36px); overflow-y:auto; color:var(--text); }
+.administration-confirm::backdrop { background:#000b; }
+.administration-confirm button:disabled { opacity:.45; cursor:not-allowed; }
+.administration-confirm button:focus-visible,.administration-confirm input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

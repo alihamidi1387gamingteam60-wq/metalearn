@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { useLocale } from '@/hooks/use-locale';
+import { ConfirmUserAction } from './ConfirmUserAction';
 import { accessGet, accessWrite } from './access-api';
 import './administration.css';
 
@@ -26,6 +27,7 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   const [candidates, setCandidates] = useState<Candidate[]>([]); const [candidateAfter, setCandidateAfter] = useState<string | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]); const [auditCursor, setAuditCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Admin | null>(null); const [draft, setDraft] = useState<string[]>([]);
+  const [confirmation, setConfirmation] = useState<{kind:'appoint'; candidate:Candidate}|{kind:'remove'; admin:Admin}|null>(null);
   const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const load = useCallback(async () => {
     setGate('loading'); setMessage('');
@@ -37,16 +39,16 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   }, []);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
   async function appoint(candidate: Candidate) {
-    if (busy || !window.confirm(fa ? `آیا ${candidate.displayName} به عنوان ادمین منصوب شود؟` : `Appoint ${candidate.displayName} as admin?`)) return;
+    if (busy) return;
     setBusy(true); setMessage('');
     try { await accessWrite('admins', 'POST', { userId: candidate.userId }); await load(); router.push('/admin/admins'); setMessage(fa ? 'ادمین منصوب شد.' : 'Admin appointed.'); }
     catch { setMessage(fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.'); }
     finally { setBusy(false); }
   }
-  async function save() {
+  async function save(confirmedRemoval = false) {
     if (!selected || busy) return;
     const remove = draft.length === 0;
-    if (remove && !window.confirm(fa ? 'با حذف آخرین مجوز، نقش ادمین این کاربر حذف می‌شود. مطمئن هستید؟' : 'Removing the last permission removes this admin role. Continue?')) return;
+    if (remove && !confirmedRemoval) { setConfirmation({kind:'remove',admin:selected}); return; }
     setBusy(true); setMessage('');
     try { await accessWrite(`admins/${encodeURIComponent(selected.userId)}/permissions`, 'PUT', { version: selected.version, permissions: draft, confirmRemoval: remove, reason }); setSelected(null); setReason(''); await load(); setMessage(fa ? 'تغییرات ثبت شد.' : 'Changes saved.'); }
     catch (error) { setMessage(error instanceof AuthApiError && error.status === 409 ? (fa ? 'اطلاعات تغییر کرده؛ فهرست را تازه و دوباره بررسی کن.' : 'Data changed; refresh and review again.') : (fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.')); }
@@ -67,9 +69,10 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
       {message && <p className="administration-message" role="status">{message} <button type="button" onClick={() => { setSelected(null); void load(); }}>{fa ? 'تازه‌سازی' : 'Refresh'}</button></p>}
       {selected ? <><button type="button" className="administration-back" onClick={() => { setSelected(null); setReason(''); }}>{fa ? 'بازگشت به ادمین‌ها' : 'Back to admins'}</button><h2>{selected.displayName}</h2><p className="administration-muted">{fa ? 'مجوزها را انتخاب و سپس ذخیره کن. مجوزهای حوزه‌های در حال توسعه، تا تکمیل آن حوزه عملیاتی نیستند.' : 'Select permissions and save. Permissions for unfinished domains are not yet operational.'}</p><div className="administration-permissions">{catalog?.permissions.map(p => <label key={p}><input type="checkbox" checked={draft.includes(p)} disabled={busy} onChange={e => setDraft(old => e.target.checked ? [...old,p] : old.filter(x => x !== p))} /><span>{fa ? labelPermission(p) : p}</span></label>)}</div><label className="administration-reason">{fa ? 'دلیل تغییر (اختیاری)' : 'Reason (optional)'}<textarea maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><button className="administration-primary" type="button" disabled={busy} onClick={() => void save()}>{fa ? 'ذخیره تغییرات' : 'Save changes'}</button></> : <>
       {tab === 'admins' && <><h2>{fa ? 'ادمین‌ها' : 'Administrators'}</h2><p className="administration-muted">{fa ? 'برای مشاهده و ویرایش مجوزها، ادمین را انتخاب کن.' : 'Select an administrator to manage permissions.'}</p>{admins.length ? admins.map(a => <div className="administration-row" key={a.userId}><div><strong>{a.displayName}</strong><small dir="ltr">{a.userId}</small><small>{fa ? `${a.permissions.length} مجوز` : `${a.permissions.length} permissions`}</small></div><button type="button" onClick={() => {setSelected(a); setDraft([...a.permissions]); setReason('');}}>{fa ? 'جزئیات' : 'Details'}</button></div>) : <p className="administration-muted">{fa ? 'ادمینی وجود ندارد.' : 'No administrators found.'}</p>}{adminCursor && <button className="administration-more" disabled={busy} onClick={() => void more('admins')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
-      {tab === 'candidates' && <><h2>{fa ? 'انتصاب ادمین' : 'Appoint administrator'}</h2><p className="administration-muted">{fa ? 'کاربران فعال و واجد شرایط برای انتصاب' : 'Active users eligible for appointment'}</p>{candidates.length ? candidates.map(c => <div className="administration-row" key={c.userId}><div><strong>{c.displayName}</strong><small dir="ltr">{c.userId}</small></div><button type="button" disabled={busy} onClick={() => void appoint(c)}>{fa ? 'انتصاب' : 'Appoint'}</button></div>) : <p className="administration-muted">{fa ? 'کاربر واجد شرایطی پیدا نشد.' : 'No eligible users found.'}</p>}{candidateAfter && <button className="administration-more" disabled={busy} onClick={() => void more('candidates')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
+      {tab === 'candidates' && <><h2>{fa ? 'انتصاب ادمین' : 'Appoint administrator'}</h2><p className="administration-muted">{fa ? 'کاربران فعال و واجد شرایط برای انتصاب' : 'Active users eligible for appointment'}</p>{candidates.length ? candidates.map(c => <div className="administration-row" key={c.userId}><div><strong>{c.displayName}</strong><small dir="ltr">{c.userId}</small></div><button type="button" disabled={busy} onClick={() => setConfirmation({kind:'appoint',candidate:c})}>{fa ? 'انتصاب' : 'Appoint'}</button></div>) : <p className="administration-muted">{fa ? 'کاربر واجد شرایطی پیدا نشد.' : 'No eligible users found.'}</p>}{candidateAfter && <button className="administration-more" disabled={busy} onClick={() => void more('candidates')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
       {tab === 'audit' && <><h2>{fa ? 'گزارش تغییر دسترسی' : 'Access audit'}</h2><p className="administration-muted">{fa ? 'تاریخچه انتصاب و تغییر مجوزها، فقط برای مالک' : 'Owner-only administrator access changes'}</p>{audit.length ? audit.map(a => <div className="administration-audit" key={a.id}><strong>{a.action === 'admin_appointed' ? (fa ? 'انتصاب ادمین' : 'Admin appointed') : a.action === 'admin_removed' ? (fa ? 'حذف نقش ادمین' : 'Admin removed') : (fa ? 'تغییر مجوزها' : 'Permissions changed')}</strong><small dir="ltr">{fa ? 'شناسه هدف: ' : 'Target: '}{a.targetId}</small><small dir="ltr">{fa ? 'شناسه انجام‌دهنده: ' : 'Actor: '}{a.actorId}</small><small>{new Date(a.createdAt).toLocaleString(fa ? 'fa-IR' : 'en-US', {timeZone:'Asia/Tehran'})} {fa ? '(تهران)' : '(Tehran)'}</small>{a.reason && <p>{a.reason}</p>}<details><summary>{fa ? 'جزئیات تغییرات' : 'Change details'}</summary><pre dir="ltr">{JSON.stringify(a.changes, null, 2)}</pre></details></div>) : <p className="administration-muted">{fa ? 'گزارشی وجود ندارد.' : 'No audit events.'}</p>}{auditCursor && <button className="administration-more" disabled={busy} onClick={() => void more('audit')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
       </>}
     </section>
+    {confirmation && <ConfirmUserAction key={`${confirmation.kind}:${confirmation.kind==='appoint'?confirmation.candidate.userId:confirmation.admin.userId}`} name={confirmation.kind==='appoint'?confirmation.candidate.displayName:confirmation.admin.displayName} message={confirmation.kind==='appoint'?(fa?'این کاربر به عنوان ادمین منصوب می‌شود.':'This user will be appointed as an administrator.'):(fa?'با حذف آخرین مجوز، نقش ادمین این کاربر حذف می‌شود.':'Removing the last permission removes this admin role.')} onCancel={()=>setConfirmation(null)} onConfirm={()=>{const action=confirmation;setConfirmation(null);if(action.kind==='appoint')void appoint(action.candidate);else void save(true)}} />}
   </div>;
 }
