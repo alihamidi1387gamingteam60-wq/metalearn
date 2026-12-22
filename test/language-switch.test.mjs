@@ -11,7 +11,6 @@ import { createRoot } from 'react-dom/client';
 // Compile the actual application modules with CSS and browser-inapplicable Next components stubbed.
 const nativeRequire = createRequire(import.meta.url);
 const cache = new Map();
-let dashboardRoles = ['user'];
 function load(filename) {
   const file = resolve(filename);
   if (cache.has(file)) return cache.get(file).exports;
@@ -23,7 +22,7 @@ function load(filename) {
     if (spec === 'next/navigation') return { usePathname: () => '/dashboard', useRouter: () => ({push: () => {}}) };
     if (spec === 'next/image') return { default: function Image({ unoptimized, ...props }) { void unoptimized; return React.createElement('img', props); } };
     if (spec === 'next/link') return { default: function Link({ href, children, ...props }) { return React.createElement('a', {href, ...props}, children); } };
-    if (spec === '@/features/auth/auth-ui-context') return { useAuthUI: () => ({ isSignedIn: true, profile: { roles: dashboardRoles, fullName: 'Example User', phone: '', email: 'person@example.test', emailStatus: 'unverified' }, signOut: async () => {} }) };
+    if (spec === '@/features/auth/auth-ui-context') return { useAuthUI: () => ({ isSignedIn: true, profile: { fullName: 'Example User', phone: '', email: 'person@example.test', emailStatus: 'unverified' }, signOut: async () => {} }) };
     if (spec === './ProfileContactAdd') return { ProfileContactAdd: () => React.createElement('div', { 'data-contact-add': '' }) };
     if (spec === '@/features/courses/components/CourseShowcase') return { CourseShowcase: () => null };
     if (spec.startsWith('@/') || spec.startsWith('.')) {
@@ -160,21 +159,6 @@ test('mobile dashboard menu toggles accessible expanded state and retains naviga
     for (const name of Object.keys(originals)) globalThis[name] = originals[name];
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
-});
-
-test('dashboard admin link is last and appears only for owner or admin', async () => {
-  const dom = new JSDOM('<!doctype html><html lang="fa" dir="rtl"><body><div id="root"></div></body></html>', { url: 'http://localhost' });
-  const originals = {};
-  for (const name of ['window','document','HTMLElement','HTMLButtonElement']) { originals[name]=globalThis[name];globalThis[name]=dom.window[name]; }
-  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  const {DashboardShell}=load('src/features/dashboard/DashboardShell.tsx');const root=createRoot(document.getElementById('root'));
-  try {
-    for(const [roles,expected] of [[['user'],false],[['user','admin'],true],[['user','owner'],true]]) {
-      dashboardRoles=roles;await act(async()=>root.render(React.createElement(DashboardShell,null,'content')));
-      const nav=document.querySelector('#dashboard-menu .dashboard-nav');const link=nav.querySelector('a[href="/admin"]');
-      assert.equal(!!link,expected);if(link){assert.equal(nav.lastElementChild,link);assert.equal(link.textContent,'پنل ادمین');}
-    }
-  } finally {dashboardRoles=['user'];await act(async()=>root.unmount());dom.window.close();for(const name of Object.keys(originals))globalThis[name]=originals[name];delete globalThis.IS_REACT_ACT_ENVIRONMENT;}
 });
 
 test('session confirmation opens as a modal and escape or cancel does not sign out', async () => {

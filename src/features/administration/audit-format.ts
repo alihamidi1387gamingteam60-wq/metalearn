@@ -1,7 +1,7 @@
 import { formatStoredDateTime } from '@/lib/date/format-stored-date-time';
 
-export type AuditSummary = { id:string; action:string; createdAt:string };
-export type AuditDetail = AuditSummary & { actorId:string; targetId:string; actorName:string; targetName:string; reason:string|null; changes:unknown };
+export type AuditSummary = { id:string; actorId:string; targetId:string; actorName:string; targetName:string; action:string; createdAt:string };
+export type AuditDetail = AuditSummary & { reason:string|null; changes:unknown };
 const titles:Record<string,[string,string]> = {
   admin_appointed:['انتصاب ادمین','Administrator appointed'],
   admin_removed:['حذف نقش ادمین','Administrator role removed'],

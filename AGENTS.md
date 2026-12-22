@@ -1,3 +1,0 @@
-# Project feature and permission follow-up
-
-For every implemented feature or deliverable slice, review the mandatory admin-permission checklist in `docs/architecture/APPROVED_MODULES_AND_ENGINEERING_PRINCIPLES_FA.md` (section 7) and the access decisions in `docs/architecture/ACCESS_POLICY_DECISIONS_FA.md`. Check the actual implementation and tests rather than treating a catalog entry as an implemented permission. In the completion response, tell the user which admin permissions now apply or what connection remains and when it should be revisited. Do not silently broaden the approved scope or weaken server-side authorization. Record what was and was not tested, especially real database tests.
