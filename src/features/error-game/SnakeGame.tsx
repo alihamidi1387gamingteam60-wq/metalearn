@@ -14,13 +14,11 @@ const keys: Record<string, Direction> = { arrowup: 'up', w: 'up', arrowright: 'r
 function draw(canvas: HTMLCanvasElement, game: SnakeState) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const size = canvas.width, cell = size / BOARD_SIZE;
-  ctx.fillStyle = '#11130f'; ctx.fillRect(0, 0, size, size);
+  const cell = 30, width = canvas.width, height = canvas.height;
+  ctx.fillStyle = '#11130f'; ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = 'rgba(255,255,255,.045)'; ctx.lineWidth = 1;
-  for (let n = 1; n < BOARD_SIZE; n++) {
-    ctx.beginPath(); ctx.moveTo(n * cell, 0); ctx.lineTo(n * cell, size); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, n * cell); ctx.lineTo(size, n * cell); ctx.stroke();
-  }
+  for (let n = 1; n < game.columns; n++) { ctx.beginPath(); ctx.moveTo(n * cell, 0); ctx.lineTo(n * cell, height); ctx.stroke(); }
+  for (let n = 1; n < game.rows; n++) { ctx.beginPath(); ctx.moveTo(0, n * cell); ctx.lineTo(width, n * cell); ctx.stroke(); }
   if (game.food) {
     ctx.fillStyle = '#ff7c6e'; ctx.beginPath(); ctx.arc((game.food.x + .5) * cell, (game.food.y + .5) * cell, cell * .27, 0, Math.PI * 2); ctx.fill();
   }
@@ -41,16 +39,37 @@ function draw(canvas: HTMLCanvasElement, game: SnakeState) {
 
 function storedBest(): number {
   if (typeof window === 'undefined') return 0;
-  try { const value = Number(localStorage.getItem(storageKey)); return Number.isSafeInteger(value) && value > 0 && value <= BOARD_SIZE * BOARD_SIZE - 1 ? value : 0; } catch { return 0; }
+  try { const value = Number(localStorage.getItem(storageKey)); return Number.isSafeInteger(value) && value > 0 && value <= 1000000 ? value : 0; } catch { return 0; }
 }
 
-export default function SnakeGame() {
+function dimensions(fullScreen: boolean) {
+  if (!fullScreen || typeof window === 'undefined') return [BOARD_SIZE, BOARD_SIZE] as const;
+  return [Math.max(8, Math.round(window.innerWidth / 30)), Math.max(8, Math.round(window.innerHeight / 30))] as const;
+}
+
+export default function SnakeGame({ fullScreen = false }: { fullScreen?: boolean }) {
   const { language } = useLocale(), fa = language === 'fa';
-  const [game, setGame] = useState(initialGame), [difficulty, setDifficulty] = useState<Difficulty>('medium'), [best, setBest] = useState(storedBest);
+  const [game, setGame] = useState(() => initialGame(...dimensions(fullScreen))), [difficulty, setDifficulty] = useState<Difficulty>('medium'), [best, setBest] = useState(storedBest);
   const [visible, setVisible] = useState(true), [tabVisible, setTabVisible] = useState(true);
   const boardRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
+  const scoreRef = useRef(0);
+  useEffect(() => { scoreRef.current = Math.max(best, game.score); }, [best, game.score]);
   const touchRef = useRef<{ x: number; y: number } | null>(null);
 
+  useEffect(() => {
+    if (!fullScreen) return;
+    let timer = 0;
+    const resize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const [columns, rows] = dimensions(true);
+        setBest(scoreRef.current);
+        setGame(current => current.columns === columns && current.rows === rows ? current : initialGame(columns, rows));
+      }, 200);
+    };
+    window.addEventListener('resize', resize);
+    return () => { window.removeEventListener('resize', resize); window.clearTimeout(timer); };
+  }, [fullScreen]);
   useEffect(() => {
     if (game.score <= best) return;
     try { localStorage.setItem(storageKey, String(game.score)); } catch { /* The game still works without storage. */ }
@@ -77,14 +96,14 @@ export default function SnakeGame() {
     return () => window.clearInterval(timer);
   }, [game.status, difficulty, visible, tabVisible]);
 
-  function start() { setBest(Math.max(best, game.score)); setGame({ ...initialGame(), status: 'playing' }); boardRef.current?.focus(); }
+  function start() { setBest(Math.max(best, game.score)); setGame({ ...initialGame(game.columns, game.rows), status: 'playing' }); boardRef.current?.focus(); }
   function direct(direction: Direction) { setGame(current => turn(current, direction)); }
   function keyDown(event: KeyboardEvent<HTMLDivElement>) {
     if ((event.target as HTMLElement).tagName === 'BUTTON' || (event.target as HTMLElement).tagName === 'SELECT') return;
     const key = event.key.toLowerCase(), direction = keys[key];
     if (direction) {
       event.preventDefault();
-      if (game.status === 'over' || game.status === 'won') { setBest(Math.max(best, game.score)); setGame(turn({ ...initialGame(), status: 'playing' }, direction)); }
+      if (game.status === 'over' || game.status === 'won') { setBest(Math.max(best, game.score)); setGame(turn({ ...initialGame(game.columns, game.rows), status: 'playing' }, direction)); }
       else setGame(current => current.status === 'ready' ? turn({ ...current, status: 'playing' }, direction) : turn(current, direction));
     } else if (key === ' ' && game.status !== 'playing') { event.preventDefault(); if (game.status === 'paused') setGame(current => ({ ...current, status: 'playing' })); else start(); }
   }
@@ -97,11 +116,11 @@ export default function SnakeGame() {
     direct(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
   }
   const status = game.status === 'ready' ? (fa ? 'آماده‌ای؟' : 'Ready?') : game.status === 'over' ? (fa ? 'بازی تمام شد' : 'Game over') : game.status === 'won' ? (fa ? 'برنده شدی!' : 'You won!') : (fa ? 'مکث' : 'Paused');
-  return <section className="error-snake" aria-labelledby="error-snake-title">
+  return <section className={`error-snake${fullScreen ? ' error-snake--fullscreen' : ''}`} aria-labelledby="error-snake-title">
     <header className="error-snake__header"><div><h2 id="error-snake-title">{fa ? 'مار بازی' : 'Snake'}</h2><p>{fa ? 'بخور، بزرگ شو، برخورد نکن!' : 'Eat, grow, don’t crash!'}</p></div><span className="error-snake__badge">{fa ? 'یک بازی کوچک' : 'MINI GAME'}</span></header>
     <div className="error-snake__scores"><span>{fa ? 'امتیاز' : 'Score'} <strong>{game.score}</strong></span><span>{fa ? 'رکورد' : 'Best'} <strong>{Math.max(best, game.score)}</strong></span></div>
     <div ref={boardRef} className="error-snake__board" tabIndex={0} onKeyDown={keyDown} onTouchStart={touchStart} onTouchEnd={touchEnd} aria-label={fa ? 'صفحه بازی؛ برای حرکت از کلیدهای جهت یا دکمه‌ها استفاده کن' : 'Game board; use arrow keys or direction buttons to move'} aria-describedby="error-snake-hint">
-      <canvas ref={canvasRef} width={450} height={450} aria-hidden="true" />
+      <canvas ref={canvasRef} width={game.columns * 30} height={game.rows * 30} aria-hidden="true" />
       {game.status !== 'playing' && <div className="error-snake__overlay"><strong>{status}</strong><span>{fa ? 'با دکمه یا کلیدهای جهت شروع کن' : 'Start with the button or arrow keys'}</span><button type="button" onClick={game.status === 'paused' ? () => { setGame(current => ({ ...current, status: 'playing' })); boardRef.current?.focus(); } : start}>{game.status === 'paused' ? (fa ? 'ادامه' : 'Resume') : game.status === 'ready' ? (fa ? 'شروع بازی' : 'Start game') : (fa ? 'بازی دوباره' : 'Play again')}</button></div>}
     </div>
     <p id="error-snake-hint" className="error-snake__hint">{fa ? 'با کلیدهای جهت، WASD یا لمس حرکت کن.' : 'Move with arrow keys, WASD, or swipe.'}</p>

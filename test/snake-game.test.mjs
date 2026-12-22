@@ -47,3 +47,14 @@ test('full board ends cleanly and food selection does not loop', () => {
   const result = tick(last, () => 0);
   assert.equal(result.status, 'won'); assert.equal(result.food, null);
 });
+
+test('rectangular fullscreen boards use both dimensions for movement, food and victory', () => {
+  const state = { ...initialGame(30, 10), status: 'playing', snake: [{ x: 29, y: 5 }], food: { x: 0, y: 0 } };
+  assert.equal(tick(state).status, 'over');
+  const nearBottom = { ...state, snake: [{ x: 10, y: 9 }], direction: 'down', queued: 'down' };
+  assert.equal(tick(nearBottom).status, 'over');
+  const all = Array.from({ length: 300 }, (_, i) => ({ x: i % 30, y: Math.floor(i / 30) }));
+  assert.equal(nextFood(all, () => 0, 30, 10), null);
+  assert.deepEqual(nextFood(all.slice(0, -1), () => 0, 30, 10), { x: 29, y: 9 });
+  assert.equal(tick({ ...state, snake: all.slice(0, -1).reverse(), food: all.at(-1), direction: 'right', queued: 'right' }).status, 'won');
+});
