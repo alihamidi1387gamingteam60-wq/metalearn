@@ -8,6 +8,8 @@ import type { PasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
 import type { RegistrationService } from './modules/auth/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
+import { createSessionManagementRoutes } from './modules/auth/session-management-routes.js';
+import type { SessionManagement } from './modules/auth/session-management.js';
 import { createPendingContactRoutes } from './modules/auth/pending-contact-routes.js';
 import type { PendingContactService } from './modules/auth/pending-contact.js';
 import { createEmailRoutes } from './modules/auth/email-routes.js';
@@ -26,7 +28,7 @@ import type { AvatarPhotos } from './modules/auth/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -49,6 +51,8 @@ export function createApp(origins: readonly string[], options: { avatarPhotos?: 
   if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
   if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic));
+  if (options.sessionManagement && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.sessionManagement && options.authorization) app.use('/api/v1/auth', createSessionManagementRoutes(options.sessionManagement, options.authorization));
   if (options.pendingContacts && options.authorization) app.use('/api/v1/auth', createPendingContactRoutes(options.pendingContacts, options.authorization));
   if (options.emailVerification && options.authorization) app.use('/api/v1/auth', createEmailRoutes(options.emailVerification, options.authorization));
   if (options.passwordAuth && options.accessTokens && options.authorization) {

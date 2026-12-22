@@ -24,6 +24,7 @@ import { hashPassword } from '../dist/modules/auth/password.js';
 import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
 import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
+import { createSessionManagement } from '../dist/modules/auth/session-management.js';
 import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
@@ -143,6 +144,25 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateProfile(user, session, {displayName: 'After revoke'}), false);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
+    });
+    await t.test('session revocation is isolated and preserves the acting session', async () => {
+      const user = randomUUID(), another = randomUUID(), current = randomUUID(), other = randomUUID(), foreign = randomUUID(), now = new Date(), expiry = new Date(now.getTime()+3600000);
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Session test', 'active'), (?, 'Other account', 'active')", [user, another]);
+      for (const [id, owner] of [[current,user],[other,user],[foreign,another]]) {
+        await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)", [id,owner,now,expiry]);
+        await pool.execute('INSERT INTO refresh_tokens (id,session_id,family_id,token_hash,expires_at) VALUES (?,?,?,?,?)', [randomUUID(),id,randomUUID(),Buffer.from(randomUUID()),expiry]);
+      }
+      const service = createSessionManagement(pool);
+      assert.equal(await service.revoke(user,current,current),'current');
+      assert.equal(await service.revoke(user,current,foreign),'not_found');
+      assert.equal(await service.revoke(user,current,null),'ok');
+      const [sessions] = await pool.execute('SELECT id,status FROM auth_sessions WHERE user_id=?', [user]);
+      assert.equal(sessions.find(row=>row.id===current).status,'active');
+      assert.equal(sessions.find(row=>row.id===other).status,'revoked');
+      const [[token]] = await pool.execute('SELECT revoked_at FROM refresh_tokens WHERE session_id=?', [other]);
+      assert.ok(token.revoked_at);
+      const [[untouched]] = await pool.execute('SELECT status FROM auth_sessions WHERE id=?', [foreign]);
+      assert.equal(untouched.status,'active');
     });
     await t.test('email conflicts are revealed only after proof, without transferring the contact', async () => {
       const owner = randomUUID(), applicant = randomUUID(), session = randomUUID(), now = new Date();
