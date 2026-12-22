@@ -35,8 +35,8 @@ test('auth failures never create a success value and session lookup fails closed
 test('session hydration accepts only the current server response', async () => {
   const original = globalThis.fetch;
   try {
-    globalThis.fetch = async () => new Response(JSON.stringify({ data: { user: { id: 'u', displayName: 'User', avatarId: 4, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false } } }), { status: 200 });
-    assert.deepEqual(await currentUser(), { roles: [], id: 'u', displayName: 'User', avatarId: 4, avatarPhotoKey: null, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false });
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: { user: { id: 'u', displayName: 'User', createdAt: '2026-12-20T20:29:00.123000', avatarId: 4, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false } } }), { status: 200 });
+    assert.deepEqual(await currentUser(), { roles: [], createdAt: '2026-12-20T20:29:00.123000', id: 'u', displayName: 'User', avatarId: 4, avatarPhotoKey: null, email: 'person@example.test', phone: null, emailVerified: true, phoneVerified: false });
   } finally { globalThis.fetch = original; }
 });
 

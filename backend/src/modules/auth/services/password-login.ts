@@ -9,7 +9,7 @@ import type { AccessTokens } from '../support/access-token.js';
 import { consumeRateLimit } from '../../security/mysql-rate-limit.js';
 
 interface Credential extends RowDataPacket { user_id: string; contact_id: string; password_hash: string; account_status: string; }
-export interface AuthUser { id: string; displayName: string; avatarId?: number | null; avatarPhotoKey?: string | null; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
+export interface AuthUser { createdAt?: string; id: string; displayName: string; avatarId?: number | null; avatarPhotoKey?: string | null; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
 export interface PasswordAuth {
   login(identifier: string, password: string, ip: string): Promise<{ session: NewSession; user: AuthUser } | null>;
   me(token: string): Promise<AuthUser | null>;

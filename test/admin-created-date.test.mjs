@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
-const source = readFileSync('src/features/administration/format-stored-date-time.ts', 'utf8');
+const source = readFileSync('src/lib/date/format-stored-date-time.ts', 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const record = { exports: {} };
 new Function('module', 'exports', code)(record, record.exports);

@@ -80,6 +80,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await pool.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at) VALUES (?, ?, 'active', ?, ?)", [sessionId, userId, new Date(), expiresAt]);
       const resolver = createPrincipalResolver(pool, { async verify() { return { userId, sessionId, expiresAt }; } });
       const principal = await resolver('test');
+      const [[created]] = await pool.execute("SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM users WHERE id=?", [userId]);
+      assert.equal(principal.user.createdAt, created.createdAt);
       assert.ok(principal.roles.includes('owner')); assert.ok(principal.roles.includes('user'));
     });
     await t.test('admin access changes are atomic and reject stale versions and non-owners', async () => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
 import { CursorPagination } from '@/components/ui/pagination/CursorPagination';
-import { formatStoredDateTime } from './format-stored-date-time';
+import { formatStoredDateTime } from '@/lib/date/format-stored-date-time';
 import { formatWalletDate } from '@/features/wallet/utils/format-wallet-date';
 import { useLocale } from '@/hooks/use-locale';
 import { adminGet } from './admin-api';

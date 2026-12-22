@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
+import { formatStoredDateTime } from '@/lib/date/format-stored-date-time';
 import { DashboardIcon, type DashboardIconName } from './dashboard-icons';
 import './dashboard.css';
 
@@ -99,8 +100,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               <div className="dashboard-user__identity">
                 <strong>{profile.fullName}</strong>
                 <small>
-                  <i />
-                  {fa ? 'حساب فعال' : 'Active account'}
+                  {fa ? 'عضویت: ' : 'Joined: '}{profile.createdAt ? <time dateTime={profile.createdAt}>{formatStoredDateTime(profile.createdAt, language)}</time> : (fa ? 'زمان نامشخص' : 'Time unavailable')}
                 </small>
               </div>
             </div>
