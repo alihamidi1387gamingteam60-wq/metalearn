@@ -114,7 +114,11 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await check(target, 'courses:read'), false);
       const [roles] = await pool.execute('SELECT role_id FROM user_role_assignments WHERE user_id=?', [target]);
       assert.deepEqual(roles.map(r => r.role_id).sort(), ['teacher', 'user']);
-      assert.equal((await access.audit(actor, 50, null)).items.filter(x => x.targetId === target).length, 3);
+      const [targetAudit] = await pool.execute('SELECT id FROM access_audit WHERE target_id=?', [target]);
+      const auditItems = (await access.audit(actor, 50, null)).items;
+      assert.equal(targetAudit.length, 3);assert.ok(targetAudit.every(row => auditItems.some(item => item.id === row.id)));
+      assert.deepEqual(Object.keys(auditItems.find(item => item.id === targetAudit[0].id)).sort(), ['action','createdAt','id']);
+      assert.equal((await access.auditDetail(actor,targetAudit[0].id)).targetId,target);
       const reassigned = await access.appoint(actor, target, null);
       await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
       assert.notEqual(reassigned.version, assigned.version);

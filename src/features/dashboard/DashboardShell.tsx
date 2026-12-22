@@ -137,6 +137,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                     </button>
                   ),
                 )}
+                {(profile.roles.includes('owner') || profile.roles.includes('admin')) && (
+                  <Link href="/admin" className="dashboard-nav__item" onClick={() => setMenuOpen(false)}>
+                    <DashboardIcon name="shield" />
+                    <span>{fa ? 'پنل ادمین' : 'Admin panel'}</span>
+                  </Link>
+                )}
               </nav>
               <div className="dashboard-sidebar__bottom">
                 <button
