@@ -8,12 +8,17 @@ import type { NewSession } from './session-store.js';
 interface Credential extends RowDataPacket { password_hash: string; }
 interface Session extends RowDataPacket { id: string; }
 export interface PasswordChange {
+  hasPassword(user: string): Promise<boolean>;
   change(user: string, session: string, refresh: string, oldPassword: string, newPassword: string, ip: string): Promise<NewSession | null>;
 }
 /** Change an existing password; creation for federated accounts requires a separate proof flow. */
 export function createPasswordChange(pool: Pool, rateKey: Buffer, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): PasswordChange {
   if (rateKey.length < 32) throw new Error('Invalid rate limiting key.');
   return {
+    async hasPassword(user) {
+      const [rows] = await pool.execute<Credential[]>('SELECT password_hash FROM password_credentials WHERE user_id = ? LIMIT 1', [user]);
+      return Boolean(rows[0]);
+    },
     async change(user, session, refresh, oldPassword, newPassword, ip) {
       if (!/^[A-Za-z0-9_-]{43}$/.test(refresh) || Buffer.byteLength(oldPassword, 'utf8') > 512 || !isValidPassword(newPassword)) return null;
       const now = new Date();

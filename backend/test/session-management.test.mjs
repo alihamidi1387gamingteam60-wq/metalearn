@@ -34,3 +34,23 @@ test('session endpoints require the authenticated principal and csrf', async () 
     assert.equal((await post({sessionId:other})).status,204);assert.deepEqual(calls.at(-1),[user,current,other]);
   } finally {await new Promise(r=>server.close(r))}
 });
+
+test('password routes require authentication, csrf and current-account scope', async () => {
+  const calls=[], expiresAt = new Date(Date.now()+60000);
+  const passwordChange={async hasPassword(id){calls.push(['status',id]);return true},async change(...args){calls.push(['change',...args]);return {userId:user,sessionId:other,token:'new-refresh',expiresAt}}};
+  const accessTokens={async issue(){return {token:'new-access',expiresAt}}};
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id:user},sessionId:current,roles:['user'],expiresAt}:null,false);
+  const server=createApp(['http://localhost:3000'],{authorization,passwordChange,accessTokens}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try {const base=`http://127.0.0.1:${server.address().port}/api/v1/auth`, origin='http://localhost:3000';
+    const csrf=await fetch(`${base}/csrf`,{headers:{Origin:origin}}), cookie=csrf.headers.get('set-cookie').split(';')[0], token=(await csrf.json()).data.csrfToken;
+    const headers={Origin:origin,Cookie:`${cookie}; metalearn-access=valid; metalearn-session=refresh-token`,'X-CSRF-Token':token,'Content-Type':'application/json'};
+    assert.equal((await fetch(`${base}/security/password`)).status,401);
+    assert.equal((await (await fetch(`${base}/security/password`,{headers})).json()).data.hasPassword,true);
+    const post=(body,h=headers)=>fetch(`${base}/security/password`,{method:'POST',headers:h,body:JSON.stringify(body)});
+    const body={currentPassword:'current-password',newPassword:'A New password 12345'};
+    assert.equal((await post(body,{...headers,'X-CSRF-Token':'invalid'})).status,403);
+    assert.equal((await post({...body,userId:'other'})).status,400);
+    const response=await post(body);assert.equal(response.status,200);assert.match(response.headers.get('set-cookie'),/metalearn-access=new-access/);
+    assert.deepEqual(calls.at(-1).slice(0,6),['change',user,current,'refresh-token',body.currentPassword,body.newPassword]);
+  } finally {await new Promise(r=>server.close(r))}
+});

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import Joi from 'joi';
 import type { PasswordAuth } from './password-login.js';
+import type { SessionMetadataWriter } from './session-metadata.js';
 import { authCookies } from './auth-cookies.js';
 import type { AccessTokens } from './access-token.js';
 import { principalFrom, type Authorization } from '../authorization/authorization.js';
@@ -8,9 +9,9 @@ import { principalFrom, type Authorization } from '../authorization/authorizatio
 const loginSchema = Joi.object({ identifier: Joi.string().max(254).required(), password: Joi.string().max(512).required() }).unknown(false);
 const emptySchema = Joi.object({}).unknown(false);
 
-export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access: AccessTokens, authorization: Authorization) {
+export function createPasswordRoutes(auth: PasswordAuth, secure: boolean, access: AccessTokens, authorization: Authorization, metadata?: SessionMetadataWriter) {
   const router = Router();
-  const cookies = authCookies(secure, access);
+  const cookies = authCookies(secure, access, metadata);
   const invalid = (res: Parameters<RequestHandler>[1]) => res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid credentials or session.' } });
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.post('/login', async (req, res) => {

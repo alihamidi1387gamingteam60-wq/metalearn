@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import type { GoogleService } from './google-service.js';
 import type { AccessTokens } from './access-token.js';
+import type { SessionMetadataWriter } from './session-metadata.js';
 import { authCookies } from './auth-cookies.js';
 
 /** Redirect targets are fixed at server startup; never accept a return URL from the browser. */
-export function createGoogleRoutes(service: GoogleService, secure: boolean, frontendOrigin: string, access: AccessTokens) {
+export function createGoogleRoutes(service: GoogleService, secure: boolean, frontendOrigin: string, access: AccessTokens, metadata?: SessionMetadataWriter) {
   const router = Router();
   const flowName = secure ? '__Host-metalearn-google' : 'metalearn-google';
   const pendingName = secure ? '__Host-metalearn-google-pending' : 'metalearn-google-pending';
-  const auth = authCookies(secure, access);
+  const auth = authCookies(secure, access, metadata);
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   const fail = new URL('/login?oauth=error', frontendOrigin).href;
   const success = new URL('/', frontendOrigin).href;

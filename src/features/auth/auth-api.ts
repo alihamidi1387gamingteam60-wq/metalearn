@@ -81,3 +81,19 @@ export async function authPost<T>(path: string, body: unknown): Promise<T> {
 export async function currentUser(): Promise<AuthUser | null> {
   return await readCurrentUser() ?? await refreshSession();
 }
+
+/** Authenticated read, with the same serialized refresh behavior as the rest of the account UI. */
+export async function authGet<T>(path: string): Promise<T> {
+  async function read() {
+    let response: Response;
+    try { response = await fetch(`/api/v1/auth/${path}`, { credentials: 'same-origin', cache: 'no-store' }); }
+    catch { throw new AuthApiError(0, 'request'); }
+    if (!response.ok) throw new AuthApiError(response.status, 'request');
+    return await response.json() as T;
+  }
+  try { return await read(); }
+  catch (error) {
+    if (!(error instanceof AuthApiError) || error.status !== 401 || !await refreshSession()) throw error;
+    return read();
+  }
+}

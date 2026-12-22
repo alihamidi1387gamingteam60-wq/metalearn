@@ -6,6 +6,9 @@ import { createDatabase } from './database/connection.js';
 import { createAuthorization, createPrincipalResolver, createAdminPermissionCheck } from './modules/authorization/authorization.js';
 import { createAccessManagement } from './modules/authorization/access-management.js';
 import { createAccessTokens } from './modules/auth/access-token.js';
+import { createSessionMetadataWriter } from './modules/auth/session-metadata.js';
+import { createPasswordChange } from './modules/auth/password-change.js';
+import { createSessionManagement } from './modules/auth/session-management.js';
 import { createPasswordAuth } from './modules/auth/password-login.js';
 import { createAvatarPhotos } from './modules/auth/avatar-photo.js';
 import { createProfileWriter } from './modules/auth/profile-routes.js';
@@ -82,6 +85,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { avatarPhotos: createAvatarPhotos(pool, key), profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos: createAvatarPhotos(pool, key), profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

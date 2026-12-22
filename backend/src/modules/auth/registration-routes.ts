@@ -1,6 +1,7 @@
 import { TEMPORARY_PHONE_ACCEPTED_CODE } from './temporary-phone.js';
 import { Router } from 'express';
 import Joi from 'joi';
+import type { SessionMetadataWriter } from './session-metadata.js';
 import { authCookies } from './auth-cookies.js';
 import type { AccessTokens } from './access-token.js';
 import type { RegistrationService } from './registration-service.js';
@@ -18,9 +19,9 @@ const registration = Joi.object({
 }).unknown(false);
 const codeSchema = Joi.object({ code: Joi.string().valid(TEMPORARY_PHONE_ACCEPTED_CODE).required() }).unknown(false);
 const empty = Joi.object({}).unknown(false);
-export function createRegistrationRoutes(service: RegistrationService, secure: boolean, access: AccessTokens, diagnostic?: RegistrationDiagnostic) {
+export function createRegistrationRoutes(service: RegistrationService, secure: boolean, access: AccessTokens, diagnostic?: RegistrationDiagnostic, metadata?: SessionMetadataWriter) {
   const router = Router();
-  const auth = authCookies(secure, access);
+  const auth = authCookies(secure, access, metadata);
   const name = secure ? '__Host-metalearn-registration' : 'metalearn-registration';
   const cookie = { httpOnly: true, secure, sameSite: 'lax' as const, path: '/' };
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });

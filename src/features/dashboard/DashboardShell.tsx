@@ -19,7 +19,7 @@ const navigation: { icon: DashboardIconName; fa: string; en: string; href?: stri
   { icon: 'orders', fa: 'سفارش‌های من', en: 'My orders' },
   { icon: 'ticket', fa: 'تیکت‌های من', en: 'My tickets', href: '/dashboard/tickets' },
   { icon: 'user', fa: 'پروفایل', en: 'Profile', href: '/dashboard/profile' },
-  { icon: 'shield', fa: 'امنیت', en: 'Security' },
+  { icon: 'shield', fa: 'امنیت', en: 'Security', href: '/dashboard/security' },
 ];
 
 export function DashboardShell({ children }: { children: ReactNode }) {
