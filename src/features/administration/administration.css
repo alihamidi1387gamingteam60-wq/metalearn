@@ -150,3 +150,11 @@
 .administration-confirm::backdrop { background:#000b; }
 .administration-confirm button:disabled { opacity:.45; cursor:not-allowed; }
 .administration-confirm button:focus-visible,.administration-confirm input:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.users-loading { margin:24px 0; text-align:center; color:var(--muted); font-size:12px; line-height:2; }
+.admin-detail-profile-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding-bottom:23px; border-bottom:1px solid var(--line); }
+.admin-detail-profile-head .admin-detail-person { flex:1; min-width:0; padding:0; border:0; }
+.admin-detail-person > div { min-width:0; }
+.admin-detail-person h1 { overflow-wrap:anywhere; }
+.admin-detail-profile-head .admin-detail-back { flex:none; text-align:center; }
+.admin-detail-meta .admin-contact-item { flex-direction:column; align-items:center; gap:3px; max-width:100%; }
+@media(max-width:440px) { .admin-detail-profile-head { gap:10px; } .admin-detail-profile-head .admin-detail-back { font-size:10px; } .admin-detail-profile-head .admin-detail-person { gap:10px; } .admin-detail-profile-head .admin-detail-avatar { width:55px; height:55px; border-radius:16px; } }
