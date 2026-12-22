@@ -19,3 +19,24 @@ test('directory limits pages and binds search as values, not SQL',async()=>{
   let observed; const pool={async query(sql,args){observed={sql,args};return [Array.from({length:11},(_,i)=>({id:String(i),displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
   const result=await createAdministrationUsers(pool).list('a%_',null);assert.equal(result.items.length,10);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);assert.match(observed.sql, /role_id='teacher'/);assert.equal(result.nextCursor,'9');assert.equal(observed.args[3],'a\\%\\_%');assert.ok(!observed.sql.includes('a%_'));
 });
+test('owner-only user wallet and target photo enforce access, cursor and target boundaries',async()=>{
+  let roles=['user']; const reads=[]; const other='22222222-2222-4222-8222-222222222222';
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles,expiresAt:new Date(Date.now()+60000)}:null,false);
+  const administrationUsers={async exists(i){return i===other},async photoKey(i){reads.push(['key',i]);return i===other?'target-key':null}};
+  const demoWallet={async read(...args){reads.push(['wallet',...args]);return {balance:15,entries:[],nextCursor:null}}};
+  const avatarPhotos={async read(key){reads.push(['photo',key]);return Buffer.from('target-photo')}};
+  const server=createApp([],{authorization,administrationUsers,demoWallet,avatarPhotos}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try {const base=`http://127.0.0.1:${server.address().port}/api/v1/admin/users/${other}`;const headers={Cookie:'metalearn-access=valid'};
+    assert.equal((await fetch(base+'/wallet')).status,401); assert.equal((await fetch(base+'/photo',{headers})).status,403);
+    roles=['admin']; assert.equal((await fetch(base+'/wallet',{headers})).status,403); assert.equal((await fetch(base+'/photo',{headers})).status,403); assert.deepEqual(reads,[]);
+    roles=['owner']; assert.equal((await fetch(base+'/wallet?before=bad',{headers})).status,400); assert.equal((await fetch(base+'/wallet?limit=50',{headers})).status,400);
+    const wallet=await fetch(base+'/wallet?before=12',{headers});assert.equal(wallet.status,200);assert.equal((await wallet.json()).data.mode,'demo');assert.deepEqual(reads[0],['wallet',other,'12',5]);
+    const photo=await fetch(base+'/photo',{headers});assert.equal(photo.status,200);assert.equal(photo.headers.get('cache-control'),'private, no-store');assert.equal(await photo.text(),'target-photo');assert.deepEqual(reads.slice(1),[['key',other],['photo','target-key']]);
+    assert.equal((await fetch(base.replace(other,id)+'/wallet',{headers})).status,404);assert.equal((await fetch(base.replace(other,id)+'/photo',{headers})).status,404);
+  }finally{await new Promise(r=>server.close(r))}
+});
+test('directory details do not expose stored photo keys, and list excludes detail columns',async()=>{
+  const sqls=[]; const pool={async query(sql){sqls.push(sql);return [[]]},async execute(sql){sqls.push(sql);if(sql.includes('FROM users'))return [[{id,displayName:'User',status:'active',createdAt:new Date(),avatarId:2,avatarPhotoKey:'secret',isOwner:0,isAdmin:0,isTeacher:0}]];return [[]]}};
+  const users=createAdministrationUsers(pool);await users.list('',null);const result=await users.detail(id);
+  assert.ok(!sqls[0].includes('created_at'));assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));
+});

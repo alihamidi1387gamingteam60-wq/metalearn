@@ -1,8 +1,8 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
-interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: Date; isOwner: number; isAdmin: number; isTeacher: number }
+interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: Date; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null }
 interface ContactRow extends RowDataPacket { type: string; value: string; verifiedAt: Date | null; isPrimary: number }
-const columns = `u.id, u.display_name AS displayName, u.account_status AS status, u.created_at AS createdAt,
+const columns = `u.id, u.display_name AS displayName, u.account_status AS status,
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
   EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin,
   EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='teacher') AS isTeacher`;
@@ -21,12 +21,21 @@ export function createAdministrationUsers(pool: Pool) {
       const page = rows.slice(0, 10);
       return { items: page.map(r => ({...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher})), nextCursor: rows.length > 10 ? page[9].id : null };
     },
+    async photoKey(id: string) {
+      const [rows] = await pool.execute<UserRow[]>('SELECT avatar_photo_key AS avatarPhotoKey FROM users WHERE id=?', [id]);
+      return rows[0]?.avatarPhotoKey ?? null;
+    },
+    async exists(id: string) {
+      const [rows] = await pool.execute<UserRow[]>('SELECT id FROM users WHERE id=?', [id]);
+      return rows.length === 1;
+    },
     async detail(id: string) {
-      const [users] = await pool.execute<UserRow[]>(`SELECT ${columns} FROM users u WHERE u.id=?`, [id]);
+      const [users] = await pool.execute<UserRow[]>(`SELECT ${columns}, u.created_at AS createdAt, u.avatar_id AS avatarId, u.avatar_photo_key AS avatarPhotoKey FROM users u WHERE u.id=?`, [id]);
       if (!users[0]) return null;
       const [contacts] = await pool.execute<ContactRow[]>('SELECT type, value, verified_at AS verifiedAt, is_primary AS isPrimary FROM user_contacts WHERE user_id=? ORDER BY type, is_primary DESC, id', [id]);
       const r = users[0];
-      return { ...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher, contacts: contacts.map(c => ({type:c.type, value:c.value, verified:!!c.verifiedAt, primary:!!c.isPrimary})) };
+      const { avatarPhotoKey, ...safe } = r;
+      return { ...safe, hasPhoto: !!avatarPhotoKey, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher, contacts: contacts.map(c => ({type:c.type, value:c.value, verified:!!c.verifiedAt, primary:!!c.isPrimary})) };
     }
   };
 }

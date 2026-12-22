@@ -51,7 +51,7 @@ export function createApp(origins: readonly string[], options: { administrationU
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
   if (options.administrationUsers && !options.authorization) throw new Error('Authorization service is required.');
-  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers));
+  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers, options.demoWallet, options.avatarPhotos));
   if (options.demoWallet && !options.authorization) throw new Error('Authorization service is required.');
   if (options.demoWallet && options.authorization) app.use('/api/v1/auth', createWalletRoutes(options.demoWallet, options.authorization));
   if (options.avatarPhotos && !options.authorization) throw new Error('Authorization service is required.');

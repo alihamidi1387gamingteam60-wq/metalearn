@@ -9,6 +9,7 @@ import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 import { AdministrationPage } from './AdministrationPage';
 import { UsersPage } from './UsersPage';
+import { UserDetailPage } from './UserDetailPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
 
@@ -21,7 +22,7 @@ const links: { tab: 'users'|'admins'|'candidates'|'audit'; fa:string; en:string;
 const future: { fa:string; en:string; icon:DashboardIconName }[] = [
   {fa:'دوره‌ها',en:'Courses',icon:'book'}, {fa:'مدرسان',en:'Teachers',icon:'user'}, {fa:'مقالات',en:'Articles',icon:'orders'}, {fa:'پادکست‌ها',en:'Podcasts',icon:'spark'}, {fa:'سفارش‌ها',en:'Orders',icon:'orders'}, {fa:'مالی',en:'Finance',icon:'wallet'}, {fa:'تیکت‌ها',en:'Tickets',icon:'ticket'}, {fa:'گزارش‌ها',en:'Reports',icon:'clock'}, {fa:'تنظیمات',en:'Settings',icon:'shield'}
 ];
-export function AdminWorkspace({ tab }: { tab:'users'|'admins'|'candidates'|'audit' }) {
+export function AdminWorkspace({ tab, userId }: { tab:'users'|'admins'|'candidates'|'audit'; userId?: string }) {
   const { profile } = useAuthUI(); const { language } = useLocale(); const fa = language === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -32,7 +33,7 @@ export function AdminWorkspace({ tab }: { tab:'users'|'admins'|'candidates'|'aud
     event.preventDefault();
     const value = searchText.trim();
     setSearchError(false);
-    if (tab === 'users') { setSearchRequest({ value, id: Date.now() }); return; }
+    if (tab === 'users' && !userId) { setSearchRequest({ value, id: Date.now() }); return; }
     try { sessionStorage.setItem('admin-user-search', value); router.push('/admin/users'); }
     catch { setSearchError(true); }
   }
@@ -47,7 +48,7 @@ export function AdminWorkspace({ tab }: { tab:'users'|'admins'|'candidates'|'aud
       </nav></div>
     </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}><form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => setSearchText(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone'} /></form><div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       {searchError && <p className="admin-search-error" role="alert">{fa ? 'جست‌وجو ممکن نشد؛ وارد بخش کاربران شو و دوباره تلاش کن.' : 'Search unavailable; open Users and try again.'}</p>}
-      {tab === 'users' ? <UsersPage searchRequest={searchRequest} /> : <AdministrationPage key={tab} tab={tab} />}
+      {tab === 'users' ? (userId ? <UserDetailPage key={userId} userId={userId} /> : <UsersPage searchRequest={searchRequest} />) : <AdministrationPage key={tab} tab={tab} />}
     </div></div>
   </div></main>;
 }

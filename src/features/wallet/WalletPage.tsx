@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { authGet, authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
+import { CursorPagination } from '@/components/ui/pagination/CursorPagination';
 import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
 import { useLocale } from '@/hooks/use-locale';
 import { formatWalletDate } from './utils/format-wallet-date';
@@ -119,11 +120,7 @@ export function WalletPage() {
       </section>
       <section className="wallet-card wallet-history" aria-labelledby="wallet-history-title"><div className="wallet-card__heading"><span className="wallet-small-icon"><DashboardIcon name="clock" /></span><div><h2 id="wallet-history-title">{fa ? 'گردش حساب' : 'Activity'}</h2><p>{fa ? 'تاریخچه شارژهای آزمایشی' : 'Demo credit history'}</p></div></div>
         {history?.entries.length ? <ul className="wallet-list">{history.entries.map(item => <li key={item.id}><span className="wallet-entry-icon" aria-hidden="true"><DashboardIcon name="plus" /></span><div className="wallet-entry-text"><strong>{fa ? 'شارژ آزمایشی' : 'Demo credit'}</strong><time dateTime={item.createdAt}>{formatWalletDate(item.createdAt, fa ? 'fa' : 'en')}</time></div><div className="wallet-entry-amount"><strong dir="auto">+ {money(item.amount)}</strong><small>{fa ? 'موجودی پس از شارژ:' : 'Balance after:'} {money(item.balanceAfter)}</small></div></li>)}</ul> : <div className="wallet-empty"><span><DashboardIcon name="clock" /></span><strong>{fa ? 'هنوز تراکنشی نداری' : 'No activity yet'}</strong><p>{fa ? 'بعد از اولین شارژ، گردش حساب اینجا نمایش داده می‌شه.' : 'Your activity will appear here after your first demo credit.'}</p></div>}
-        {history && (pageIndex > 0 || history.nextCursor) ? <nav className="wallet-pagination" aria-label={fa ? 'صفحه‌بندی گردش حساب' : 'Activity pagination'}>
-          <button type="button" disabled={busy || pageIndex === 0} onClick={() => { setPageIndex(pageIndex - 1); setError(''); }}>{fa ? 'قبلی' : 'Previous'}</button>
-          <span aria-live="polite">{fa ? `صفحه ${format(pageIndex + 1)}` : `Page ${format(pageIndex + 1)}`}</span>
-          <button type="button" disabled={busy || !history.nextCursor} onClick={() => void nextPage()}>{fa ? 'بعدی' : 'Next'}</button>
-        </nav> : null}
+        {history && <CursorPagination index={pageIndex} hasNext={!!history.nextCursor} busy={busy} onPrevious={() => { setPageIndex(pageIndex - 1); setError(''); }} onNext={() => void nextPage()} label={fa ? 'صفحه‌بندی گردش حساب' : 'Activity pagination'} className="wallet-pagination" />}
       </section>
     </>}
   </div>;
