@@ -85,3 +85,33 @@ test('user status endpoint requires owner, CSRF and a strict confirmation',async
     const response=await put({expectedStatus:'active',confirmName:'Target'});assert.equal(response.status,200);assert.equal((await response.json()).data.status,'suspended');assert.equal(changes.length,1);assert.deepEqual(changes[0],[{userId:id,sessionId:id},'22222222-2222-4222-8222-222222222222','active','Target']);
   }finally{await new Promise(r=>server.close(r))}
 });
+
+test('current owner-only endpoints fail closed for an admin even with grants and valid CSRF', async () => {
+  const actor = id, target = '22222222-2222-4222-8222-222222222222';
+  const invoked = [];
+  const authorization = createAuthorization(
+    async token => token === 'valid' ? { user:{id:actor}, sessionId:actor, roles:['user','admin'], expiresAt:new Date(Date.now()+60000) } : null,
+    false, async () => true
+  );
+  const administrationUsers = Object.fromEntries(['list','detail','exists','photoKey','setStatus','deleteAccount'].map(name => [name, async (...args) => { invoked.push([name,...args]); return null; }]));
+  const wallet = { async read() { invoked.push(['wallet']); return {balance:0,entries:[],nextCursor:null}; } };
+  const origin='http://localhost:3000';
+  const server=createApp([origin], { authorization, administrationUsers, adminWalletHistory:wallet }).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try {
+    const base=`http://127.0.0.1:${server.address().port}/api/v1/admin`;
+    const csrf=await fetch(`${base}/csrf`,{headers:{Origin:origin}});
+    const token=(await csrf.json()).data.csrfToken, cookie=csrf.headers.get('set-cookie').split(';')[0];
+    const headers={Origin:origin,Cookie:`${cookie}; metalearn-access=valid`,'X-CSRF-Token':token,'Content-Type':'application/json'};
+    const requests=[
+      [`/users?q=hidden`,{}], [`/users/${target}`,{}], [`/users/${target}/photo`,{}], [`/users/${target}/wallet`,{}],
+      [`/users/${target}/status`,{method:'PUT',body:JSON.stringify({expectedStatus:'active',confirmName:'Target'})}],
+      [`/users/${target}`,{method:'DELETE',body:JSON.stringify({confirmName:'Target'})}]
+    ];
+    for (const [path,options] of requests) {
+      const response=await fetch(`${base}${path}`,{...options,headers});
+      assert.equal(response.status,403,`${options.method || 'GET'} ${path}`);
+    }
+    assert.deepEqual(invoked,[]);
+  } finally { await new Promise(resolve=>server.close(resolve)); }
+});
