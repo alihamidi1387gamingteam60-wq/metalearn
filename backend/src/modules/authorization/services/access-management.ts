@@ -97,7 +97,7 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         await lockOwner(conn, actor);
         const clause = before ? 'WHERE (a.created_at < ? OR (a.created_at = ? AND a.id < ?))' : '';
         const args = before ? [new Date(before.time), new Date(before.time), before.id, limit + 1] : [limit + 1];
-        const [rows] = await conn.query<RowDataPacket[]>(`SELECT a.id, a.actor_id AS actorId, a.target_id AS targetId, actor.display_name AS actorName, target.display_name AS targetName, a.action, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt, a.created_at AS cursorCreatedAt FROM access_audit a JOIN users actor ON actor.id=a.actor_id JOIN users target ON target.id=a.target_id ${clause} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, args);
+        const [rows] = await conn.query<RowDataPacket[]>(`SELECT a.id, a.action, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt, a.created_at AS cursorCreatedAt FROM access_audit a ${clause} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, args);
         const page = rows.slice(0, limit), last = page[page.length - 1];
         const nextCursor = rows.length > limit ? Buffer.from(JSON.stringify({ time: (last.cursorCreatedAt as Date).toISOString(), id: last.id })).toString('base64url') : null;
         return { items: page.map(({cursorCreatedAt: _cursorCreatedAt, ...row}) => row), nextCursor };
