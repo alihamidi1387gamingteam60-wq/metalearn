@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../../config/token-lifetimes.js';
 import * as oidc from 'openid-client';
+import { classifyRegistrationError } from '../support/registration-diagnostic.js';
 import { requiredEmailSchema, optionalEmailSchema } from '../validators/email-address-validators.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { consumeRateLimit } from '../../security/mysql-rate-limit.js';
@@ -126,7 +127,8 @@ export function googleExchangeEndpoint(error: unknown): 'google_keys' | 'google_
   return 'unknown_endpoint';
 }
 
-export type GoogleDiagnostic = 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
+export type GoogleCompleteStage = 'complete_connection' | 'complete_begin' | 'complete_lookup' | 'complete_user' | 'complete_identity' | 'complete_role' | 'complete_contact' | 'complete_pending_delete' | 'complete_session' | 'complete_session_identity_check' | 'complete_session_insert' | 'complete_session_refresh_insert' | 'complete_commit';
+export type GoogleDiagnostic = GoogleCompleteStage | 'complete_invalid_token' | 'complete_pending_missing' | 'complete_committed' | 'complete_cookie_issue' | 'complete_bad_request' | 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
 export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
@@ -180,28 +182,45 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
       } catch (error) { diagnostic?.(stage, stage === 'token_exchange' ? classifyGoogleExchangeError(error) : undefined, stage === 'token_exchange' ? googleExchangeHttpStatus(error) : undefined, stage === 'token_exchange' ? googleExchangeEndpoint(error) : undefined); throw error; }
     },
     async complete(token, accepted) {
-      if (!validToken(token) || accepted !== true) return null;
+      if (!validToken(token) || accepted !== true) { diagnostic?.('complete_invalid_token'); return null; }
       const now = new Date();
-      const db = await pool.getConnection();
-      let session: NewSession | undefined;
+      let stage: GoogleCompleteStage = 'complete_connection';
       try {
-        await db.beginTransaction();
+        const db = await pool.getConnection();
         try {
-          const [rows] = await db.execute<PendingRow[]>('SELECT subject, display_name, email, email_verified FROM google_pending_registrations WHERE token_hash = ? AND expires_at > ? FOR UPDATE', [hash(token), now]);
-          const pending = rows[0];
-          if (!pending) { await db.rollback(); return null; }
-          const subject = pending.subject.toString(), userId = randomUUID();
-          await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
-          await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), userId, pending.subject, pending.email, pending.email_verified]);
-          await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
-          const gmail = verifiedGoogleGmail(pending.email, pending.email_verified);
-          if (gmail) await db.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at, is_primary) VALUES (?, ?, 'email', ?, ?, ?, 1)", [randomUUID(), userId, gmail, Buffer.from(gmail), now]);
-          await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
-          session = await issueGoogleSessionInTransaction(db, userId, subject, now, lifetimes);
-          await db.commit();
-        } catch (error) { try { await db.rollback(); } catch {} if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY') return null; throw error; }
-      } finally { db.release(); }
-      return session ?? null;
+          stage = 'complete_begin';
+          await db.beginTransaction();
+          try {
+            stage = 'complete_lookup';
+            const [rows] = await db.execute<PendingRow[]>('SELECT subject, display_name, email, email_verified FROM google_pending_registrations WHERE token_hash = ? AND expires_at > ? FOR UPDATE', [hash(token), now]);
+            const pending = rows[0];
+            if (!pending) { await db.rollback(); diagnostic?.('complete_pending_missing'); return null; }
+            const subject = pending.subject.toString(), userId = randomUUID();
+            stage = 'complete_user';
+            await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
+            stage = 'complete_identity';
+            await db.execute("INSERT INTO external_identities (id, user_id, provider, provider_subject, provider_email, provider_email_verified) VALUES (?, ?, 'google', ?, ?, ?)", [randomUUID(), userId, pending.subject, pending.email, pending.email_verified]);
+            stage = 'complete_role';
+            await db.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user')", [userId]);
+            const gmail = verifiedGoogleGmail(pending.email, pending.email_verified);
+            stage = 'complete_contact';
+            if (gmail) await db.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at, is_primary) VALUES (?, ?, 'email', ?, ?, ?, 1)", [randomUUID(), userId, gmail, Buffer.from(gmail), now]);
+            stage = 'complete_pending_delete';
+            await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
+            stage = 'complete_session';
+            const session = await issueGoogleSessionInTransaction(db, userId, subject, now, lifetimes, step => { stage = step === 'identity_check' ? 'complete_session_identity_check' : step === 'session_insert' ? 'complete_session_insert' : 'complete_session_refresh_insert'; });
+            stage = 'complete_commit';
+            await db.commit();
+            diagnostic?.('complete_committed');
+            return session;
+          } catch (error) { try { await db.rollback(); } catch { /* Preserve original failure. */ } throw error; }
+        } finally { db.release(); }
+      } catch (error) {
+        const duplicate = error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY';
+        diagnostic?.(stage, duplicate ? 'database_duplicate' : classifyRegistrationError(error));
+        if (duplicate) return null;
+        throw error;
+      }
     }
   };
 }

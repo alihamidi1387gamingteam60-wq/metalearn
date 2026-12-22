@@ -118,14 +118,17 @@ export async function revokeAllSessions(pool: Pool, token: string, now: Date): P
 }
 
 /** Issue a Google session within the caller's transaction. */
-export async function issueGoogleSessionInTransaction(connection: PoolConnection, userId: string, subject: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): Promise<NewSession> {
+export async function issueGoogleSessionInTransaction(connection: PoolConnection, userId: string, subject: string, now: Date, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES, onStage?: (stage: 'identity_check' | 'session_insert' | 'refresh_insert') => void): Promise<NewSession> {
   if (!subject || Buffer.byteLength(subject) > 255 || !Number.isFinite(now.getTime())) throw new Error('Invalid external identity.');
   const token = newToken(), sessionId = randomUUID(), tokenId = randomUUID(), familyId = randomUUID();
   const expiresAt = new Date(now.getTime() + lifetimes.sessionSeconds * 1000);
+  onStage?.('identity_check');
   const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN external_identities e ON e.user_id = u.id WHERE u.id = ? AND e.provider = 'google' AND e.provider_subject = ? FOR UPDATE", [userId, Buffer.from(subject)]);
   if (rows[0]?.account_status === 'suspended') throw new AccountSuspendedError();
   if (rows[0]?.account_status !== 'active') throw new Error('External account is not active.');
+  onStage?.('session_insert');
   await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
+  onStage?.('refresh_insert');
   await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);
   return { token, sessionId, userId, expiresAt };
 }

@@ -79,7 +79,7 @@ const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv 
 const emailVerification = createEmailVerification(pool, email, otpKey, key, emailDiagnostic);
 const pendingContacts = createPendingContactService(pool, email, sms, otpKey, key);
 const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDiagnostic);
-const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend };
+const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend, diagnostic: googleDiagnostic };
 const purgePending = () => {
   const now = new Date();
   void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(() => console.warn('Google pending registration cleanup failed.'));

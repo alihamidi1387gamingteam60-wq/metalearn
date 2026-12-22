@@ -1,6 +1,6 @@
 import { AccountSuspendedError } from '../repositories/session-store.js';
 import type { Request, Response } from 'express';
-import type { GoogleService } from '../services/google-service.js';
+import type { GoogleDiagnostic, GoogleService } from '../services/google-service.js';
 import type { AccessTokens } from '../support/access-token.js';
 import type { SessionMetadataWriter } from '../repositories/session-metadata.js';
 import { authCookies } from '../support/auth-cookies.js';
@@ -11,7 +11,8 @@ export function createGoogleController(
   secure: boolean,
   frontendOrigin: string,
   access: AccessTokens,
-  metadata?: SessionMetadataWriter
+  metadata?: SessionMetadataWriter,
+  diagnostic?: (stage: GoogleDiagnostic) => void
 ) {
   const flowName = secure ? '__Host-metalearn-google' : 'metalearn-google';
   const pendingName = secure ? '__Host-metalearn-google-pending' : 'metalearn-google-pending';
@@ -56,8 +57,10 @@ export function createGoogleController(
         Array.isArray(body) ||
         Object.keys(body).some((key) => !['termsAccepted', 'termsVersion'].includes(key)) ||
         body.termsAccepted !== true
-      )
+      ) {
+        diagnostic?.('complete_bad_request');
         return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+      }
       const token = typeof req.cookies?.[pendingName] === 'string' ? req.cookies[pendingName] : '';
       const session = await service.complete(token, body.termsAccepted);
       if (!session)
@@ -65,7 +68,9 @@ export function createGoogleController(
           .status(400)
           .json({ error: { code: 'INVALID_FLOW', message: 'Invalid or expired request.' } });
       res.clearCookie(pendingName, cookie);
-      const accessExpiresInMs = await auth.set(res, session);
+      let accessExpiresInMs: number;
+      try { accessExpiresInMs = await auth.set(res, session); }
+      catch (error) { diagnostic?.('complete_cookie_issue'); throw error; }
       return res.json({ data: { completed: true, accessExpiresInMs } });
     }
   };

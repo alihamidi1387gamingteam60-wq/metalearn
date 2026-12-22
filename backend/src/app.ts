@@ -24,7 +24,7 @@ import type { EmailVerification } from './modules/auth/services/email-verificati
 import { createRecoveryRoutes } from './modules/auth/routes/recovery-routes.js';
 import type { RecoveryService } from './modules/auth/services/recovery-service.js';
 import { createGoogleRoutes } from './modules/auth/routes/google-routes.js';
-import type { GoogleService } from './modules/auth/services/google-service.js';
+import type { GoogleDiagnostic, GoogleService } from './modules/auth/services/google-service.js';
 import type { Authorization } from './modules/authorization/middleware/authorization.js';
 import { createAccessRoutes } from './modules/authorization/routes/access-routes.js';
 import type { AccessManagement } from './modules/authorization/services/access-management.js';
@@ -36,7 +36,7 @@ import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -61,7 +61,7 @@ export function createApp(origins: readonly string[], options: { administrationU
   if (options.profileWriter && options.authorization) app.use('/api/v1/auth', createProfileRoutes(options.profileWriter, options.authorization));
   if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');
   if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
-  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens, options.sessionMetadata));
+  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens, options.sessionMetadata, options.google.diagnostic));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
   if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic, options.sessionMetadata));
   if (options.passwordChange && (!options.authorization || !options.accessTokens)) throw new Error('Password change requires authorization and access tokens.');

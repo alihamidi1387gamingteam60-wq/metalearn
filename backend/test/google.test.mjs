@@ -224,3 +224,69 @@ test('Google callback reports suspended accounts without setting an auth cookie'
   const server=createApp([],{accessTokens,google:{service,frontendOrigin:'http://localhost:3000'}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   try{const result=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/auth/google/callback?state=x`,{redirect:'manual'});assert.equal(result.status,303);assert.equal(result.headers.get('location'),'http://localhost:3000/login?oauth=suspended');assert.doesNotMatch(result.headers.get('set-cookie')??'',/metalearn-access=/)}finally{await new Promise(r=>server.close(r))}
 });
+
+test('Google completion diagnostic distinguishes missing pending state and safe database failure stages', async () => {
+  const reports = [];
+  let failing, errorCode, pending = true;
+  const secret = 'private-token-email-sql-should-not-appear';
+  const connection = {
+    async beginTransaction() { if (failing === 'begin') throw Object.assign(new Error(secret), { code: errorCode }); },
+    async commit() { if (failing === 'commit') throw Object.assign(new Error(secret), { code: errorCode }); },
+    async rollback() {}, release() {},
+    async execute(sql) {
+      const point = sql.startsWith('SELECT subject') ? 'lookup'
+        : sql.startsWith('INSERT INTO users') ? 'user'
+        : sql.startsWith('INSERT INTO external_identities') ? 'identity'
+        : sql.startsWith('INSERT INTO user_role_assignments') ? 'role'
+        : sql.startsWith('INSERT INTO user_contacts') ? 'contact'
+        : sql.startsWith('DELETE FROM google_pending_registrations') ? 'pending_delete'
+        : sql.startsWith('SELECT u.account_status') ? 'session_identity_check'
+        : sql.startsWith('INSERT INTO auth_sessions') ? 'session_insert'
+        : sql.startsWith('INSERT INTO refresh_tokens') ? 'session_refresh_insert' : '';
+      if (point === failing) throw Object.assign(new Error(secret), { code: errorCode });
+      if (point === 'lookup') return [pending ? [{ subject: Buffer.from(secret), display_name: secret, email: 'private@gmail.com', email_verified: 1 }] : [], []];
+      if (point === 'session_identity_check') return [[{ account_status: 'active' }], []];
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+  const pool = { async getConnection() { if (failing === 'connection') throw Object.assign(new Error(secret), { code: errorCode }); return connection; } };
+  const service = createGoogleService(pool, Buffer.alloc(32, 1), {}, 'http://localhost:4000/api/v1/auth/google/callback', (...args) => reports.push(args));
+  assert.equal(await service.complete('', true), null);
+  assert.equal(reports.pop()[0], 'complete_invalid_token');
+  pending = false;
+  assert.equal(await service.complete('T'.repeat(43), true), null);
+  assert.equal(reports.pop()[0], 'complete_pending_missing');
+  pending = true;
+  for (const point of ['connection', 'begin', 'lookup', 'user', 'identity', 'role', 'contact', 'pending_delete', 'session_identity_check', 'session_insert', 'session_refresh_insert', 'commit']) {
+    failing = point; errorCode = 'ER_NO_SUCH_TABLE';
+    await assert.rejects(service.complete('T'.repeat(43), true));
+    assert.deepEqual(reports.pop(), [`complete_${point}`, 'database_missing_table']);
+  }
+  failing = 'contact'; errorCode = 'ER_DUP_ENTRY';
+  assert.equal(await service.complete('T'.repeat(43), true), null);
+  assert.deepEqual(reports.pop(), ['complete_contact', 'database_duplicate']);
+  failing = 'identity'; errorCode = secret;
+  await assert.rejects(service.complete('T'.repeat(43), true));
+  assert.deepEqual(reports.pop(), ['complete_identity', 'unclassified']);
+  failing = undefined;
+  assert.ok(await service.complete('T'.repeat(43), true));
+  assert.deepEqual(reports.pop(), ['complete_committed']);
+  assert.doesNotMatch(JSON.stringify(reports), /private|token|email|sql/);
+});
+
+test('completion cookie failure has generic response and safe optional diagnostic', async () => {
+  const reports = [], origin = 'http://localhost:3000';
+  const service = { async complete() { return { token: 'private-session', expiresAt: new Date(Date.now() + 60000) }; } };
+  const access = { async issue() { throw new Error('private-token'); } };
+  const server = createApp([origin], { accessTokens: access, google: { service, frontendOrigin: origin, diagnostic: (...args) => reports.push(args) } }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const csrf = await fetch(`${root}/csrf`, { headers: { Origin: origin } });
+    const csrfCookie = csrf.headers.get('set-cookie').split(';')[0], csrfToken = (await csrf.json()).data.csrfToken;
+    const response = await fetch(`${root}/google/complete`, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', Cookie: csrfCookie, 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ termsAccepted: true }) });
+    assert.equal(response.status, 500); assert.equal((await response.json()).error.code, 'INTERNAL_ERROR');
+    assert.deepEqual(reports, [['complete_cookie_issue']]);
+    assert.doesNotMatch(JSON.stringify(reports), /private/);
+  } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});
