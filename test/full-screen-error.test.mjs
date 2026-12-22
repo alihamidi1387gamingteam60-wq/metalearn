@@ -18,7 +18,7 @@ test('404 intro keeps game unmounted until play and preserves home navigation', 
   document.addEventListener('error-screen-change', event => events.push(event.detail));
   const code = ts.transpileModule(readFileSync('src/features/error-game/FullScreenError.tsx', 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
   const record = { exports: {} };
-  const load = name => name === './ErrorGame' ? { ErrorGame: props => React.createElement('div', { 'data-game': String(props.autoStart) }) } : name.endsWith('.css') ? {} : nativeRequire(name);
+  const load = name => name === '@/hooks/use-locale' ? { useLocale: () => ({ language: 'en' }) } : name === './ErrorGame' ? { ErrorGame: props => React.createElement('div', { 'data-game': String(props.autoStart) }) } : name.endsWith('.css') ? {} : nativeRequire(name);
   new Function('require', 'module', 'exports', code)(load, record, record.exports);
   const root = createRoot(document.getElementById('root'));
   try {
@@ -32,6 +32,10 @@ test('404 intro keeps game unmounted until play and preserves home navigation', 
     await act(async () => dialog.querySelector('button').click());
     assert.equal(document.querySelector('[role="dialog"]'), null);
     assert.equal(document.querySelector('[data-game]').dataset.game, 'true');
+    const select = document.querySelector('select');
+    assert.equal(select.value, 'snake');
+    await act(async () => { select.value = 'shooter'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
+    assert.equal(select.value, 'shooter');
     assert.equal(document.querySelector('.full-screen-error__message').hasAttribute('inert'), false);
   } finally {
     await act(async () => root.unmount());
