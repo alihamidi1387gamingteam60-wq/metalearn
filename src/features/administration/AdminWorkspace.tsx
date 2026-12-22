@@ -11,6 +11,7 @@ import { AdministrationPage } from './AdministrationPage';
 import { UsersPage } from './UsersPage';
 import { UserDetailPage } from './UserDetailPage';
 import { AdminDetailPage } from './AdminDetailPage';
+import { AuditDetailPage } from './AuditDetailPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
 
@@ -60,7 +61,7 @@ export function AdminWorkspace({ tab, userId }: { tab:'users'|'admins'|'candidat
       </nav></div>
     </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}><form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => updateSearch(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone'} /></form><div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       {searchError && <p className="admin-search-error" role="alert">{fa ? 'جست‌وجو ممکن نشد؛ وارد بخش کاربران شو و دوباره تلاش کن.' : 'Search unavailable; open Users and try again.'}</p>}
-      {tab === 'users' ? (userId ? <UserDetailPage key={userId} userId={userId} /> : <UsersPage searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? <AdminDetailPage key={userId} userId={userId} /> : <AdministrationPage key={tab} tab={tab} />}
+      {tab === 'users' ? (userId ? <UserDetailPage key={userId} userId={userId} /> : <UsersPage searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? <AdminDetailPage key={userId} userId={userId} /> : tab === 'audit' && userId ? <AuditDetailPage key={userId} id={userId} /> : <AdministrationPage key={tab} tab={tab} />}
     </div></div>
   </div></main>;
 }

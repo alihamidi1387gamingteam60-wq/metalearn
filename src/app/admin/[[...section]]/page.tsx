@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
   const { section = [] } = await params;
-  const validAccountDetail = section.length === 2 && ['users', 'admins'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
+  const validAccountDetail = section.length === 2 && ['users', 'admins', 'audit'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
   if ((!validAccountDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit'].includes(section[0]))) notFound();
   const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit';
   const origin = new URL(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:4000');

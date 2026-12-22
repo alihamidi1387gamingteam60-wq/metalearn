@@ -17,6 +17,7 @@ export const updateSchema = Joi.object({
   confirmRemoval: Joi.boolean().default(false),
   reason
 }).unknown(false);
+export const auditDetailSchema = Joi.object({ id: uuid }).unknown(false);
 export const targetSchema = Joi.object({ userId: uuid }).unknown(false);
 export const candidatesSchema = Joi.object({
   limit: Joi.number().integer().min(1).max(100).default(50),

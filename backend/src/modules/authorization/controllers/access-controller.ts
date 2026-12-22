@@ -1,4 +1,4 @@
-import { appointSchema, updateSchema, targetSchema, candidatesSchema, auditSchema } from '../validators/access-validators.js';
+import { appointSchema, updateSchema, targetSchema, candidatesSchema, auditSchema, auditDetailSchema } from '../validators/access-validators.js';
 import type { Request, Response } from 'express';
 import { principalFrom } from '../middleware/authorization.js';
 import { ADMIN_PERMISSIONS, DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions } from '../policies/catalog.js';
@@ -75,6 +75,12 @@ export function createAccessController(access: AccessManagement) {
       } catch (err) {
         return failure(res, err);
       }
+    },
+    auditDetail: async (req: Request, res: Response) => {
+      const { error, value } = auditDetailSchema.validate(req.params, { convert: false });
+      if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+      try { return res.json({ data: await access.auditDetail(actor(res), value.id) }); }
+      catch (error) { return failure(res, error); }
     },
     appoint: async (req: Request, res: Response) => {
       const { error, value } = appointSchema.validate(req.body, { convert: false });

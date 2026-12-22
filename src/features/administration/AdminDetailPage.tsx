@@ -11,7 +11,7 @@ import { ConfirmUserAction } from './ConfirmUserAction';
 
 const groups: Record<string, string> = { users:'کاربران', teachers:'مدرسان', courses:'دوره‌ها', articles:'مقالات', podcasts:'پادکست‌ها', website:'وب‌سایت', media:'رسانه', tickets:'تیکت‌ها', roadmaps:'نقشه راه', reports:'گزارش‌ها', orders:'سفارش‌ها', payments:'پرداخت‌ها', wallets:'کیف پول', notifications:'اعلان‌ها', 'teacher-content':'محتوای مدرس' };
 const labels: Record<string, string> = { read:'مشاهده', update:'ویرایش', suspend:'تعلیق و فعال‌سازی', revoke:'لغو نشست‌ها', delete:'حذف', review:'بررسی', approve:'تأیید', manage:'مدیریت', reply:'پاسخ', send:'ارسال', delegate:'واگذاری', contacts:'اطلاعات تماس', sessions:'نشست‌ها' };
-function labelPermission(value: string) { const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
+export function labelPermission(value: string) { const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
 
 export function AdminDetailPage({userId}:{userId:string}) {
   const {language}=useLocale();const fa=language==='fa';const router=useRouter();
@@ -33,7 +33,7 @@ export function AdminDetailPage({userId}:{userId:string}) {
     catch(error){setMessage(adminChangeError(error,fa));}finally{setBusy(false)}
   }
   if(state!=='ready'||!admin) return <div className="admin-user-detail"><Link href="/admin/admins" className="admin-detail-back">{fa?'بازگشت به ادمین‌ها':'Back to admins'}</Link><section className="administration-state" role={state==='loading'?'status':'alert'}>{state==='loading'?(fa?'در حال دریافت اطلاعات ادمین…':'Loading administrator…'):state==='missing'?(fa?'ادمین پیدا نشد.':'Administrator not found.'):<>{fa?'دریافت اطلاعات ادمین ممکن نشد.':'Could not load administrator details.'} <button onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></>}</section></div>;
-  return <div className="administration"><section className="administration-card">
+  return <div className="administration"><section className="administration-card admin-card-rings">
     {message&&<p className="administration-message" role="alert">{message} <button onClick={()=>void load()}>{fa?'تازه‌سازی':'Refresh'}</button></p>}
     <div className="admin-permission-head"><h2 className="admin-permission-badge"><span dir="auto">{admin.displayName}</span><span aria-hidden="true">-</span><span>{fa?'تاریخ انتصاب: ':'Appointed: '}<time dateTime={admin.appointedAt} title={fa?'زمان ثبت‌شده در پایگاه داده':'Database recorded time'}>{formatStoredDateTime(admin.appointedAt,language)}</time></span></h2><Link href="/admin/admins" className="admin-detail-back">{fa?'بازگشت به ادمین‌ها':'Back to admins'}</Link></div>
     <p className="administration-muted">{fa?'مجوزها را انتخاب و سپس ذخیره کن. مجوزهای حوزه‌های در حال توسعه، تا تکمیل آن حوزه عملیاتی نیستند.':'Select permissions and save. Permissions for unfinished domains are not yet operational.'}</p>

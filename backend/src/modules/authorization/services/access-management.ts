@@ -16,6 +16,7 @@ export interface AccessManagement {
   detail(actor: Actor, target: string): Promise<AdminDetail>;
   candidates(actor: Actor, after: string | null, limit: number): Promise<{ userId: string; displayName: string }[]>;
   audit(actor: Actor, limit: number, cursor: string | null): Promise<{ items: unknown[]; nextCursor: string | null }>;
+  auditDetail(actor: Actor, id: string): Promise<unknown>;
   appoint(actor: Actor, target: string, reason: string | null): Promise<AdminSnapshot>;
   update(actor: Actor, target: string, version: string, permissions: AdminPermission[], confirmRemoval: boolean, reason: string | null): Promise<AdminSnapshot | null>;
 }
@@ -94,12 +95,20 @@ export function createAccessManagement(pool: Pool): AccessManagement {
       }
       return transaction(pool, async conn => {
         await lockOwner(conn, actor);
-        const clause = before ? 'WHERE (created_at < ? OR (created_at = ? AND id < ?))' : '';
+        const clause = before ? 'WHERE (a.created_at < ? OR (a.created_at = ? AND a.id < ?))' : '';
         const args = before ? [new Date(before.time), new Date(before.time), before.id, limit + 1] : [limit + 1];
-        const [rows] = await conn.query<RowDataPacket[]>(`SELECT id, actor_id AS actorId, target_id AS targetId, action, changes, reason, created_at AS createdAt FROM access_audit ${clause} ORDER BY created_at DESC, id DESC LIMIT ?`, args);
+        const [rows] = await conn.query<RowDataPacket[]>(`SELECT a.id, a.actor_id AS actorId, a.target_id AS targetId, actor.display_name AS actorName, target.display_name AS targetName, a.action, a.created_at AS createdAt FROM access_audit a JOIN users actor ON actor.id=a.actor_id JOIN users target ON target.id=a.target_id ${clause} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, args);
         const page = rows.slice(0, limit), last = page[page.length - 1];
         const nextCursor = rows.length > limit ? Buffer.from(JSON.stringify({ time: (last.createdAt as Date).toISOString(), id: last.id })).toString('base64url') : null;
-        return { items: page.map(row => ({ ...row, changes: JSON.parse(String(row.changes)) })), nextCursor };
+        return { items: page, nextCursor };
+      });
+    },
+    async auditDetail(actor, id) {
+      return transaction(pool, async conn => {
+        await lockOwner(conn, actor);
+        const [rows] = await conn.execute<RowDataPacket[]>(`SELECT a.id, a.actor_id AS actorId, a.target_id AS targetId, actor.display_name AS actorName, target.display_name AS targetName, a.action, a.changes, a.reason, a.created_at AS createdAt FROM access_audit a JOIN users actor ON actor.id=a.actor_id JOIN users target ON target.id=a.target_id WHERE a.id=?`, [id]);
+        if (!rows[0]) throw new AccessError('NOT_FOUND');
+        return { ...rows[0], changes: JSON.parse(String(rows[0].changes)) };
       });
     },
     async appoint(actor, target, reason) {

@@ -83,3 +83,18 @@ test('admin list is minimal and admin detail independently returns current grant
   assert.deepEqual(await access.detail(actor,target),{userId:target,displayName:'Test',version:sessionId,appointedAt,permissions:['users:read']});assert.match(detailQuery,/DATE_FORMAT\(a\.created_at/);assert.equal(grantCalls,1);
   exists=false;await assert.rejects(access.detail(actor,target),{code:'NOT_FOUND'});ownerActive=false;await assert.rejects(access.detail(actor,target),{code:'UNAUTHORIZED'});
 });
+
+test('audit list is paged and minimal; owner-only detail fetches changes independently', async () => {
+  let active=true,found=true,querySql,queryArgs,detailSql;
+  const now=new Date('2026-12-20T12:00:00.000Z');
+  const item={id:sessionId,actorId:owner,targetId:target,actorName:'مالک',targetName:'کاربر',action:'account_suspended',createdAt:now};
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},
+    async query(sql,args){querySql=sql;queryArgs=args;return [[item,{...item,id:target}]]},
+    async execute(sql,args){if(sql.startsWith('SELECT p.user_id'))return [active?[{id:owner}]:[]];detailSql=sql;assert.deepEqual(args,[sessionId]);return [found?[{...item,changes:'{"from":"active","to":"suspended"}',reason:null}]:[]]}};
+  const access=createAccessManagement({async getConnection(){return conn}});
+  const page=await access.audit(actor,1,null);
+  assert.deepEqual(queryArgs,[2]);assert.doesNotMatch(querySql,/a\.changes|a\.reason/);assert.deepEqual(page.items,[item]);assert.ok(page.nextCursor);
+  await access.audit(actor,1,page.nextCursor);assert.match(querySql,/a\.created_at < \?/);assert.equal(queryArgs.length,4);
+  const detail=await access.auditDetail(actor,sessionId);assert.deepEqual(detail.changes,{from:'active',to:'suspended'});assert.match(detailSql,/WHERE a\.id=\?/);
+  found=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'NOT_FOUND'});active=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'UNAUTHORIZED'});
+});
