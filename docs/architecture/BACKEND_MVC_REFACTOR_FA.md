@@ -1,6 +1,6 @@
 # مرزبندی بک‌اند و وضعیت بازآرایی
 
-این سند وضعیت واقعی کار را ثبت می‌کند؛ بازآرایی کل بک‌اند هنوز تمام نشده است. هدف حفظ قرارداد HTTP، ترتیب middleware، کوکی‌ها، مجوزها، تراکنش‌ها و SQL است، نه تغییر رفتار یا ادعای اثبات هم‌ارزی کامل. Next.js رابط کاربر (view) است؛ Express API، controller و منطق برنامه را ارائه می‌کند. MVC برای API به معنی مجبورکردن تمام کد به کلاس یا تعداد ثابتی فایل نیست.
+این سند وضعیت واقعی مرزبندی route و controller در بک‌اند را ثبت می‌کند؛ این به معنی بازنویسی یا اثبات کیفیت همه فایل‌های پروژه نیست. هدف حفظ قرارداد HTTP، ترتیب middleware، کوکی‌ها، مجوزها، تراکنش‌ها و SQL است، نه تغییر رفتار یا ادعای اثبات هم‌ارزی کامل. Next.js رابط کاربر (view) است؛ Express API، controller و منطق برنامه را ارائه می‌کند. MVC برای API به معنی مجبورکردن تمام کد به کلاس یا تعداد ثابتی فایل نیست.
 
 ## قرارداد ساختار
 
@@ -18,12 +18,17 @@
 - ایمیل: `email-routes.ts` → `email-controller.ts` → `email-verification.ts`.
 - تماس: `pending-contact-routes.ts` → `pending-contact-controller.ts` → `pending-contact.ts`.
 - مدیریت دسترسی: `authorization/access-routes.ts` → `access-controller.ts` → `access-management.ts`.
+- ورود، خروج، refresh و احراز دوباره: `password-routes.ts` → `password-controller.ts` → `password-login.ts`.
+- ثبت‌نام: `registration-routes.ts` → `registration-controller.ts` → `registration-service.ts`.
+- بازیابی: `recovery-routes.ts` → `recovery-controller.ts` → `recovery-service.ts`.
+- گوگل: `google-routes.ts` → `google-controller.ts` → `google-service.ts`.
+- عکس پروفایل: `avatar-photo-routes.ts` → `avatar-photo-controller.ts` → `avatar-photo.ts`. middleware محدودیت، رزرو و دریافت فایل همچنان در route باقی می‌مانند؛ ترتیب آن‌ها برای جلوگیری از بارگذاری قبل از مجوز مهم است.
 
 ترتیب مسیرها و middlewareها و رفتار CSRF، احراز هویت، پاسخ خطا و کوکی‌ها باید در هر تغییر بعدی نیز حفظ و با تست API بررسی شوند. تست‌های mock پایگاه داده واقعی، هم‌زمانی و سرویس‌های خارجی را اثبات نمی‌کنند؛ migration اجرا نشده است.
 
 ## باقی‌مانده
 
-سایر routeها از جمله `auth/routes.ts`، ثبت‌نام، بازیابی، Google و آپلود آواتار هنوز به همین ساختار منتقل نشده‌اند. هر کدام نیاز به بررسی جداگانه ترتیب middleware و قرارداد موجود و تست پیش و پس از جابه‌جایی دارد؛ احراز هویت، OAuth، آپلود و تراکنش‌ها به‌خصوص حساس‌اند. همچنین باید در محیط کنترل‌شده، تست MariaDB واقعی، مرورگر و ارائه‌دهنده‌ها با پیکربندی مجاز انجام شود. تا آن زمان نمی‌توان یکسان بودن کامل سایت در همه شرایط را تضمین کرد.
+تمام فایل‌های route موجود در ماژول‌های auth و authorization برای handlerها به controller وصل شده‌اند؛ middlewareهای امنیت و upload عمداً middleware مانده‌اند. خود serviceها، اسکریپت‌ها، فرانت‌اند و سایر ماژول‌ها به‌صورت جامع بازطراحی نشده‌اند. React/Next را نباید به اجبار به MVC سرور تبدیل کرد. تست MariaDB واقعی، مرورگر یکپارچه و ارائه‌دهنده‌ها با پیکربندی مجاز همچنان باقی است؛ تا آن زمان نمی‌توان یکسان بودن کامل سایت در همه شرایط را تضمین کرد.
 
 ## منابع بررسی‌شده
 

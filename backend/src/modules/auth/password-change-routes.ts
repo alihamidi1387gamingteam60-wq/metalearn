@@ -5,7 +5,13 @@ import type { SessionMetadataWriter } from './session-metadata.js';
 import type { PasswordChange } from './password-change.js';
 import { createPasswordChangeController } from './password-change-controller.js';
 
-export function createPasswordChangeRoutes(service: PasswordChange, authorization: Authorization, secure: boolean, access: AccessTokens, metadata?: SessionMetadataWriter) {
+export function createPasswordChangeRoutes(
+  service: PasswordChange,
+  authorization: Authorization,
+  secure: boolean,
+  access: AccessTokens,
+  metadata?: SessionMetadataWriter
+) {
   const router = Router();
   const controller = createPasswordChangeController(service, secure, access, metadata);
   router.use('/security/password', authorization.require('contact:manage'));

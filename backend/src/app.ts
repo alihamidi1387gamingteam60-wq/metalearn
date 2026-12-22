@@ -6,7 +6,7 @@ import { createCsrfRouter } from './modules/security/csrf.js';
 import type { SessionMetadataWriter } from './modules/auth/session-metadata.js';
 import { createPasswordChangeRoutes } from './modules/auth/password-change-routes.js';
 import type { PasswordChange } from './modules/auth/password-change.js';
-import { createPasswordRoutes } from './modules/auth/routes.js';
+import { createPasswordRoutes } from './modules/auth/password-routes.js';
 import type { PasswordAuth } from './modules/auth/password-login.js';
 import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
 import type { RegistrationService } from './modules/auth/registration-service.js';

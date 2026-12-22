@@ -196,3 +196,25 @@ test('new Google account stores only authoritative verified Gmail and rejects co
   assert.ok(await service.complete('A'.repeat(43), true));
   assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts')), false);
 });
+
+test('Google callback rejects overlong query and masks provider errors', async () => {
+  let calls = 0;
+  const service = {
+    async start() { return null; },
+    async callback() { calls++; throw new Error('private provider details'); },
+    async complete() { return null; }
+  };
+  const server = createApp(['http://localhost:3000'], { accessTokens, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const limited = await fetch(`${root}/google`, { redirect: 'manual' });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get('referrer-policy'), 'no-referrer');
+    const overlong = await fetch(`${root}/google/callback?state=${'x'.repeat(4100)}`, { redirect: 'manual' });
+    assert.equal(overlong.status, 303); assert.equal(overlong.headers.get('location'), 'http://localhost:3000/login?oauth=error'); assert.equal(calls, 0);
+    const failure = await fetch(`${root}/google/callback?state=test`, { redirect: 'manual' });
+    assert.equal(failure.status, 303); assert.equal(failure.headers.get('location'), 'http://localhost:3000/login?oauth=error'); assert.equal(calls, 1);
+    assert.doesNotMatch(await failure.text(), /private provider details/);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

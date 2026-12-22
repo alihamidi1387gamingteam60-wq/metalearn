@@ -172,3 +172,34 @@ test('photo API requires permission and CSRF, limits payload and serves only own
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('upload intake releases slots after upload errors and asynchronous save failures', async () => {
+  let calls = 0;
+  const authorization = createAuthorization(async token => token === 'valid'
+    ? { user: { id: userId }, sessionId, roles: ['user'], expiresAt: new Date(Date.now() + 60000) }
+    : null, false);
+  const photos = {
+    allow: async () => true,
+    save: async () => { calls++; throw new Error('private storage failure'); },
+    read: async () => null
+  };
+  const server = createApp(['http://localhost:3000'], { authorization, avatarPhotos: photos }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';
+    const csrf = await fetch(`${base}/csrf`, { headers: { Origin: origin } });
+    const headers = { Origin: origin, Cookie: `${csrf.headers.get('set-cookie').split(';')[0]}; metalearn-access=valid`, 'X-CSRF-Token': (await csrf.json()).data.csrfToken };
+    const post = data => fetch(`${base}/profile/photo`, { method: 'POST', headers, body: data });
+    for (let i = 0; i < 6; i++) {
+      const invalid = new FormData(); invalid.append('unexpected', new Blob(['data']), 'file.png');
+      assert.equal((await post(invalid)).status, 400);
+    }
+    for (let i = 0; i < 6; i++) {
+      const form = new FormData(); form.append('photo', new Blob(['data']), 'file.png');
+      const response = await post(form);
+      assert.equal(response.status, 500);
+      assert.deepEqual(await response.json(), { error: { code: 'INTERNAL_ERROR', message: 'Internal error.' } });
+    }
+    assert.equal(calls, 6);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});

@@ -7,7 +7,10 @@ export function createEmailRoutes(service: EmailVerification, authorization: Aut
   const router = Router();
   const controller = createEmailController(service);
   router.use('/email', authorization.require('email:manage'));
-  router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   router.post('/email/send-code', controller.send);
   router.post('/email/verify-code', controller.verify);
   return router;
