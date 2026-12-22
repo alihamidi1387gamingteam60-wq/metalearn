@@ -11,7 +11,7 @@ type Entry = { id: string; amount: number; balanceAfter: number; createdAt: stri
 type Wallet = { mode: 'demo'; balance: number; entries: Entry[]; nextCursor: string | null };
 type Pending = { requestId: string; amount: number };
 const presets = [50_000, 100_000, 200_000, 500_000, 1_000_000];
-const MIN = 10_000, MAX = 10_000_000, PAGE_SIZE = 7;
+const MIN = 10_000, MAX = 10_000_000, PAGE_SIZE = 5;
 function digits(value: string) {
   return value.replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) - (c >= '۰' && c <= '۹' ? 1776 : 1632))).replace(/[,٬\s]/g, '');
 }
