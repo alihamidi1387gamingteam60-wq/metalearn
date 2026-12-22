@@ -42,11 +42,7 @@ test('404 intro keeps game unmounted until play and preserves home navigation', 
     assert.equal(document.querySelector('[role="dialog"]'), null);
     assert.equal(document.querySelector('[data-game]').dataset.game, 'true');
     assert.equal(document.querySelector('[data-game]').dataset.kind, 'shooter');
-    const select = document.querySelector('select');
-    assert.equal(select.value, 'shooter');
-    await act(async () => { select.value = 'snake'; select.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
-    assert.equal(select.value, 'snake');
-    assert.equal(document.querySelector('[data-game]').dataset.kind, 'snake');
+    assert.equal(document.querySelector('select'), null);
     assert.equal(document.querySelector('.full-screen-error__message').hasAttribute('inert'), false);
   } finally {
     await act(async () => root.unmount());

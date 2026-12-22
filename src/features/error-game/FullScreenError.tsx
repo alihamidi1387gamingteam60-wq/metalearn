@@ -39,15 +39,7 @@ export function FullScreenError({ code, title, description, action, intro }: {
       </div>
       {action}
     </div>
-    {!introOpen && <>
-      <ErrorGame fullScreen autoStart={Boolean(intro)} game={game} />
-      <label className="full-screen-error__switch">{language === 'fa' ? 'انتخاب بازی' : 'Choose game'}
-        <select value={game} onChange={event => setGame(event.target.value as 'snake' | 'shooter')} aria-label={language === 'fa' ? 'انتخاب بازی' : 'Choose game'}>
-          <option value="snake">{language === 'fa' ? 'مار بازی' : 'Snake'}</option>
-          <option value="shooter">{language === 'fa' ? 'نبرد فضایی' : 'Space battle'}</option>
-        </select>
-      </label>
-    </>}
+    {!introOpen && <ErrorGame fullScreen autoStart={Boolean(intro)} game={game} />}
     {introOpen && intro && <div className="full-screen-error__backdrop">
       <div ref={dialogRef} className="full-screen-error__dialog" role="dialog" aria-modal="true" aria-labelledby="error-intro-title" tabIndex={-1} onKeyDown={trapFocus}>
         {dialogStep === 'intro' ? <>
