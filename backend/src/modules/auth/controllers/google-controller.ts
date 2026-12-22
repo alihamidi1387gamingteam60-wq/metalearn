@@ -62,7 +62,12 @@ export function createGoogleController(
         return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
       }
       const token = typeof req.cookies?.[pendingName] === 'string' ? req.cookies[pendingName] : '';
-      const session = await service.complete(token, body.termsAccepted);
+      let session;
+      try { session = await service.complete(token, body.termsAccepted); }
+      catch (error) {
+        if (error instanceof AccountSuspendedError) return res.status(403).json({ error: { code: 'ACCOUNT_SUSPENDED', message: 'Account suspended.' } });
+        throw error;
+      }
       if (!session)
         return res
           .status(400)

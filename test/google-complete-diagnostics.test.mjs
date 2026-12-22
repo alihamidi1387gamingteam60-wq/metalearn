@@ -62,3 +62,11 @@ test('Google form shows safe local diagnostics without claiming the request expi
     dom.window.close();
   }
 });
+
+test('login and registration share the same Google start control', () => {
+  for (const name of ['LoginForm', 'RegisterForm']) {
+    const source = readFileSync(`src/features/auth/components/${name}.tsx`, 'utf8');
+    assert.match(source, /<GoogleButton\s*\/>/);
+  }
+  assert.match(readFileSync('src/features/auth/components/GoogleButton.tsx', 'utf8'), /href="\/api\/v1\/auth\/google"/);
+});

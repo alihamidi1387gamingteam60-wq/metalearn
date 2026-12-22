@@ -30,6 +30,8 @@ import { createProfileWriter } from '../dist/modules/auth/repositories/profile-w
 import { createSessionManagement } from '../dist/modules/auth/services/session-management.js';
 import { createPasswordChange } from '../dist/modules/auth/services/password-change.js';
 import { createPendingContactService } from '../dist/modules/auth/services/pending-contact.js';
+import { linkVerifiedGoogleAccount } from '../dist/modules/auth/services/google-account-link.js';
+import { DEFAULT_TOKEN_LIFETIMES } from '../dist/config/token-lifetimes.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/repositories/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
@@ -51,6 +53,24 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
     assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
+    await t.test('Google verified contact links atomically under concurrent attempts', async () => {
+      const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Google link', 'active')", [userId]);
+      await pool.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, 'email', ?, ?, ?)", [randomUUID(), userId, email, Buffer.from(email), now]);
+      const run = async () => {
+        const db = await pool.getConnection();
+        try {
+          await db.beginTransaction();
+          try { const result = await linkVerifiedGoogleAccount(db, email, subject, now, DEFAULT_TOKEN_LIFETIMES); await db.commit(); return result; }
+          catch (error) { await db.rollback(); throw error; }
+        } finally { db.release(); }
+      };
+      const results = await Promise.all([run(), run()]);
+      assert.equal(results.filter(result => result.kind === 'linked' && result.session.userId === userId).length, 2);
+      const [[identities]] = await pool.execute("SELECT COUNT(*) AS n FROM external_identities WHERE user_id = ? AND provider = 'google'", [userId]);
+      const [[sessions]] = await pool.execute('SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ?', [userId]);
+      assert.equal(Number(identities.n), 1); assert.equal(Number(sessions.n), 2);
+    });
     await t.test('concurrent owner bootstraps can initialize only one owner', async () => {
       const userId = randomUUID(), now = new Date(), key = Buffer.alloc(32, 8), email = `test${randomUUID().replaceAll('-', '')}@gmail.com`, phone = '+989121234567';
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Owner candidate', 'active')", [userId]);

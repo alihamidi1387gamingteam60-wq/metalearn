@@ -5,7 +5,7 @@ The current schema in `backend/src/database/schema/auth.ts` has 18 tables. These
 | Table(s) | Purpose |
 |---|---|
 | `users`, `user_contacts` | Account status and contact methods; contact uniqueness is enforced. The pending reservation and primary-contact lifecycle require further review. |
-| `password_credentials`, `external_identities` | Optional password and separate provider identity; Google subjects are not linked by email alone. |
+| `password_credentials`, `external_identities` | Optional password and separate provider identity; a verified Google Gmail may be linked transactionally to an active account with the exact independently verified Gmail contact. |
 | `roles`, `user_role_assignments`, `platform_owner` | Additive roles and the primary-owner singleton. Owner bootstrap must be tested on MariaDB. |
 | `auth_sessions`, `refresh_tokens` | Active sessions and hashed refresh-token rotation/reuse detection. |
 | `auth_challenges`, `registration_flows` | Contact challenge and a restricted, one-use registration flow. |

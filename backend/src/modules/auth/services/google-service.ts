@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../../config/token-lifetimes.js';
 import * as oidc from 'openid-client';
+import { linkVerifiedGoogleAccount } from './google-account-link.js';
 import { classifyRegistrationError } from '../support/registration-diagnostic.js';
 import { requiredEmailSchema, optionalEmailSchema } from '../validators/email-address-validators.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -127,8 +128,8 @@ export function googleExchangeEndpoint(error: unknown): 'google_keys' | 'google_
   return 'unknown_endpoint';
 }
 
-export type GoogleCompleteStage = 'complete_connection' | 'complete_begin' | 'complete_lookup' | 'complete_user' | 'complete_identity' | 'complete_role' | 'complete_contact' | 'complete_pending_delete' | 'complete_session' | 'complete_session_identity_check' | 'complete_session_insert' | 'complete_session_refresh_insert' | 'complete_commit';
-export type GoogleDiagnostic = GoogleCompleteStage | 'complete_invalid_token' | 'complete_pending_missing' | 'complete_committed' | 'complete_cookie_issue' | 'complete_bad_request' | 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'identity_create' | 'session_issue' | 'invalid_identity';
+export type GoogleCompleteStage = 'complete_connection' | 'complete_begin' | 'complete_lookup' | 'complete_link_existing' | 'complete_user' | 'complete_identity' | 'complete_role' | 'complete_contact' | 'complete_pending_delete' | 'complete_session' | 'complete_session_identity_check' | 'complete_session_insert' | 'complete_session_refresh_insert' | 'complete_commit';
+export type GoogleDiagnostic = GoogleCompleteStage | 'complete_invalid_token' | 'complete_pending_missing' | 'complete_committed' | 'complete_cookie_issue' | 'complete_bad_request' | 'missing_flow_cookie' | 'invalid_callback' | 'provider_denied' | 'flow_missing_or_expired' | 'flow_database' | 'token_exchange' | 'identity_lookup' | 'link_existing' | 'link_blocked' | 'identity_create' | 'session_issue' | 'invalid_identity';
 export function createGoogleService(pool: Pool, rateKey: Buffer, provider: GoogleProvider, callbackUrl: string, diagnostic?: (reason: GoogleDiagnostic, detail?: string, httpStatus?: number, endpoint?: 'google_keys' | 'google_token' | 'other_endpoint' | 'unknown_endpoint') => void, lifetimes: TokenLifetimes = DEFAULT_TOKEN_LIFETIMES): GoogleService {
   if (rateKey.length < 32) throw new Error('Invalid Google rate key.');
   const fixedCallback = new URL(callbackUrl);
@@ -168,6 +169,20 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
         const [existing] = await pool.execute<IdentityRow[]>("SELECT user_id FROM external_identities WHERE provider = 'google' AND provider_subject = ? LIMIT 1", [Buffer.from(claims.sub)]);
         let userId = existing[0]?.user_id;
         if (!userId) {
+          const gmail = verifiedGoogleGmail(claims.email ?? null, claims.email_verified ?? null);
+          if (gmail) {
+            stage = 'link_existing';
+            const db = await pool.getConnection();
+            try {
+              await db.beginTransaction();
+              try {
+                const linked = await linkVerifiedGoogleAccount(db, gmail, claims.sub, new Date(), lifetimes);
+                if (linked.kind === 'linked') { await db.commit(); return linked.session; }
+                await db.rollback();
+                if (linked.kind === 'blocked') { diagnostic?.('link_blocked'); return null; }
+              } catch (error) { try { await db.rollback(); } catch { /* Preserve failure. */ } throw error; }
+            } finally { db.release(); }
+          }
           const displayName = Array.from((claims.name ?? '').trim()).slice(0, 120).join('') || 'Google user';
           const email = claims.email && !optionalEmailSchema.validate(claims.email).error ? claims.email : null;
           const pendingToken = randomBytes(32).toString('base64url');
@@ -196,6 +211,20 @@ export function createGoogleService(pool: Pool, rateKey: Buffer, provider: Googl
             const pending = rows[0];
             if (!pending) { await db.rollback(); diagnostic?.('complete_pending_missing'); return null; }
             const subject = pending.subject.toString(), userId = randomUUID();
+            const existingGmail = verifiedGoogleGmail(pending.email, pending.email_verified);
+            if (existingGmail) {
+              stage = 'complete_link_existing';
+              const linked = await linkVerifiedGoogleAccount(db, existingGmail, subject, now, lifetimes);
+              if (linked.kind === 'blocked') { await db.rollback(); diagnostic?.('link_blocked'); return null; }
+              if (linked.kind === 'linked') {
+                stage = 'complete_pending_delete';
+                await db.execute('DELETE FROM google_pending_registrations WHERE token_hash = ?', [hash(token)]);
+                stage = 'complete_commit';
+                await db.commit();
+                diagnostic?.('complete_committed');
+                return linked.session;
+              }
+            }
             stage = 'complete_user';
             await db.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, ?, 'active')", [userId, pending.display_name]);
             stage = 'complete_identity';

@@ -20,9 +20,12 @@ export function GoogleCompleteForm() {
     setBusy(true); setError(null);
     try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast({ fa: 'ثبت‌نام تکمیل شد.', en: 'Registration completed.' }, 'success'); router.replace('/'); router.refresh(); }
     catch (failure) {
-      const message = language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد. اگر حساب ساخته شده، ورود با گوگل را امتحان کنید.' : 'Registration could not be completed. If the account was created, try signing in with Google.';
+      const suspended = failure instanceof AuthApiError && failure.code === 'ACCOUNT_SUSPENDED';
+      const message = suspended
+        ? (language === 'fa' ? 'حساب شما غیرفعال است؛ با پشتیبانی تماس بگیرید.' : 'Your account is suspended; please contact support.')
+        : (language === 'fa' ? 'تکمیل ثبت‌نام ممکن نشد. اگر حساب ساخته شده، ورود با گوگل را امتحان کنید.' : 'Registration could not be completed. If the account was created, try signing in with Google.');
       const diagnostic = process.env.NODE_ENV !== 'production' && failure instanceof AuthApiError
-        ? ` (${failure.stage === 'csrf' ? 'csrf' : failure.stage === 'request' ? 'request' : 'unknown'} / ${Number.isInteger(failure.status) && failure.status >= 0 && failure.status <= 599 ? failure.status : 0}${failure.stage === 'request' && ['INVALID_FLOW', 'BAD_REQUEST', 'FORBIDDEN', 'INTERNAL_ERROR'].includes(failure.code ?? '') ? ` / ${failure.code}` : ''})`
+        ? ` (${failure.stage === 'csrf' ? 'csrf' : failure.stage === 'request' ? 'request' : 'unknown'} / ${Number.isInteger(failure.status) && failure.status >= 0 && failure.status <= 599 ? failure.status : 0}${failure.stage === 'request' && ['INVALID_FLOW', 'BAD_REQUEST', 'FORBIDDEN', 'INTERNAL_ERROR', 'ACCOUNT_SUSPENDED'].includes(failure.code ?? '') ? ` / ${failure.code}` : ''})`
         : '';
       setError(message + diagnostic); setBusy(false); showToast({ fa: 'تکمیل ثبت‌نام ممکن نشد.', en: 'Registration could not be completed.' }, 'error');
     }
