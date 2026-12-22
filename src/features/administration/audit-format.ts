@@ -1,3 +1,5 @@
+import { formatStoredDateTime } from '@/lib/date/format-stored-date-time';
+
 export type AuditSummary = { id:string; actorId:string; targetId:string; actorName:string; targetName:string; action:string; createdAt:string };
 export type AuditDetail = AuditSummary & { reason:string|null; changes:unknown };
 const titles:Record<string,[string,string]> = {
@@ -8,4 +10,5 @@ const titles:Record<string,[string,string]> = {
   account_suspended:['غیرفعال‌سازی حساب','Account suspended']
 };
 export function auditTitle(action:string, fa:boolean) { return titles[action]?.[fa?0:1] ?? (fa?'عملیات ثبت‌شده':'Recorded action'); }
-export function auditDate(value:string, fa:boolean) { return `${new Date(value).toLocaleString(fa?'fa-IR':'en-US',{timeZone:'Asia/Tehran'})} ${fa?'(تهران)':'(Tehran)'}`; }
+/** Audit DATETIME is a database wall-clock value, not an ISO instant. */
+export function auditDate(value:string, fa:boolean) { return formatStoredDateTime(value, fa?'fa':'en', 'long'); }

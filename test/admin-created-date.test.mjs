@@ -15,3 +15,10 @@ test('account creation displays the recorded date and wall-clock minutes without
   assert.equal(formatStoredDateTime('2026-02-30T12:00:00.000000', 'fa'), 'زمان نامشخص');
   assert.equal(formatStoredDateTime('2026-12-20T20:29:00Z', 'en'), 'Time unavailable');
 });
+
+
+test('long wall-clock format preserves the database time and spells out the Persian month', () => {
+  assert.equal(formatStoredDateTime('2026-12-22T12:57:17.000000', 'fa', 'long'), '۱ دی ۱۴۰۵، ساعت ۱۲:۵۷');
+  assert.equal(formatStoredDateTime('2026-12-21T00:03:00.000000', 'fa', 'long'), '۳۰ آذر ۱۴۰۵، ساعت ۰:۰۳');
+  assert.equal(formatStoredDateTime('2026-12-22T12:57:17Z', 'fa', 'long'), 'زمان نامشخص');
+});
