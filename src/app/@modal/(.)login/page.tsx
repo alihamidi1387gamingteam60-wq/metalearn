@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { AuthModal } from '@/features/auth/components/AuthModal';
 import { LoginForm } from '@/features/auth/components/LoginForm';
 
@@ -8,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function LoginModalPage() {
   return (
-    <AuthModal ariaLabel={{ fa: 'ورود به حساب کاربری', en: 'Sign in' }}>
+    <GuestOnly><AuthModal ariaLabel={{ fa: 'ورود به حساب کاربری', en: 'Sign in' }}>
       <LoginForm />
-    </AuthModal>
+    </AuthModal></GuestOnly>
   );
 }

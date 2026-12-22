@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { showToast } from '@/components/ui/toast/toast';
 import { EmailContactConflict } from '@/features/auth/auth-messages';
 import { authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
@@ -13,7 +13,8 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 
 export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' | 'phone'; existingValue?: string }) {
   const { language } = useLocale();
-  const { setAuthenticatedUser, profile } = useAuthUI();
+  const { setAuthenticatedUser, profile, signOut } = useAuthUI();
+  const router = useRouter();
   const [open, setOpen] = useState(false), [verifying, setVerifying] = useState(false), [busy, setBusy] = useState(false);
   const [reauth, setReauth] = useState(false), [password, setPassword] = useState('');
   const [value, setValue] = useState(existingValue), [submitted, setSubmitted] = useState(''), [error, setError] = useState<Localized | null>(null);
@@ -56,7 +57,12 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
     <p>{language === 'fa' ? 'برای ادامه، رمز عبور همین حساب را وارد کنید.' : 'Enter this account’s password to continue.'}</p>
     {identifier ? <AuthField id="contact-reauth-password" icon="lock" name="password" type="password" label={language === 'fa' ? 'رمز عبور' : 'Password'} value={password} onChange={setPassword} required autoComplete="current-password" disabled={busy} error={error?.[language]} /> : null}
     {identifier ? <button className="auth-submit" type="submit" disabled={busy || !password}>{language === 'fa' ? 'تأیید هویت' : 'Verify identity'}</button> : null}
-    <Link className="auth-secondary" href="/login">{language === 'fa' ? 'ورود دوباره با روش دیگر' : 'Sign in again another way'}</Link>
+    <button className="auth-secondary" type="button" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try { await signOut(); router.replace('/login'); }
+      catch { showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Could not sign out. Please try again.' }, 'error'); }
+      finally { setBusy(false); }
+    }}>{language === 'fa' ? 'خروج و ورود دوباره با روش دیگر' : 'Sign out and sign in another way'}</button>
     <button className="auth-secondary" type="button" disabled={busy} onClick={() => { setReauth(false); setPassword(''); setError(null); }}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>
   </form>;
   if (!open) return <button className="auth-secondary" type="button" onClick={() => setOpen(true)}>
