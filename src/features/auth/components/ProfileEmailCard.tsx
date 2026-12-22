@@ -12,7 +12,7 @@ import { ProfileContactAdd } from './ProfileContactAdd';
 
 export function ProfileEmailCard({ showNavigation = true }: { showNavigation?: boolean }) {
   const { language } = useLocale();
-  const { isSignedIn, profile, signOut } = useAuthUI();
+  const { isSignedIn, profile, requestSignOut } = useAuthUI();
 
   const [emailError, setEmailError] = useState<Localized | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -122,7 +122,7 @@ export function ProfileEmailCard({ showNavigation = true }: { showNavigation?: b
           {AUTH_TEXT.backHome[language]}
         </Link>
         {isSignedIn ? (
-          <button className="auth-secondary" type="button" onClick={() => { void signOut().then(() => showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success')).catch(() => { const message = { fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' }; setSignOutError(message); showToast(message, 'error'); }); }}>
+          <button className="auth-secondary" type="button" onClick={() => { void requestSignOut().then(confirmed => { if (confirmed) showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success'); }).catch(() => { const message = { fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' }; setSignOutError(message); showToast(message, 'error'); }); }}>
             {AUTH_TEXT.signOut[language]}
           </button>
         ) : null}

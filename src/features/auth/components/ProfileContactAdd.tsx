@@ -13,7 +13,7 @@ import { PhoneOtpStep } from './PhoneOtpStep';
 
 export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' | 'phone'; existingValue?: string }) {
   const { language } = useLocale();
-  const { setAuthenticatedUser, profile, signOut } = useAuthUI();
+  const { setAuthenticatedUser, profile, requestSignOut } = useAuthUI();
   const router = useRouter();
   const [open, setOpen] = useState(false), [verifying, setVerifying] = useState(false), [busy, setBusy] = useState(false);
   const [reauth, setReauth] = useState(false), [password, setPassword] = useState('');
@@ -59,7 +59,7 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
     {identifier ? <button className="auth-submit" type="submit" disabled={busy || !password}>{language === 'fa' ? 'تأیید هویت' : 'Verify identity'}</button> : null}
     <button className="auth-secondary" type="button" disabled={busy} onClick={async () => {
       setBusy(true);
-      try { await signOut(); router.replace('/login'); }
+      try { if (await requestSignOut()) router.replace('/login'); }
       catch { showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Could not sign out. Please try again.' }, 'error'); }
       finally { setBusy(false); }
     }}>{language === 'fa' ? 'خروج و ورود دوباره با روش دیگر' : 'Sign out and sign in another way'}</button>

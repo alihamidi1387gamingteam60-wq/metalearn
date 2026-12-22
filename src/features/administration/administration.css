@@ -135,3 +135,12 @@
 .users-action--suspend:not(:disabled) { color:#f09c9c; border-color:color-mix(in srgb,#e77 32%,var(--line)); }
 .users-action--activate:not(:disabled) { color:#77c79b; border-color:color-mix(in srgb,#77c79b 32%,var(--line)); }
 .users-suspended { color:#f09c9c !important; }
+.admin-detail-profile { position:relative; isolation:isolate; overflow:hidden; background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 93%,var(--text)); }
+.admin-detail-profile::before { position:absolute; z-index:-1; left:-76px; bottom:-160px; width:240px; height:240px; border:1px solid color-mix(in srgb,var(--accent) 12%,transparent); border-radius:50%; box-shadow:0 0 0 30px color-mix(in srgb,var(--accent) 3%,transparent),0 0 0 65px color-mix(in srgb,var(--accent) 2%,transparent); content:''; pointer-events:none; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .users-row { transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease; }
+  .users-row:hover { transform:translateY(-3px); border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); box-shadow:0 8px 22px #0002; }
+}
+@media (hover:hover) and (prefers-reduced-motion:reduce) {
+  .users-row:hover { border-color:color-mix(in srgb,var(--accent) 45%,var(--line)); }
+}

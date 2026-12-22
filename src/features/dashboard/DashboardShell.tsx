@@ -23,7 +23,7 @@ const navigation: { icon: DashboardIconName; fa: string; en: string; href?: stri
 ];
 
 export function DashboardShell({ children }: { children: ReactNode }) {
-  const { isSignedIn, sessionStatus, retrySession, profile, signOut } = useAuthUI();
+  const { isSignedIn, sessionStatus, retrySession, profile, requestSignOut } = useAuthUI();
   const { language } = useLocale();
   const pathname = usePathname(),
     router = useRouter();
@@ -34,7 +34,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     if (busy) return;
     setBusy(true);
     try {
-      await signOut();
+      if (!await requestSignOut()) return;
       showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
       router.push('/');
     } catch {

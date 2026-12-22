@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { authPost, currentUser, type AuthRole, type AuthUser } from './auth-api';
+import { useLocale } from '@/hooks/use-locale';
+import './sign-out-confirm.css';
 import { createSessionRevalidator } from './session-revalidator';
 
 export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verified';
@@ -25,7 +27,7 @@ interface AuthUIContextValue {
   profile: AuthUIProfile;
   setAuthenticatedUser: (user: AuthUser) => void;
   clearAuthenticatedUser: () => void;
-  signOut: () => Promise<void>;
+  requestSignOut: () => Promise<boolean>;
   markModalOpenedInApp: () => void;
   consumeModalOpenedInApp: () => boolean;
 }
@@ -48,6 +50,13 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [sessionStatus, setSessionStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [profile, setProfile] = useState<AuthUIProfile>(EMPTY_PROFILE);
+  const { language } = useLocale();
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const signOutRequest = useRef<{resolve:(value:boolean)=>void; reject:(error:unknown)=>void} | null>(null);
+  const signOutLock = useRef(false);
   const modalFromAppRef = useRef(false);
   const authGeneration = useRef(0);
   const setAuthenticatedUser = useCallback((user: AuthUser) => {
@@ -111,6 +120,32 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     clearAuthenticatedUser();
   }, [clearAuthenticatedUser]);
 
+  const requestSignOut = useCallback((): Promise<boolean> => {
+    if (signOutRequest.current) return Promise.resolve(false);
+    return new Promise((resolve, reject) => { signOutRequest.current = {resolve, reject}; setSignOutOpen(true); });
+  }, []);
+  const cancelSignOut = useCallback(() => {
+    if (signOutLock.current) return;
+    const request = signOutRequest.current; signOutRequest.current = null; setSignOutOpen(false); request?.resolve(false);
+  }, []);
+  const confirmSignOut = useCallback(async () => {
+    if (signOutLock.current || !signOutRequest.current) return;
+    signOutLock.current = true; setSignOutBusy(true);
+    try {
+      await signOut();
+      const request = signOutRequest.current; signOutRequest.current = null; setSignOutOpen(false); request?.resolve(true);
+    } catch (error) {
+      const request = signOutRequest.current; signOutRequest.current = null; setSignOutOpen(false); request?.reject(error);
+    } finally { signOutLock.current = false; setSignOutBusy(false); }
+  }, [signOut]);
+  useEffect(() => {
+    if (!signOutOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal(); cancelRef.current?.focus();
+    return () => { if (dialog.open) dialog.close(); };
+  }, [signOutOpen]);
+
   const markModalOpenedInApp = useCallback(() => {
     modalFromAppRef.current = true;
   }, []);
@@ -128,7 +163,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     profile,
     setAuthenticatedUser,
     clearAuthenticatedUser,
-    signOut,
+    requestSignOut,
     markModalOpenedInApp,
     consumeModalOpenedInApp
   }), [
@@ -140,10 +175,17 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     retrySession,
     sessionStatus,
     setAuthenticatedUser,
-    signOut
+    requestSignOut
   ]);
 
-  return <AuthUIContext.Provider value={value}>{children}</AuthUIContext.Provider>;
+  return <AuthUIContext.Provider value={value}>{children}
+    {signOutOpen && <dialog ref={dialogRef} className="sign-out-confirm" aria-modal="true" aria-labelledby="sign-out-confirm-title" onCancel={event => { event.preventDefault(); cancelSignOut(); }}>
+      <span className="sign-out-confirm__icon" aria-hidden="true">↪</span>
+      <h2 id="sign-out-confirm-title">{language === 'fa' ? 'از حساب خارج می‌شوید؟' : 'Sign out of your account?'}</h2>
+      <p>{language === 'fa' ? 'برای ورود دوباره به حسابت باید مجدداً وارد شوی.' : 'You will need to sign in again to access your account.'}</p>
+      <div className="sign-out-confirm__actions"><button ref={cancelRef} type="button" disabled={signOutBusy} onClick={cancelSignOut}>{language === 'fa' ? 'انصراف' : 'Cancel'}</button><button className="sign-out-confirm__submit" type="button" disabled={signOutBusy} onClick={() => void confirmSignOut()}>{signOutBusy ? (language === 'fa' ? 'در حال خروج…' : 'Signing out…') : (language === 'fa' ? 'تأیید خروج' : 'Confirm sign out')}</button></div>
+    </dialog>}
+  </AuthUIContext.Provider>;
 }
 
 export function useAuthUI(): AuthUIContextValue {

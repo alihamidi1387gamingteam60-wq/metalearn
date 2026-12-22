@@ -10,7 +10,7 @@ import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 
 export function AccountMenu() {
-  const { profile, signOut } = useAuthUI();
+  const { profile, requestSignOut } = useAuthUI();
   const { language } = useLocale();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,10 +41,10 @@ export function AccountMenu() {
     if (busy) return;
     setBusy(true);
     try {
-      await signOut();
+      if (!await requestSignOut()) return;
       setOpen(false);
       showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
-      if (pathname.startsWith('/dashboard')) router.push('/');
+      if ((pathname.startsWith('/dashboard') || pathname.startsWith('/admin'))) router.push('/');
     } catch {
       showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' },
         'error',
