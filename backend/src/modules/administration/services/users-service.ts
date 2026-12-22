@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: string; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null; cursorCreatedAt: string }
@@ -25,6 +26,28 @@ export function createAdministrationUsers(pool: Pool) {
         items: page.map(({cursorCreatedAt: _cursorCreatedAt, ...r}) => ({...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher})),
         nextCursor: rows.length > 10 ? `${page[9].cursorCreatedAt}|${page[9].id}` : null
       };
+    },
+    async setStatus(actor: { userId: string; sessionId: string }, id: string, expected: 'active' | 'suspended', name: string) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        try {
+          const [owner] = await conn.execute<RowDataPacket[]>("SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE", [actor.userId, actor.sessionId]);
+          if (owner.length !== 1) { await conn.rollback(); return 'unauthorized' as const; }
+          if (actor.userId === id) { await conn.rollback(); return 'conflict' as const; }
+          const [rows] = await conn.execute<RowDataPacket[]>('SELECT display_name, account_status FROM users WHERE id=? FOR UPDATE', [id]);
+          if (!rows.length) { await conn.rollback(); return 'not_found' as const; }
+          if (rows[0].display_name !== name || rows[0].account_status !== expected) { await conn.rollback(); return 'conflict' as const; }
+          const next = expected === 'active' ? 'suspended' : 'active';
+          await conn.execute('UPDATE users SET account_status=? WHERE id=?', [next, id]);
+          if (next === 'suspended') {
+            await conn.execute('UPDATE refresh_tokens r JOIN auth_sessions s ON s.id=r.session_id SET r.revoked_at=COALESCE(r.revoked_at, UTC_TIMESTAMP(3)) WHERE s.user_id=?', [id]);
+            await conn.execute("UPDATE auth_sessions SET status='revoked', revoked_at=COALESCE(revoked_at, UTC_TIMESTAMP(3)) WHERE user_id=?", [id]);
+          }
+          await conn.execute('INSERT INTO access_audit (id, actor_id, target_id, action, changes, reason) VALUES (?, ?, ?, ?, ?, ?)', [randomUUID(), actor.userId, id, next === 'active' ? 'account_activated' : 'account_suspended', JSON.stringify({from: expected, to: next}), null]);
+          await conn.commit(); return 'ok' as const;
+        } catch (error) { try { await conn.rollback(); } catch {} throw error; }
+      } finally { conn.release(); }
     },
     async photoKey(id: string) {
       const [rows] = await pool.execute<UserRow[]>('SELECT avatar_photo_key AS avatarPhotoKey FROM users WHERE id=?', [id]);

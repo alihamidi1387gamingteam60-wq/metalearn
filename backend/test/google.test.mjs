@@ -218,3 +218,9 @@ test('Google callback rejects overlong query and masks provider errors', async (
     assert.doesNotMatch(await failure.text(), /private provider details/);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+test('Google callback reports suspended accounts without setting an auth cookie', async () => {
+  const { AccountSuspendedError } = await import('../dist/modules/auth/repositories/session-store.js');
+  const service={async callback(){throw new AccountSuspendedError()}};
+  const server=createApp([],{accessTokens,google:{service,frontendOrigin:'http://localhost:3000'}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{const result=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/auth/google/callback?state=x`,{redirect:'manual'});assert.equal(result.status,303);assert.equal(result.headers.get('location'),'http://localhost:3000/login?oauth=suspended');assert.doesNotMatch(result.headers.get('set-cookie')??'',/metalearn-access=/)}finally{await new Promise(r=>server.close(r))}
+});

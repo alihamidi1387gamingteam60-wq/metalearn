@@ -1,3 +1,4 @@
+import { AccountSuspendedError } from '../repositories/session-store.js';
 import { loginSchema, emptySchema } from '../validators/password-validators.js';
 import type { Request, RequestHandler, Response } from 'express';
 import type { PasswordAuth } from '../services/password-login.js';
@@ -20,7 +21,9 @@ export function createPasswordController(
       const { error, value } = loginSchema.validate(req.body, { convert: false });
       if (error || Buffer.byteLength(value.password, 'utf8') > 512)
         return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
-      const result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown');
+      let result;
+      try { result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown'); }
+      catch (error) { if (error instanceof AccountSuspendedError) return res.status(403).json({error:{code:'ACCOUNT_SUSPENDED',message:'Account is inactive. Contact support.'}}); throw error; }
       if (!result) return invalid(res);
       const accessExpiresInMs = await cookies.set(res, result.session);
       return res.json({ data: { user: result.user, accessExpiresInMs } });
@@ -30,7 +33,9 @@ export function createPasswordController(
       const { error, value } = loginSchema.validate(req.body, { convert: false });
       if (error || Buffer.byteLength(value.password, 'utf8') > 512)
         return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
-      const result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown');
+      let result;
+      try { result = await auth.login(value.identifier, value.password, req.ip ?? 'unknown'); }
+      catch (error) { if (error instanceof AccountSuspendedError) return res.status(403).json({error:{code:'ACCOUNT_SUSPENDED',message:'Account is inactive. Contact support.'}}); throw error; }
       if (!result) return invalid(res);
       if (result.user.id !== principalFrom(res).user.id) {
         await auth.logout(result.session.token);

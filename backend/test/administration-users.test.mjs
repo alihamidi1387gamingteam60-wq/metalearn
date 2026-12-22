@@ -59,3 +59,29 @@ test('owner can read stored wallet entries when user top-ups are disabled',async
     roles=['admin'];assert.equal((await fetch(`${origin}/api/v1/admin/users/${id}/wallet`,{headers})).status,403);assert.equal(calls.length,1);
   }finally{await new Promise(r=>server.close(r))}
 });
+test('account status transitions are atomic, revoke sessions and reject stale confirmations',async()=>{
+  const calls=[];let state='active',failAudit=false;
+  const conn={async beginTransaction(){calls.push('begin')},async commit(){calls.push('commit')},async rollback(){calls.push('rollback')},release(){calls.push('release')},async execute(sql,args){calls.push([sql,args]);
+    if(sql.startsWith('SELECT p.user_id'))return [[{user_id:id}]];
+    if(sql.startsWith('SELECT display_name'))return [[{display_name:'Target',account_status:state}]];
+    if(sql.startsWith('UPDATE users')){state=args[0];return [{}]}
+    if(sql.startsWith('INSERT INTO access_audit')&&failAudit)throw new Error('audit failed');
+    return [{}];
+  }};
+  const users=createAdministrationUsers({async getConnection(){return conn}});const actor={userId:id,sessionId:id};const target='22222222-2222-4222-8222-222222222222';
+  assert.equal(await users.setStatus(actor,target,'active','Target'),'ok');assert.equal(state,'suspended');
+  assert.ok(calls.some(x=>Array.isArray(x)&&x[0].startsWith('UPDATE refresh_tokens')));assert.ok(calls.some(x=>Array.isArray(x)&&x[0].startsWith('UPDATE auth_sessions')));assert.ok(calls.some(x=>Array.isArray(x)&&x[0].includes('access_audit')));
+  assert.equal(await users.setStatus(actor,target,'active','Target'),'conflict');assert.equal(await users.setStatus(actor,target,'suspended','Wrong'),'conflict');assert.equal(await users.setStatus(actor,id,'active','Target'),'conflict');
+  assert.equal(await users.setStatus(actor,target,'suspended','Target'),'ok');assert.equal(state,'active');
+  failAudit=true;await assert.rejects(users.setStatus(actor,target,'active','Target'));assert.equal(calls.at(-2),'rollback');
+});
+test('user status endpoint requires owner, CSRF and a strict confirmation',async()=>{
+  let roles=['owner'];const changes=[];const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles,expiresAt:new Date(Date.now()+60000)}:null,false);
+  const administrationUsers={async setStatus(...args){changes.push(args);return 'ok'}};
+  const origin='http://localhost:3000';const server=createApp([origin],{authorization,administrationUsers}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{const base=`http://127.0.0.1:${server.address().port}/api/v1/admin`;const c=await fetch(base+'/csrf',{headers:{Origin:origin}});const token=(await c.json()).data.csrfToken;const cookie=c.headers.get('set-cookie').split(';')[0];const headers={Origin:origin,Cookie:`${cookie}; metalearn-access=valid`,'X-CSRF-Token':token,'Content-Type':'application/json'};
+    const url=base+'/users/22222222-2222-4222-8222-222222222222/status';const put=(body,h=headers)=>fetch(url,{method:'PUT',headers:h,body:JSON.stringify(body)});
+    assert.equal((await put({expectedStatus:'active',confirmName:'Target'},{...headers,'X-CSRF-Token':'invalid'})).status,403);roles=['admin'];assert.equal((await put({expectedStatus:'active',confirmName:'Target'})).status,403);roles=['owner'];assert.equal((await put({expectedStatus:'pending',confirmName:'Target'})).status,400);assert.equal((await put({expectedStatus:'active',confirmName:'Target',extra:true})).status,400);
+    const response=await put({expectedStatus:'active',confirmName:'Target'});assert.equal(response.status,200);assert.equal((await response.json()).data.status,'suspended');assert.equal(changes.length,1);assert.deepEqual(changes[0],[{userId:id,sessionId:id},'22222222-2222-4222-8222-222222222222','active','Target']);
+  }finally{await new Promise(r=>server.close(r))}
+});

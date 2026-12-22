@@ -10,6 +10,7 @@ interface TokenRow extends RowDataPacket {
   consumed_at: Date | null; revoked_at: Date | null; token_expires_at: Date;
   session_status: string; session_expires_at: Date; session_last_seen_at: Date; account_status: string;
 }
+export class AccountSuspendedError extends Error { constructor() { super('Account suspended.'); this.name = 'AccountSuspendedError'; } }
 export interface NewSession { token: string; sessionId: string; userId: string; expiresAt: Date; }
 
 function tokenHash(token: string): Buffer { return createHash('sha256').update(token, 'ascii').digest(); }
@@ -41,6 +42,7 @@ export async function issueSession(pool: Pool, userId: string, now: Date, proof:
   const expiresAt = new Date(now.getTime() + lifetimes.sessionSeconds * 1000);
   return transaction(pool, async connection => {
     const [rows] = await connection.execute<UserRow[]>('SELECT account_status FROM users WHERE id = ? FOR UPDATE', [userId]);
+    if (rows[0]?.account_status === 'suspended') throw new AccountSuspendedError();
     if (rows[0]?.account_status !== 'active') throw new Error('Account is not active.');
     // Recheck the exact password hash and verified contact under lock, so a concurrent
     // password reset or contact revocation cannot turn stale verification into a session.
@@ -121,6 +123,7 @@ export async function issueGoogleSessionInTransaction(connection: PoolConnection
   const token = newToken(), sessionId = randomUUID(), tokenId = randomUUID(), familyId = randomUUID();
   const expiresAt = new Date(now.getTime() + lifetimes.sessionSeconds * 1000);
   const [rows] = await connection.execute<UserRow[]>("SELECT u.account_status FROM users u JOIN external_identities e ON e.user_id = u.id WHERE u.id = ? AND e.provider = 'google' AND e.provider_subject = ? FOR UPDATE", [userId, Buffer.from(subject)]);
+  if (rows[0]?.account_status === 'suspended') throw new AccountSuspendedError();
   if (rows[0]?.account_status !== 'active') throw new Error('External account is not active.');
   await connection.execute("INSERT INTO auth_sessions (id, user_id, status, last_seen_at, expires_at, created_at) VALUES (?, ?, 'active', ?, ?, ?)", [sessionId, userId, now, expiresAt, now]);
   await connection.execute('INSERT INTO refresh_tokens (id, session_id, family_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenId, sessionId, familyId, tokenHash(token), expiresAt]);

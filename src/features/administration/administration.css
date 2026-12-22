@@ -132,3 +132,6 @@
 .admin-wallet-balance span { color:var(--muted); font-size:10px; line-height:1.8; }
 .admin-wallet-balance strong { color:var(--accent); font-size:13px; line-height:1.8; }
 @media(max-width:440px) { .admin-wallet-balance { width:100%; } }
+.users-action--suspend:not(:disabled) { color:#f09c9c; border-color:color-mix(in srgb,#e77 32%,var(--line)); }
+.users-action--activate:not(:disabled) { color:#77c79b; border-color:color-mix(in srgb,#77c79b 32%,var(--line)); }
+.users-suspended { color:#f09c9c !important; }

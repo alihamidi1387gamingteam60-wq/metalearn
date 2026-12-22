@@ -14,6 +14,8 @@ import { AuthField } from './AuthField';
 import { GoogleButton } from './GoogleButton';
 
 type LoginMethod = 'phone' | 'email';
+const suspendedMessage = { fa: 'حساب شما غیرفعال است؛ برای پیگیری با پشتیبانی تماس بگیرید.', en: 'Your account is inactive. Please contact support.' };
+
 
 export function LoginForm() {
   const { language } = useLocale();
@@ -21,10 +23,11 @@ export function LoginForm() {
   const router = useRouter();
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get('oauth') !== 'error') return;
+    const oauth = url.searchParams.get('oauth');
+    if (oauth !== 'error' && oauth !== 'suspended') return;
     url.searchParams.delete('oauth');
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    showToast({ fa: 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.', en: 'Google sign-in failed. Please try again.' }, 'error');
+    showToast(oauth === 'suspended' ? suspendedMessage : { fa: 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.', en: 'Google sign-in failed. Please try again.' }, 'error');
   }, [language]);
 
   const [method, setMethod] = useState<LoginMethod>('phone');
@@ -62,8 +65,8 @@ export function LoginForm() {
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPhonePassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast({ fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
-      setPhonePasswordError(error instanceof AuthApiError && error.status === 401
+      showToast(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
+      setPhonePasswordError(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
         ? { fa: 'شماره یا رمز عبور نامعتبر است.', en: 'Invalid phone number or password.' }
         : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }
@@ -100,8 +103,8 @@ export function LoginForm() {
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast({ fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
-      setPasswordError(error instanceof AuthApiError && error.status === 401
+      showToast(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
+      setPasswordError(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
         ? { fa: 'ایمیل یا رمز عبور نامعتبر است.', en: 'Invalid email or password.' }
         : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }

@@ -1,3 +1,4 @@
+import { AccountSuspendedError } from '../repositories/session-store.js';
 import type { Request, Response } from 'express';
 import type { GoogleService } from '../services/google-service.js';
 import type { AccessTokens } from '../support/access-token.js';
@@ -41,7 +42,8 @@ export function createGoogleController(
         }
         await auth.set(res, session);
         return res.redirect(303, success);
-      } catch {
+      } catch (error) {
+        if (error instanceof AccountSuspendedError) return res.redirect(303, new URL('/login?oauth=suspended', frontendOrigin).href);
         // OAuth and provider errors may contain codes, tokens, PII or internal details.
         return res.redirect(303, fail);
       }

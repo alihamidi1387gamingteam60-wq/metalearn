@@ -1,15 +1,24 @@
+import { principalFrom } from '../../authorization/middleware/authorization.js';
 import type { Request, Response } from 'express';
 import type { AdministrationUsers } from '../services/users-service.js';
 import type { DemoWallet } from '../../wallet/services/demo-wallet.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
 import { historySchema } from '../../wallet/validators/wallet-validators.js';
-import { usersQuerySchema, userParamsSchema } from '../validators/users-validators.js';
+import { usersQuerySchema, userParamsSchema, userStatusSchema } from '../validators/users-validators.js';
 export function createUsersController(users: AdministrationUsers, wallet?: Pick<DemoWallet, 'read'>, photos?: AvatarPhotos) {
   return {
     list: async (req: Request, res: Response) => {
       const {value,error} = usersQuerySchema.validate(req.query);
       if (error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
       return res.json({data:await users.list(value.q, value.after ?? null)});
+    },
+    status: async (req: Request, res: Response) => {
+      const params = userParamsSchema.validate(req.params); const body = userStatusSchema.validate(req.body, { convert: false });
+      if (params.error || body.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const principal = principalFrom(res);
+      const result = await users.setStatus({userId:principal.user.id,sessionId:principal.sessionId}, params.value.id, body.value.expectedStatus, body.value.confirmName);
+      if (result !== 'ok') return res.status(result === 'unauthorized' ? 401 : result === 'not_found' ? 404 : 409).json({error:{code:result.toUpperCase(),message:'Unable to change account status.'}});
+      return res.json({data:{status:body.value.expectedStatus === 'active' ? 'suspended' : 'active'}});
     },
     wallet: async (req: Request, res: Response) => {
       const params = userParamsSchema.validate(req.params);

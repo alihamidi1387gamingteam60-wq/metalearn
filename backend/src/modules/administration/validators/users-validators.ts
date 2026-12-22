@@ -8,3 +8,5 @@ export const usersQuerySchema = Joi.object({
   }).optional()
 }).unknown(false);
 export const userParamsSchema = Joi.object({ id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required() }).unknown(false);
+
+export const userStatusSchema = Joi.object({ expectedStatus: Joi.string().valid('active', 'suspended').required(), confirmName: Joi.string().max(120).required() }).unknown(false);

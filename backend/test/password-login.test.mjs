@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPasswordAuth } from '../dist/modules/auth/services/password-login.js';
 import argon2 from 'argon2';
 
-async function fixture({ found = true, proofMatches = true } = {}) {
+async function fixture({ found = true, proofMatches = true, status = 'active' } = {}) {
   // Existing passwords remain usable even if they predate the new composition policy.
   const hash = await argon2.hash('correct long password', { type: argon2.argon2id });
   const calls = [];
@@ -21,7 +21,7 @@ async function fixture({ found = true, proofMatches = true } = {}) {
     async getConnection() { return connection; },
     async execute(sql, values) {
       calls.push([sql, values]);
-      if (sql.startsWith('SELECT p.user_id')) return [found ? [{ user_id: 'u', contact_id: 'c', password_hash: hash }] : [], []];
+      if (sql.startsWith('SELECT p.user_id')) return [found ? [{ user_id: 'u', contact_id: 'c', password_hash: hash, account_status: status }] : [], []];
       if (sql.startsWith('SELECT u.id')) return [[{ id: 'u', display_name: 'User' }], []];
       throw new Error('Unexpected query');
     }
@@ -42,4 +42,17 @@ test('wrong credentials, missing user and a concurrently changed password do not
     assert.equal(await auth.login('user@example.test', password, '127.0.0.1'), null);
     assert.equal(calls.some(x => Array.isArray(x) && x[0].startsWith('INSERT INTO auth_sessions')), false);
   }
+});
+
+test('suspended account reports inactive only after correct credentials and never issues a session', async () => {
+  const { calls, auth } = await fixture({status:'suspended'});
+  assert.equal(await auth.login('user@example.test','wrong','127.0.0.1'), null);
+  await assert.rejects(auth.login('user@example.test','correct long password','127.0.0.1'), {name:'AccountSuspendedError'});
+  assert.equal(calls.some(x=>Array.isArray(x)&&x[0].startsWith('INSERT INTO auth_sessions')),false);
+});
+test('session issuance rechecks suspended state while holding the account lock', async () => {
+  const { issueSession, AccountSuspendedError } = await import('../dist/modules/auth/repositories/session-store.js');
+  const calls=[];const conn={async beginTransaction(){},async commit(){calls.push('commit')},async rollback(){calls.push('rollback')},release(){},async execute(sql){calls.push(sql);if(sql.startsWith('SELECT account_status'))return [[{account_status:'suspended'}]];throw new Error('unexpected write')}};
+  await assert.rejects(issueSession({async getConnection(){return conn}},'u',new Date(),{contactId:'c',passwordHash:'hash'}),AccountSuspendedError);
+  assert.ok(calls.includes('rollback'));assert.ok(!calls.includes('commit'));assert.ok(!calls.some(x=>x.startsWith('INSERT')));
 });

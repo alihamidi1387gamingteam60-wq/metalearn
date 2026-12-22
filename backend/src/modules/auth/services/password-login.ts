@@ -4,11 +4,11 @@ import { requiredEmailSchema } from '../validators/email-address-validators.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hashPassword, verifyPassword } from '../support/password.js';
-import { issueSession, readSession, readAccessSession, revokeSession, revokeAllSessions, rotateSession, type NewSession } from '../repositories/session-store.js';
+import { AccountSuspendedError, issueSession, readSession, readAccessSession, revokeSession, revokeAllSessions, rotateSession, type NewSession } from '../repositories/session-store.js';
 import type { AccessTokens } from '../support/access-token.js';
 import { consumeRateLimit } from '../../security/mysql-rate-limit.js';
 
-interface Credential extends RowDataPacket { user_id: string; contact_id: string; password_hash: string; }
+interface Credential extends RowDataPacket { user_id: string; contact_id: string; password_hash: string; account_status: string; }
 export interface AuthUser { id: string; displayName: string; avatarId?: number | null; avatarPhotoKey?: string | null; email: string | null; phone: string | null; emailVerified: boolean; phoneVerified: boolean; }
 export interface PasswordAuth {
   login(identifier: string, password: string, ip: string): Promise<{ session: NewSession; user: AuthUser } | null>;
@@ -41,12 +41,13 @@ export async function createPasswordAuth(pool: Pool, rateKey: Buffer, accessToke
       const contactAllowed = await consumeRateLimit({ pool, key: rateKey, scope: 'login-contact', identifier: normalized ? `${normalized.type}:${normalized.value}` : 'invalid', max: 10, windowMs: 15 * 60_000, now });
       let credential: Credential | undefined;
       if (normalized) {
-        const [rows] = await pool.execute<Credential[]>("SELECT p.user_id, c.id AS contact_id, p.password_hash FROM password_credentials p JOIN users u ON u.id = p.user_id JOIN user_contacts c ON c.user_id = u.id WHERE c.type = ? AND c.normalized_value = ? AND c.verified_at IS NOT NULL AND u.account_status = 'active' LIMIT 1", [normalized.type, Buffer.from(normalized.value)]);
+        const [rows] = await pool.execute<Credential[]>("SELECT p.user_id, c.id AS contact_id, p.password_hash, u.account_status FROM password_credentials p JOIN users u ON u.id = p.user_id JOIN user_contacts c ON c.user_id = u.id WHERE c.type = ? AND c.normalized_value = ? AND c.verified_at IS NOT NULL AND u.account_status IN ('active','suspended') LIMIT 1", [normalized.type, Buffer.from(normalized.value)]);
         credential = rows[0];
       }
       // Perform a password verification even for absent/ineligible identifiers and throttled requests.
       const matches = await verifyPassword(credential?.password_hash ?? dummyHash, password);
       if (!contactAllowed || !matches || !credential) return null;
+      if (credential.account_status === 'suspended') throw new AccountSuspendedError();
       let session: NewSession;
       try { session = await issueSession(pool, credential.user_id, now, { contactId: credential.contact_id, passwordHash: credential.password_hash }, lifetimes); }
       catch (error) {
