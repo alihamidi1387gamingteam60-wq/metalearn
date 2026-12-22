@@ -4,7 +4,7 @@ import { Router } from 'express';
 import type { Authorization } from '../../authorization/middleware/authorization.js';
 import type { AdministrationUsers } from '../services/users-service.js';
 import { createUsersController } from '../controllers/users-controller.js';
-export function createAdministrationUserRoutes(authorization: Authorization, users: AdministrationUsers, wallet?: DemoWallet, photos?: AvatarPhotos) {
+export function createAdministrationUserRoutes(authorization: Authorization, users: AdministrationUsers, wallet?: Pick<DemoWallet, 'read'>, photos?: AvatarPhotos) {
   const router = Router();
   const controller = createUsersController(users, wallet, photos);
   router.use(authorization.requireOwner());

@@ -40,3 +40,15 @@ test('directory details do not expose stored photo keys, and list excludes detai
   const users=createAdministrationUsers(pool);await users.list('',null);const result=await users.detail(id);
   assert.ok(!sqls[0].includes('created_at'));assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));assert.match(sqls[1], /DATE_FORMAT\(u\.created_at/);assert.equal(result.createdAt,'2026-12-20T20:29:00.123000');
 });
+test('owner can read stored wallet entries when user top-ups are disabled',async()=>{
+  let roles=['owner'];const calls=[];
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles,expiresAt:new Date(Date.now()+60000)}:null,false);
+  const administrationUsers={async exists(i){return i===id}};
+  const adminWalletHistory={async read(...args){calls.push(args);return {balance:120000,entries:[{id:'9',amount:50000,balanceAfter:120000,createdAt:new Date()}],nextCursor:'9'}}};
+  const server=createApp([],{authorization,administrationUsers,adminWalletHistory}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{const origin=`http://127.0.0.1:${server.address().port}`;const headers={Cookie:'metalearn-access=valid'};
+    const response=await fetch(`${origin}/api/v1/admin/users/${id}/wallet?before=10`,{headers});assert.equal(response.status,200);const data=(await response.json()).data;assert.equal(data.entries[0].amount,50000);assert.deepEqual(calls,[[id,'10',5]]);
+    assert.equal((await fetch(`${origin}/api/v1/auth/wallet`,{headers})).status,404);
+    roles=['admin'];assert.equal((await fetch(`${origin}/api/v1/admin/users/${id}/wallet`,{headers})).status,403);assert.equal(calls.length,1);
+  }finally{await new Promise(r=>server.close(r))}
+});

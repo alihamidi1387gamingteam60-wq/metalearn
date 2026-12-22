@@ -193,7 +193,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
         <p className="auth-hint">{phoneCode ? (language === 'fa' ? 'در حال حاضر پیامکی ارسال نمی‌شود.' : 'No SMS is currently sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
         {error || (edited && !canSubmit) ? (
           <p className="auth-field__error" id="otp-error" role="alert">
-            {error?.[language] || (phoneCode ? (language === 'fa' ? 'کد آزمایشی ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit test code.') : AUTH_TEXT.errors.otpIncomplete[language])}
+            {error?.[language] || (phoneCode ? (language === 'fa' ? 'کد ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit code.') : AUTH_TEXT.errors.otpIncomplete[language])}
           </p>
         ) : null}
       </div>

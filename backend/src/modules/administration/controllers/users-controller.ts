@@ -4,7 +4,7 @@ import type { DemoWallet } from '../../wallet/services/demo-wallet.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
 import { historySchema } from '../../wallet/validators/wallet-validators.js';
 import { usersQuerySchema, userParamsSchema } from '../validators/users-validators.js';
-export function createUsersController(users: AdministrationUsers, wallet?: DemoWallet, photos?: AvatarPhotos) {
+export function createUsersController(users: AdministrationUsers, wallet?: Pick<DemoWallet, 'read'>, photos?: AvatarPhotos) {
   return {
     list: async (req: Request, res: Response) => {
       const {value,error} = usersQuerySchema.validate(req.query);
