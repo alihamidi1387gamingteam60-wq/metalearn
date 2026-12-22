@@ -37,7 +37,6 @@
 .users-header__icon svg { width:23px; height:23px; }
 .users-header h1 { margin:0 0 4px; font-size:18px; line-height:1.6; }
 .users-header p { margin:0; color:var(--muted); font-size:11px; line-height:1.8; }
-.users-hint { margin:10px 2px 0; color:var(--muted); font-size:11px; line-height:1.9; }
 .users-list { display:grid; gap:10px; margin-top:24px; }
 .users-row { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:16px; border:1px solid var(--line); border-radius:15px; background:color-mix(in srgb,var(--page-bg) 96%,var(--text)); }
 .users-identity { display:flex; align-items:center; gap:12px; min-width:0; }
@@ -70,7 +69,6 @@
 .admin-search button svg { width:19px; height:19px; }
 .admin-search:focus-within { outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent); }
 .admin-search-error { color:#f18f8f; font-size:12px; line-height:1.9; }
-.users-search-hint { margin:20px 0 0; }
 .admin-user-detail { display:grid; gap:16px; margin-top:24px; min-width:0; }
 .admin-detail-back { justify-self:start; color:var(--muted); font-size:12px; line-height:1.8; }
 .admin-detail-back:hover { color:var(--accent); }
