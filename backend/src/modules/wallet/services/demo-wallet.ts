@@ -38,7 +38,7 @@ export function createDemoWallet(pool: Pool): DemoWallet {
           const [sums] = await conn.execute<CountRow[]>('SELECT CAST(COALESCE(SUM(amount_toman), 0) AS CHAR) AS balance FROM demo_wallet_entries WHERE user_id=?', [userId]);
           const total = BigInt(sums[0].balance) + BigInt(amount);
           if (total > MAX_BALANCE) { await conn.rollback(); return { status: 'limit' }; }
-          await conn.execute('INSERT INTO demo_wallet_entries (user_id, request_id, amount_toman, balance_after_toman) VALUES (?, ?, ?, ?)', [userId, requestId, amount, total.toString()]);
+          await conn.execute('INSERT INTO demo_wallet_entries (user_id, request_id, amount_toman, balance_after_toman, created_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3))', [userId, requestId, amount, total.toString()]);
           const [rows] = await conn.execute<EntryRow[]>('SELECT CAST(id AS CHAR) AS id, amount_toman AS amount, CAST(balance_after_toman AS CHAR) AS balanceAfter, created_at AS createdAt FROM demo_wallet_entries WHERE user_id=? AND request_id=?', [userId, requestId]);
           if (rows.length !== 1) throw new Error('Demo wallet write failed');
           await conn.commit(); return { status: 'ok', entry: entry(rows[0]), replayed: false };

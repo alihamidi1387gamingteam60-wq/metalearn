@@ -27,7 +27,9 @@ test('demo wallet service scopes writes, deduplicates retries, and rolls back fa
   assert.equal((await wallet.topUp(user, session, requestId, 9999)).status, 'conflict'); assert.deepEqual(log, []);
   let result = await wallet.topUp(user, session, requestId, 50000);
   assert.equal(result.status, 'ok'); assert.equal(result.replayed, false); assert.equal(result.entry.balanceAfter, 50000);
-  assert.deepEqual(log.find(x => Array.isArray(x) && x[0].startsWith('INSERT'))[1], [user, requestId, 50000, '50000']);
+  const insert = log.find(x => Array.isArray(x) && x[0].startsWith('INSERT'));
+  assert.match(insert[0], /UTC_TIMESTAMP\(3\)/);
+  assert.deepEqual(insert[1], [user, requestId, 50000, '50000']);
   result = await wallet.topUp(user, session, requestId, 50000); assert.equal(result.status, 'ok'); assert.equal(result.replayed, true);
   assert.equal(log.filter(x => Array.isArray(x) && x[0].startsWith('INSERT')).length, 1);
   assert.equal((await wallet.topUp(user, session, requestId, 100000)).status, 'conflict');

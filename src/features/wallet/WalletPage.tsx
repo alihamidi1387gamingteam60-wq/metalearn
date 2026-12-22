@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { authGet, authPost, currentUser, AuthApiError } from '@/features/auth/auth-api';
 import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
 import { useLocale } from '@/hooks/use-locale';
+import { formatWalletDate } from './utils/format-wallet-date';
 import './wallet.css';
 
 type Entry = { id: string; amount: number; balanceAfter: number; createdAt: string };
@@ -111,7 +112,7 @@ export function WalletPage() {
         </form>
       </section>
       <section className="wallet-card wallet-history" aria-labelledby="wallet-history-title"><div className="wallet-card__heading"><span className="wallet-small-icon"><DashboardIcon name="clock" /></span><div><h2 id="wallet-history-title">{fa ? 'گردش حساب' : 'Activity'}</h2><p>{fa ? 'تاریخچه شارژهای آزمایشی' : 'Demo credit history'}</p></div></div>
-        {wallet.entries.length ? <ul className="wallet-list">{wallet.entries.map(item => <li key={item.id}><span className="wallet-entry-icon" aria-hidden="true"><DashboardIcon name="plus" /></span><div className="wallet-entry-text"><strong>{fa ? 'شارژ آزمایشی' : 'Demo credit'}</strong><time dateTime={item.createdAt}>{new Intl.DateTimeFormat(fa ? 'fa-IR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.createdAt))}</time></div><div className="wallet-entry-amount"><strong dir="auto">+ {money(item.amount)}</strong><small>{fa ? 'موجودی پس از شارژ:' : 'Balance after:'} {money(item.balanceAfter)}</small></div></li>)}</ul> : <div className="wallet-empty"><span><DashboardIcon name="clock" /></span><strong>{fa ? 'هنوز تراکنشی نداری' : 'No activity yet'}</strong><p>{fa ? 'بعد از اولین شارژ، گردش حساب اینجا نمایش داده می‌شه.' : 'Your activity will appear here after your first demo credit.'}</p></div>}
+        {wallet.entries.length ? <ul className="wallet-list">{wallet.entries.map(item => <li key={item.id}><span className="wallet-entry-icon" aria-hidden="true"><DashboardIcon name="plus" /></span><div className="wallet-entry-text"><strong>{fa ? 'شارژ آزمایشی' : 'Demo credit'}</strong><time dateTime={item.createdAt}>{formatWalletDate(item.createdAt, fa ? 'fa' : 'en')}</time></div><div className="wallet-entry-amount"><strong dir="auto">+ {money(item.amount)}</strong><small>{fa ? 'موجودی پس از شارژ:' : 'Balance after:'} {money(item.balanceAfter)}</small></div></li>)}</ul> : <div className="wallet-empty"><span><DashboardIcon name="clock" /></span><strong>{fa ? 'هنوز تراکنشی نداری' : 'No activity yet'}</strong><p>{fa ? 'بعد از اولین شارژ، گردش حساب اینجا نمایش داده می‌شه.' : 'Your activity will appear here after your first demo credit.'}</p></div>}
         {wallet.nextCursor ? <button type="button" className="wallet-more" disabled={busy} onClick={() => void loadMore()}>{fa ? 'نمایش تراکنش‌های بیشتر' : 'Load more'}</button> : null}
       </section>
     </>}
