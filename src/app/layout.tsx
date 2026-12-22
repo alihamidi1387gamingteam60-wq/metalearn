@@ -11,6 +11,7 @@ import { CourseSearchDialog } from '@/features/search/CourseSearchDialog';
 import { AuthUIProvider } from '@/features/auth/auth-ui-context';
 import { DEFAULT_THEME, themeVariables } from '@/features/theme/themes';
 import { AppShellEffects } from '@/app/_components/AppShellEffects';
+import { OfflineController } from '@/features/offline/OfflineController';
 import { ToastViewport } from '@/components/ui/toast/ToastViewport';
 
 const rootThemeStyle: CSSProperties & Record<`--${string}`, string> = themeVariables(DEFAULT_THEME);
@@ -69,6 +70,7 @@ export default function RootLayout({
         <ThemeDialog />
         <CourseSearchDialog />
         <AppShellEffects />
+        <OfflineController />
       </body>
     </html>
   );

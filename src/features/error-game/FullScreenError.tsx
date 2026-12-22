@@ -8,11 +8,11 @@ import './full-screen-error.css';
 /** Shared shell for status-specific error pages; actions remain available if the game fails. */
 export function FullScreenError({ code, title, description, action, intro }: {
   code: string; title: string; description: string; action: ReactNode;
-  intro?: { playLabel: string };
+  intro?: { playLabel: string; chooseDirect?: boolean };
 }) {
   const { language } = useLocale();
   const [game, setGame] = useState<'snake' | 'shooter'>('snake');
-  const [dialogStep, setDialogStep] = useState<'intro' | 'choose' | 'closed'>(intro ? 'intro' : 'closed');
+  const [dialogStep, setDialogStep] = useState<'intro' | 'choose' | 'closed'>(intro?.chooseDirect ? 'choose' : intro ? 'intro' : 'closed');
   const introOpen = dialogStep !== 'closed';
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (dialogStep !== 'closed') dialogRef.current?.focus(); }, [dialogStep]);
@@ -34,7 +34,7 @@ export function FullScreenError({ code, title, description, action, intro }: {
   return <main className="full-screen-error">
     <div className="full-screen-error__message" inert={introOpen}>
       <div className="full-screen-error__heading">
-        <span className="full-screen-error__code">{code}</span>
+        {code && <span className="full-screen-error__code">{code}</span>}
         <div><h1>{title}</h1><p>{description}</p></div>
       </div>
       {action}
@@ -58,7 +58,8 @@ export function FullScreenError({ code, title, description, action, intro }: {
             <button type="button" className="full-screen-error__play" onClick={() => setDialogStep('choose')}>{intro.playLabel}</button>
           </div>
         </> : <>
-          <h2 id="error-intro-title">{language === 'fa' ? 'کدوم بازی رو انتخاب می‌کنی؟' : 'Choose a game'}</h2>
+          <h2 id="error-intro-title">{intro.chooseDirect ? title : (language === 'fa' ? 'کدوم بازی رو انتخاب می‌کنی؟' : 'Choose a game')}</h2>
+          {intro.chooseDirect && <p className="full-screen-error__offline-note">{description}</p>}
           <div className="full-screen-error__choices">
             <button type="button" className="full-screen-error__choice" onClick={() => { setGame('snake'); setDialogStep('closed'); }}>
               <svg className="full-screen-error__thumbnail" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
@@ -79,7 +80,7 @@ export function FullScreenError({ code, title, description, action, intro }: {
               <span>{language === 'fa' ? 'نبرد فضایی' : 'Space battle'}</span>
             </button>
           </div>
-          <button type="button" className="full-screen-error__back" onClick={() => setDialogStep('intro')}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>
+          {!intro.chooseDirect && <button type="button" className="full-screen-error__back" onClick={() => setDialogStep('intro')}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>}
         </>}
       </div>
     </div>}
