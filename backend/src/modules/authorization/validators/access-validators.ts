@@ -4,7 +4,8 @@ import { ADMIN_PERMISSIONS } from '../policies/catalog.js';
 const uuid = Joi.string()
   .guid({ version: ['uuidv4', 'uuidv5'] })
   .required();
-const reason = Joi.string().trim().max(500).allow('', null).default(null);
+// Keep strict request validation while normalizing surrounding whitespace in any script.
+const reason = Joi.string().max(500).custom(value => value.trim()).allow('', null).default(null);
 export const appointSchema = Joi.object({ userId: uuid, reason }).unknown(false);
 export const updateSchema = Joi.object({
   version: uuid,

@@ -54,8 +54,16 @@ test('owner endpoints require authenticated owner, CSRF and strict requests', as
     assert.equal((await put({ version: sessionId, permissions: ['users:read', 'users:read'] })).status, 400);
     assert.equal((await put({ version: sessionId, permissions: [] })).status, 409);
     assert.equal((await put({ version: sessionId, permissions: [], confirmRemoval: true })).status, 200);
+    assert.equal((await put({ version: sessionId, permissions: ['users:read'], reason:'  دلیل تغییر مجوز  ' })).status, 200);
+    assert.equal(calls.at(-1)[6], 'دلیل تغییر مجوز');
+    assert.equal((await put({ version: sessionId, permissions: ['users:read'], reason:'   ' })).status, 200);
+    assert.equal(calls.at(-1)[6], null);
+    assert.equal((await put({ version: sessionId, permissions: ['users:read'], reason: 23 })).status, 400);
+    assert.equal((await put({ version: sessionId, permissions: ['users:read'], reason:'الف'.repeat(501) })).status, 400);
     assert.equal((await fetch(`${root}/access/admins`, { method: 'POST', headers, body: JSON.stringify({ userId: target, role: 'owner' }) })).status, 400);
     assert.equal((await fetch(`${root}/access/admins`, { method: 'POST', headers, body: JSON.stringify({ userId: target }) })).status, 201);
+    assert.equal((await fetch(`${root}/access/admins`, { method: 'POST', headers, body: JSON.stringify({ userId: target, reason:'  انتصاب مدیر  ' }) })).status, 201);
+    assert.equal(calls.at(-1)[3], 'انتصاب مدیر');
     active = false; assert.equal((await fetch(`${root}/access/admins`, { headers })).status, 401);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

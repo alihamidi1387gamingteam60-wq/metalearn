@@ -100,11 +100,13 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await check(target, 'courses:read'), true);
       assert.equal(await check(target, 'courses:approve'), false);
       const attempts = await Promise.allSettled([
-        access.update(actor, target, assigned.version, ['courses:read'], false, null),
-        access.update(actor, target, assigned.version, ['articles:read'], false, null)
+        access.update(actor, target, assigned.version, ['courses:read'], false, 'دلیل تغییر مجوز'),
+        access.update(actor, target, assigned.version, ['articles:read'], false, 'دلیل تغییر مجوز')
       ]);
       assert.equal(attempts.filter(x => x.status === 'fulfilled').length, 1);
       assert.equal(attempts.filter(x => x.status === 'rejected' && x.reason.code === 'CONFLICT').length, 1);
+      const [[changeAudit]] = await pool.execute("SELECT reason FROM access_audit WHERE target_id=? AND action='admin_permissions_changed'", [target]);
+      assert.equal(changeAudit.reason, 'دلیل تغییر مجوز');
       const latest = await access.detail(actor, target);
       await assert.rejects(access.update(actor, target, latest.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
       assert.equal(await access.update(actor, target, latest.version, [], true, null), null);
