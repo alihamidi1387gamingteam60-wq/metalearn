@@ -26,3 +26,15 @@ export async function accessGet<T>(path: string): Promise<T> {
   }
 }
 export function accessWrite<T>(path: string, method: 'POST' | 'PUT', data: unknown): Promise<T> { return request<T>(path, method, data); }
+
+export type AdminDetail = { userId:string; displayName:string; version:string; permissions:string[]; appointedAt:string };
+export type AdminListItem = { userId:string; displayName:string; permissionCount:number };
+export async function getAdminDetail(id:string): Promise<AdminDetail> {
+  return (await accessGet<{data:AdminDetail}>(`admins/${encodeURIComponent(id)}`)).data;
+}
+export function updateAdminPermissions(admin:AdminDetail, permissions:string[], reason:string) {
+  return accessWrite(`admins/${encodeURIComponent(admin.userId)}/permissions`, 'PUT', {version:admin.version, permissions, confirmRemoval:permissions.length===0, reason});
+}
+export function adminChangeError(error:unknown, fa:boolean):string {
+  return error instanceof AuthApiError && error.status===409 ? (fa?'اطلاعات تغییر کرده؛ فهرست را تازه و دوباره بررسی کن.':'Data changed; refresh and review again.') : (fa?'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.':'Request failed or result is unknown; refresh before retrying.');
+}

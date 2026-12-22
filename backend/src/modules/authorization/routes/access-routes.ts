@@ -10,6 +10,7 @@ export function createAccessRoutes(authorization: Authorization, access: AccessM
   router.use(authorization.requireOwner());
   router.get('/catalog', controller.catalog);
   router.get('/admins', controller.list);
+  router.get('/admins/:userId', controller.detail);
   router.get('/candidates', controller.candidates);
   router.get('/audit', controller.audit);
   router.post('/admins', controller.appoint);

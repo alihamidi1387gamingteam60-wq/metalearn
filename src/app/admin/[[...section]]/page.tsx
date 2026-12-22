@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
   const { section = [] } = await params;
-  const validUserDetail = section.length === 2 && section[0] === 'users' && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
-  if ((!validUserDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit'].includes(section[0]))) notFound();
+  const validAccountDetail = section.length === 2 && ['users', 'admins'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
+  if ((!validAccountDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit'].includes(section[0]))) notFound();
   const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit';
   const origin = new URL(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:4000');
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid backend origin');
@@ -25,5 +25,5 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
     status = [200, 401, 403].includes(response.status) ? response.status : 503;
   } catch { status = 503; }
   if (status !== 200) return <AdminGate status={status} />;
-  return <AdminWorkspace tab={tab} userId={validUserDetail ? section[1] : undefined} />;
+  return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} />;
 }

@@ -94,7 +94,9 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const access = createAccessManagement(pool), check = createAdminPermissionCheck(pool);
       const assigned = await access.appoint(actor, target, null);
       const [[appointment]] = await pool.execute("SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%f') AS appointedAt FROM admin_access WHERE user_id=?", [target]);
-      assert.equal((await access.list(actor, 50, null)).items.find(x => x.userId === target).appointedAt, appointment.appointedAt);
+      const listed = (await access.list(actor, 50, null)).items.find(x => x.userId === target);
+      assert.equal(listed.permissionCount, assigned.permissions.length); assert.deepEqual(Object.keys(listed).sort(), ['displayName','permissionCount','userId']);
+      assert.equal((await access.detail(actor,target)).appointedAt, appointment.appointedAt);
       assert.equal(await check(target, 'courses:read'), true);
       assert.equal(await check(target, 'courses:approve'), false);
       const attempts = await Promise.allSettled([
@@ -103,7 +105,7 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       ]);
       assert.equal(attempts.filter(x => x.status === 'fulfilled').length, 1);
       assert.equal(attempts.filter(x => x.status === 'rejected' && x.reason.code === 'CONFLICT').length, 1);
-      const latest = (await access.list(actor, 50, null)).items.find(x => x.userId === target);
+      const latest = await access.detail(actor, target);
       await assert.rejects(access.update(actor, target, latest.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
       assert.equal(await access.update(actor, target, latest.version, [], true, null), null);
       assert.equal(await check(target, 'courses:read'), false);
@@ -114,6 +116,7 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
+      await assert.rejects(access.detail({ userId: target, sessionId: actor.sessionId }, target), { code: 'UNAUTHORIZED' });
     });
     await t.test('permanent deletion removes only the target and all current linked data', async () => {
       const [[owner]] = await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');

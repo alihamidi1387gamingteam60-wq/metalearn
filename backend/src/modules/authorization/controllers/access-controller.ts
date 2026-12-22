@@ -52,6 +52,12 @@ export function createAccessController(access: AccessManagement) {
         return failure(res, error);
       }
     },
+    detail: async (req: Request, res: Response) => {
+      const { error, value } = targetSchema.validate(req.params, { convert: false });
+      if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+      try { return res.json({ data: await access.detail(actor(res), value.userId) }); }
+      catch (error) { return failure(res, error); }
+    },
     candidates: async (req: Request, res: Response) => {
       const { error, value } = candidatesSchema.validate(req.query);
       if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });

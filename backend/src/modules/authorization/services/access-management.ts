@@ -8,16 +8,18 @@ export class AccessError extends Error {
 }
 export interface Actor { userId: string; sessionId: string; }
 export interface AdminSnapshot { userId: string; displayName: string; version: string; permissions: AdminPermission[]; }
-export interface AdminListItem extends AdminSnapshot { appointedAt: string; }
+export interface AdminListItem { userId:string; displayName:string; permissionCount:number; }
+export interface AdminDetail extends AdminSnapshot { appointedAt:string; }
 export interface AccessManagement {
   effective(actor: Actor): Promise<AdminPermission[]>;
   list(actor: Actor, limit: number, after: string | null): Promise<{ items: AdminListItem[]; nextCursor: string | null }>;
+  detail(actor: Actor, target: string): Promise<AdminDetail>;
   candidates(actor: Actor, after: string | null, limit: number): Promise<{ userId: string; displayName: string }[]>;
   audit(actor: Actor, limit: number, cursor: string | null): Promise<{ items: unknown[]; nextCursor: string | null }>;
   appoint(actor: Actor, target: string, reason: string | null): Promise<AdminSnapshot>;
   update(actor: Actor, target: string, version: string, permissions: AdminPermission[], confirmRemoval: boolean, reason: string | null): Promise<AdminSnapshot | null>;
 }
-interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; }
+interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; }
 interface Grant extends RowDataPacket { permission: string; }
 interface IdRow extends RowDataPacket { id: string; }
 
@@ -57,19 +59,19 @@ export function createAccessManagement(pool: Pool): AccessManagement {
     async list(actor, limit, after) {
       return transaction(pool, async conn => {
         await lockOwner(conn, actor);
-        const [rows] = await conn.query<Row[]>("SELECT u.id, u.display_name, a.version, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS appointed_at FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE (? IS NULL OR u.id>?) ORDER BY u.id LIMIT ?", [after, after, limit + 1]);
-        const page = rows.slice(0, limit), grouped = new Map<string, string[]>();
-        if (page.length) {
-          const placeholders = page.map(() => '?').join(',');
-          const [grants] = await conn.execute<(Grant & { user_id: string })[]>(`SELECT user_id, permission FROM admin_permission_grants WHERE user_id IN (${placeholders})`, page.map(row => row.id));
-          for (const grant of grants) grouped.set(grant.user_id, [...(grouped.get(grant.user_id) ?? []), grant.permission]);
-        }
-        const items = page.map(row => {
-          const permissions = normalizeAdminPermissions(grouped.get(row.id) ?? []);
-          if (!permissions) throw new Error('Unknown persisted admin permission.');
-          return { userId: row.id, displayName: row.display_name, version: row.version, permissions, appointedAt: row.appointed_at };
-        });
-        return { items, nextCursor: rows.length > limit ? page[page.length - 1].id : null };
+        const [rows] = await conn.query<Row[]>("SELECT u.id, u.display_name, (SELECT COUNT(*) FROM admin_permission_grants g WHERE g.user_id=u.id) AS permission_count FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE (? IS NULL OR u.id>?) ORDER BY u.id LIMIT ?", [after, after, limit + 1]);
+        const page = rows.slice(0, limit);
+        return { items: page.map(row => ({userId:row.id, displayName:row.display_name, permissionCount:Number(row.permission_count)})), nextCursor: rows.length > limit ? page[page.length - 1].id : null };
+      });
+    },
+    async detail(actor, target) {
+      return transaction(pool, async conn => {
+        await lockOwner(conn, actor);
+        const [rows] = await conn.execute<Row[]>("SELECT u.id, u.display_name, a.version, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS appointed_at FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE u.id=?", [target]);
+        const row=rows[0];
+        if (!row) throw new AccessError('NOT_FOUND');
+        const permissions=await readGrants(conn, target);
+        return {userId:row.id, displayName:row.display_name, version:row.version, appointedAt:row.appointed_at, permissions};
       });
     },
     async candidates(actor, after, limit) {

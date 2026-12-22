@@ -48,7 +48,6 @@
 .users-status::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
 .users-status.is-active { color:#77c79b; }
 .users-row__link { position:absolute; inset:0; z-index:1; border-radius:inherit; }
-.admin-workspace .administration .users-row > button.users-row__link.users-row__button { position:absolute; inset:0; width:100%; height:100%; border:0; padding:0; background:transparent; cursor:pointer; }
 .users-row__link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .users-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
 .users-actions .users-action { position:relative; z-index:2; }
@@ -73,8 +72,6 @@
 .admin-search-error { color:#f18f8f; font-size:12px; line-height:1.9; }
 .admin-user-detail { display:grid; gap:16px; margin-top:24px; min-width:0; }
 .admin-detail-back { justify-self:start; color:var(--muted); font-size:12px; line-height:1.8; }
-button.admin-detail-back { border:0; padding:0; background:transparent; cursor:pointer; }
-.admin-workspace .admin-permission-head button.admin-detail-back::after { content:none; }
 .admin-detail-back:hover { color:var(--accent); }
 .admin-detail-profile,.admin-detail-section { padding:clamp(20px,3vw,30px); }
 .admin-detail-person { display:flex; align-items:center; gap:16px; padding-bottom:23px; border-bottom:1px solid var(--line); }
@@ -167,6 +164,6 @@ button.admin-detail-back { border:0; padding:0; background:transparent; cursor:p
 .users-confirm .users-delete-note { color:var(--muted); font-size:11px; }
 .users-confirm .users-confirm-delete:not(:disabled) { color:#ffaaaa; border-color:#bb5b5b; background:color-mix(in srgb,#d55 12%,transparent); }
 
-/* The admin-role action sits at the start of the row, independently of row selection. */
-.users-row--actions-first { justify-content:flex-start; flex-direction:row; align-items:center; }
-.users-row--actions-first .users-actions { order:-1; width:auto; flex:none; }
+/* Keep the admin-role action on the left even when rows stack on narrow screens. */
+.admin-list .users-actions { justify-content:flex-end; }
+.admin-list .users-actions .users-action { flex:0 0 auto; }

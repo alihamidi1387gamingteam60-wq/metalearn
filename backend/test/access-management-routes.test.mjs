@@ -24,6 +24,7 @@ test('owner endpoints require authenticated owner, CSRF and strict requests', as
   const access = {
     async effective() { return []; },
     async list(actor) { calls.push(['list', actor]); return []; },
+    async detail(actor,id) { calls.push(['detail',actor,id]); if(id !== target) throw new AccessError('NOT_FOUND'); return {userId:id,permissions:['users:read'],version:sessionId,appointedAt:'2026-12-20T20:29:00.123000'}; },
     async audit(actor, limit) { calls.push(['audit', actor, limit]); return []; },
     async appoint(...args) { calls.push(['appoint', ...args]); return { userId: target }; },
     async update(...args) { calls.push(['update', ...args]); if (!args[3].length && !args[4]) throw new AccessError('CONFIRM_REQUIRED'); return null; }
@@ -36,11 +37,15 @@ test('owner endpoints require authenticated owner, CSRF and strict requests', as
     const cookie = csrf.headers.get('set-cookie').split(';')[0], token = (await csrf.json()).data.csrfToken;
     const headers = { Origin: origin, Cookie: `${cookie}; metalearn-access=valid`, 'X-CSRF-Token': token, 'Content-Type': 'application/json' };
     assert.equal((await fetch(`${root}/access/catalog`)).status, 401);
-    role = 'admin'; assert.equal((await fetch(`${root}/access/catalog`, { headers })).status, 403);
+    role = 'admin'; assert.equal((await fetch(`${root}/access/catalog`, { headers })).status, 403); assert.equal((await fetch(`${root}/access/admins/${target}`, { headers })).status,403);
     role = 'teacher'; assert.equal((await fetch(`${root}/access/admins`, { headers })).status, 403);
     role = 'owner'; assert.equal((await fetch(`${root}/access/catalog`, { headers })).status, 200);
     assert.equal((await fetch(`${root}/access/admins`, { headers })).status, 200);
     assert.deepEqual(calls[0], ['list', { userId: owner, sessionId }]);
+    assert.equal((await fetch(`${root}/access/admins/not-a-uuid`,{headers})).status,400);
+    assert.equal((await fetch(`${root}/access/admins/${owner}`,{headers})).status,404);
+    const detail = await fetch(`${root}/access/admins/${target}`,{headers}); assert.equal(detail.status,200); assert.equal(detail.headers.get('cache-control'),'no-store'); assert.deepEqual((await detail.json()).data.permissions,['users:read']);
+    assert.deepEqual(calls.at(-1),['detail',{userId:owner,sessionId},target]);
     const url = `${root}/access/admins/${target}/permissions`;
     const put = (body, h = headers) => fetch(url, { method: 'PUT', headers: h, body: JSON.stringify(body) });
     assert.equal((await put({ version: sessionId, permissions: [] }, { ...headers, 'X-CSRF-Token': 'wrong' })).status, 403);

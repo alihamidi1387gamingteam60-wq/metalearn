@@ -66,13 +66,20 @@ test('transaction rechecks owner and rolls back when audit write fails', async (
 });
 
 
-test('admin listing projects the current appointment date without timezone conversion', async () => {
-  const appointedAt = '2026-12-20T20:29:00.123000'; let query, argumentsUsed;
-  const conn = { async beginTransaction(){}, async commit(){}, async rollback(){}, release(){},
-    async query(sql, args){ query=sql; argumentsUsed=args; return [[{id:target, display_name:'Test', version:sessionId, appointed_at:appointedAt}]]; },
-    async execute(sql){ if(sql.startsWith('SELECT p.user_id')) return [[{id:owner}]]; if(sql.startsWith('SELECT user_id, permission')) return [[{user_id:target,permission:'users:read'}]]; throw Error('unexpected query'); }
-  };
-  const result = await createAccessManagement({ async getConnection(){return conn} }).list(actor,7,null);
-  assert.match(query, /DATE_FORMAT\(a\.created_at/); assert.deepEqual(argumentsUsed,[null,null,8]);
-  assert.deepEqual(result.items,[{userId:target,displayName:'Test',version:sessionId,permissions:['users:read'],appointedAt}]);
+test('admin list is minimal and admin detail independently returns current grants and appointment date', async () => {
+  const appointedAt='2026-12-20T20:29:00.123000'; let query,argumentsUsed,detailQuery,grantCalls=0,exists=true,ownerActive=true;
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},
+    async query(sql,args){query=sql;argumentsUsed=args;return [[{id:target,display_name:'Test',permission_count:1}]]},
+    async execute(sql,args){
+      if(sql.startsWith('SELECT p.user_id'))return [ownerActive?[{id:owner}]:[]];
+      if(sql.startsWith('SELECT u.id, u.display_name, a.version')){detailQuery=sql;assert.deepEqual(args,[target]);return [exists?[{id:target,display_name:'Test',version:sessionId,appointed_at:appointedAt}]:[]]}
+      if(sql.startsWith('SELECT permission FROM admin_permission_grants')){grantCalls++;return [[{permission:'users:read'}]]}
+      throw Error(`unexpected query ${sql}`);
+    }};
+  const access=createAccessManagement({async getConnection(){return conn}});
+  const list=await access.list(actor,7,null);
+  assert.match(query,/COUNT\(\*\)/); assert.doesNotMatch(query,/DATE_FORMAT|a\.version/); assert.deepEqual(argumentsUsed,[null,null,8]);
+  assert.deepEqual(list.items,[{userId:target,displayName:'Test',permissionCount:1}]);assert.equal(grantCalls,0);
+  assert.deepEqual(await access.detail(actor,target),{userId:target,displayName:'Test',version:sessionId,appointedAt,permissions:['users:read']});assert.match(detailQuery,/DATE_FORMAT\(a\.created_at/);assert.equal(grantCalls,1);
+  exists=false;await assert.rejects(access.detail(actor,target),{code:'NOT_FOUND'});ownerActive=false;await assert.rejects(access.detail(actor,target),{code:'UNAUTHORIZED'});
 });
