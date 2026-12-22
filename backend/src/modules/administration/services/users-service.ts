@@ -1,10 +1,11 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
-interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: Date; isOwner: number; isAdmin: number }
+interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: Date; isOwner: number; isAdmin: number; isTeacher: number }
 interface ContactRow extends RowDataPacket { type: string; value: string; verifiedAt: Date | null; isPrimary: number }
 const columns = `u.id, u.display_name AS displayName, u.account_status AS status, u.created_at AS createdAt,
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
-  EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin`;
+  EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin,
+  EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='teacher') AS isTeacher`;
 export function createAdministrationUsers(pool: Pool) {
   return {
     async list(query: string, after: string | null) {
@@ -18,14 +19,14 @@ export function createAdministrationUsers(pool: Pool) {
           (SELECT 1 FROM user_contacts c WHERE c.user_id=u.id AND c.type IN ('email','phone') AND c.normalized_value LIKE ?))
         ORDER BY u.id LIMIT 11`, [after, after, query, prefix, Buffer.from(contactPrefix)]);
       const page = rows.slice(0, 10);
-      return { items: page.map(r => ({...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin})), nextCursor: rows.length > 10 ? page[9].id : null };
+      return { items: page.map(r => ({...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher})), nextCursor: rows.length > 10 ? page[9].id : null };
     },
     async detail(id: string) {
       const [users] = await pool.execute<UserRow[]>(`SELECT ${columns} FROM users u WHERE u.id=?`, [id]);
       if (!users[0]) return null;
       const [contacts] = await pool.execute<ContactRow[]>('SELECT type, value, verified_at AS verifiedAt, is_primary AS isPrimary FROM user_contacts WHERE user_id=? ORDER BY type, is_primary DESC, id', [id]);
       const r = users[0];
-      return { ...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, contacts: contacts.map(c => ({type:c.type, value:c.value, verified:!!c.verifiedAt, primary:!!c.isPrimary})) };
+      return { ...r, isOwner: !!r.isOwner, isAdmin: !!r.isAdmin, isTeacher: !!r.isTeacher, contacts: contacts.map(c => ({type:c.type, value:c.value, verified:!!c.verifiedAt, primary:!!c.isPrimary})) };
     }
   };
 }

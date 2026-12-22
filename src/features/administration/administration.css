@@ -37,15 +37,6 @@
 .users-header__icon svg { width:23px; height:23px; }
 .users-header h1 { margin:0 0 4px; font-size:18px; line-height:1.6; }
 .users-header p { margin:0; color:var(--muted); font-size:11px; line-height:1.8; }
-.users-search { display:grid; gap:10px; margin-top:24px; }
-.users-search label { font-size:12px; font-weight:700; }
-.users-search__controls { display:flex; gap:10px; }
-.users-search__field { display:flex; align-items:center; gap:10px; min-width:0; flex:1; padding:0 14px; border:1px solid var(--line); border-radius:13px; background:color-mix(in srgb,var(--page-bg) 90%,var(--text)); }
-.users-search__field:focus-within { border-color:var(--accent); outline:2px solid color-mix(in srgb,var(--accent) 18%,transparent); }
-.users-search__field svg { width:19px; height:19px; color:var(--muted); flex:none; }
-.users-search__field input { min-width:0; width:100%; border:0; outline:0; padding:14px 0; background:transparent; color:var(--text); font-size:12px; }
-.users-search__field input::placeholder { color:var(--muted); opacity:.8; }
-.users-search__controls > button { flex:none; border:0; border-radius:13px; background:var(--accent); color:var(--page-bg); padding:11px 20px; font-size:12px; font-weight:800; }
 .users-hint { margin:10px 2px 0; color:var(--muted); font-size:11px; line-height:1.9; }
 .users-list { display:grid; gap:10px; margin-top:24px; }
 .users-row { display:flex; align-items:center; justify-content:space-between; gap:18px; padding:16px; border:1px solid var(--line); border-radius:15px; background:color-mix(in srgb,var(--page-bg) 96%,var(--text)); }
@@ -74,4 +65,9 @@
 .users-detail__info span,.users-detail__info small { color:var(--muted); font-size:11px; } .users-detail__info .users-verified { color:#77c79b; }
 .users-detail__note { margin-top:18px; }
 @media(max-width:900px) { .users-row { align-items:flex-start; flex-direction:column; } .users-actions { width:100%; } }
-@media(max-width:420px) { .users-search__controls { flex-direction:column; } .users-search__controls > button { min-height:44px; } .users-actions .users-action { flex:1 1 auto; } }
+@media(max-width:420px) { .users-actions .users-action { flex:1 1 auto; } }
+.admin-search button { flex:none; display:grid; place-items:center; border:0; padding:0; background:transparent; color:var(--muted); }
+.admin-search button svg { width:19px; height:19px; }
+.admin-search:focus-within { outline:2px solid color-mix(in srgb,var(--accent) 50%,transparent); }
+.admin-search-error { color:#f18f8f; font-size:12px; line-height:1.9; }
+.users-search-hint { margin:20px 0 0; }

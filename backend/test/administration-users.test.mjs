@@ -16,6 +16,6 @@ test('user directory checks owner on every endpoint and validates parameters',as
   }finally{await new Promise(r=>server.close(r))}
 });
 test('directory limits pages and binds search as values, not SQL',async()=>{
-  let observed; const pool={async query(sql,args){observed={sql,args};return [Array.from({length:11},(_,i)=>({id:String(i),displayName:'User',status:'active',isOwner:0,isAdmin:0}))]}};
-  const result=await createAdministrationUsers(pool).list('a%_',null);assert.equal(result.items.length,10);assert.equal(result.nextCursor,'9');assert.equal(observed.args[3],'a\\%\\_%');assert.ok(!observed.sql.includes('a%_'));
+  let observed; const pool={async query(sql,args){observed={sql,args};return [Array.from({length:11},(_,i)=>({id:String(i),displayName:'User',status:'active',isOwner:0,isAdmin:0,isTeacher:i===0?1:0}))]}};
+  const result=await createAdministrationUsers(pool).list('a%_',null);assert.equal(result.items.length,10);assert.equal(result.items[0].isTeacher,true);assert.equal(result.items[1].isTeacher,false);assert.match(observed.sql, /role_id='teacher'/);assert.equal(result.nextCursor,'9');assert.equal(observed.args[3],'a\\%\\_%');assert.ok(!observed.sql.includes('a%_'));
 });
