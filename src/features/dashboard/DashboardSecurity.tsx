@@ -76,6 +76,7 @@ export function DashboardSecurity() {
         {!item.current ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={event => openConfirm(item.id, event.currentTarget)}>{fa ? 'خروج' : 'Sign out'}</button> : null}
       </article>)}</div>
       {confirm ? <dialog ref={dialogRef} className="dashboard-security__confirm" role="alertdialog" aria-modal="true" aria-labelledby="security-confirm-title" onCancel={event => { event.preventDefault(); if (!busy) setConfirm(null); }}>
+        <span className="dashboard-security__confirm-icon" aria-hidden="true"><DashboardIcon name="shield" /></span>
         <p id="security-confirm-title">{confirm === 'all' ? (fa ? 'از همه نشست‌های دیگر خارج شویم؟' : 'Sign out all other sessions?') : (fa ? 'از این نشست خارج شویم؟' : 'Sign out this session?')}</p>
         <div><button type="button" className="auth-secondary" ref={cancelRef} disabled={busy} onClick={() => setConfirm(null)}>{fa ? 'انصراف' : 'Cancel'}</button><button type="button" className="dash-button" disabled={busy} onClick={() => void revoke()}>{fa ? 'تأیید خروج' : 'Confirm sign out'}</button></div>
       </dialog> : null}
