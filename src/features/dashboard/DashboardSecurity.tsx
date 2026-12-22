@@ -24,6 +24,8 @@ export function DashboardSecurity() {
   const [failed, setFailed] = useState(false), [busy, setBusy] = useState(false), [confirm, setConfirm] = useState<string | null>(null);
   const [oldPassword, setOldPassword] = useState(''), [password, setPassword] = useState(''), [repeat, setRepeat] = useState('');
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
   const load = useCallback(async () => {
     try {
       const [list, status] = await Promise.all([authGet<{ data: { sessions: Session[] } }>('security/sessions'), authGet<{ data: { hasPassword: boolean } }>('security/password')]);
@@ -31,7 +33,18 @@ export function DashboardSecurity() {
     } catch { setFailed(true); }
   }, []);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
-  useEffect(() => { if (confirm) cancelRef.current?.focus(); }, [confirm]);
+  useEffect(() => {
+    if (!confirm) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    cancelRef.current?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+      if (openerRef.current?.isConnected) openerRef.current.focus();
+    };
+  }, [confirm]);
+  function openConfirm(target: string, opener: HTMLButtonElement) { openerRef.current = opener; setConfirm(target); }
   async function revoke() {
     if (!confirm || busy) return; setBusy(true);
     try {
@@ -52,7 +65,7 @@ export function DashboardSecurity() {
   return <>
     <section className="dashboard-profile-card dashboard-security" aria-labelledby="security-sessions-title">
       <div className="dashboard-security__header"><h1 id="security-sessions-title">{fa ? 'نشست‌های فعال' : 'Active sessions'}</h1>
-        {sessions && sessions.some(s => !s.current) ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={() => setConfirm('all')}>{fa ? 'خروج از بقیه' : 'Sign out others'}</button> : null}</div>
+        {sessions && sessions.some(s => !s.current) ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={event => openConfirm('all', event.currentTarget)}>{fa ? 'خروج از بقیه' : 'Sign out others'}</button> : null}</div>
       <p className="dashboard-security__intro">{fa ? 'نشست‌های حسابت را بررسی کن؛ هر نشست ناشناس را خارج کن.' : 'Review your account sessions and sign out any you do not recognize.'}</p>
       {failed ? <div role="alert"><p>{fa ? 'دریافت اطلاعات امنیتی ممکن نشد.' : 'Could not load security details.'}</p><button type="button" className="auth-secondary" onClick={() => void load()}>{fa ? 'تلاش دوباره' : 'Try again'}</button></div> : null}
       {!failed && !sessions ? <p role="status">{fa ? 'در حال دریافت نشست‌ها…' : 'Loading sessions…'}</p> : null}
@@ -60,12 +73,12 @@ export function DashboardSecurity() {
         <span className="dashboard-security__icon"><DashboardIcon name="shield" /></span><div className="dashboard-security__details"><div className="dashboard-security__name"><strong dir="auto">{deviceName(item.userAgent, fa)}</strong>{item.current ? <span className="dashboard-security__badge">{fa ? 'همین نشست' : 'This session'}</span> : null}</div>
         <p>{fa ? 'آخرین نوسازی نشست: ' : 'Last session refresh: '}{formattedDate(item.lastRefreshAt, language)}</p>
         </div>
-        {!item.current ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={() => setConfirm(item.id)}>{fa ? 'خروج' : 'Sign out'}</button> : null}
+        {!item.current ? <button type="button" className="dashboard-security__action" disabled={busy} onClick={event => openConfirm(item.id, event.currentTarget)}>{fa ? 'خروج' : 'Sign out'}</button> : null}
       </article>)}</div>
-      {confirm ? <div className="dashboard-security__confirm" role="alertdialog" aria-modal="false" aria-labelledby="security-confirm-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) setConfirm(null); }}>
+      {confirm ? <dialog ref={dialogRef} className="dashboard-security__confirm" role="alertdialog" aria-modal="true" aria-labelledby="security-confirm-title" onCancel={event => { event.preventDefault(); if (!busy) setConfirm(null); }}>
         <p id="security-confirm-title">{confirm === 'all' ? (fa ? 'از همه نشست‌های دیگر خارج شویم؟' : 'Sign out all other sessions?') : (fa ? 'از این نشست خارج شویم؟' : 'Sign out this session?')}</p>
         <div><button type="button" className="auth-secondary" ref={cancelRef} disabled={busy} onClick={() => setConfirm(null)}>{fa ? 'انصراف' : 'Cancel'}</button><button type="button" className="dash-button" disabled={busy} onClick={() => void revoke()}>{fa ? 'تأیید خروج' : 'Confirm sign out'}</button></div>
-      </div> : null}
+      </dialog> : null}
     </section>
     <section className="dashboard-profile-card dashboard-security" aria-labelledby="security-password-title">
       <h2 id="security-password-title">{fa ? 'تغییر رمز عبور' : 'Change password'}</h2>

@@ -160,3 +160,42 @@ test('mobile dashboard menu toggles accessible expanded state and retains naviga
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
 });
+
+test('session confirmation opens as a modal and escape or cancel does not sign out', async () => {
+  const dom = new JSDOM('<!doctype html><html lang="fa" dir="rtl"><body><div id="root"></div></body></html>', { url: 'http://localhost' });
+  const originals = {};
+  for (const name of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HTMLDialogElement', 'Element', 'CustomEvent', 'fetch']) { originals[name] = globalThis[name]; if (name !== 'fetch') globalThis[name] = dom.window[name]; }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const date = new Date().toISOString(); let posts = 0;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === 'POST') posts++;
+    const data = String(url).endsWith('/sessions') ? { sessions: [
+      { id:'current', current:true, userAgent:null, createdAt:date, lastRefreshAt:date, expiresAt:date },
+      { id:'other', current:false, userAgent:null, createdAt:date, lastRefreshAt:date, expiresAt:date }
+    ] } : { hasPassword:false };
+    return { ok:true, status:200, async json() { return { data }; } };
+  };
+  const { DashboardSecurity } = load('src/features/dashboard/DashboardSecurity.tsx');
+  const root = createRoot(document.getElementById('root'));
+  try {
+    await act(async () => { root.render(React.createElement(DashboardSecurity)); });
+    const trigger = document.querySelector('.dashboard-security__session:not(.is-current) button');
+    assert.ok(trigger);
+    await act(async () => trigger.click());
+    let dialog = document.querySelector('dialog[role=alertdialog]');
+    assert.equal(dialog.open, true); assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(document.activeElement.textContent, 'انصراف');
+    await act(async () => dialog.dispatchEvent(new dom.window.Event('cancel', { bubbles:false, cancelable:true })));
+    assert.equal(document.querySelector('dialog'), null); assert.equal(document.activeElement, trigger); assert.equal(posts, 0);
+    await act(async () => document.querySelector('.dashboard-security__header button').click());
+    dialog = document.querySelector('dialog'); assert.match(dialog.textContent, /همه نشست‌های دیگر/);
+    await act(async () => dialog.querySelector('.auth-secondary').click());
+    assert.equal(document.querySelector('dialog'), null); assert.equal(posts, 0);
+  } finally {
+    await act(async () => root.unmount()); dom.window.close();
+    for (const name of Object.keys(originals)) globalThis[name] = originals[name];
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});
