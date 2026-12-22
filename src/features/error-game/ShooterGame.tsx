@@ -32,13 +32,13 @@ export default function ShooterGame() {
   const [score, setScore] = useState(0), [lives, setLives] = useState(3), [wave, setWave] = useState(1), [best, setBest] = useState(storedBest);
   const game = useRef<ShooterState>(newShooter()), input = useRef<ShooterInput>(blankInput());
   const canvas = useRef<HTMLCanvasElement>(null), board = useRef<HTMLDivElement>(null);
-  const activeTouch = useRef<number | null>(null);
+  const activePointer = useRef<number | null>(null);
   const statusRef = useRef(status);
   useEffect(() => { statusRef.current = status; }, [status]);
   useEffect(() => { if (canvas.current) draw(canvas.current, game.current); board.current?.focus(); }, []);
   useEffect(() => {
     const pauseOnHidden = () => {
-      if (document.hidden && statusRef.current === 'playing') { input.current = blankInput(); activeTouch.current = null; setStatus('paused'); }
+      if (document.hidden && statusRef.current === 'playing') { input.current = blankInput(); activePointer.current = null; setStatus('paused'); }
     };
     document.addEventListener('visibilitychange', pauseOnHidden);
     return () => document.removeEventListener('visibilitychange', pauseOnHidden);
@@ -61,53 +61,54 @@ export default function ShooterGame() {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [status, best]);
-  function start() { game.current = newShooter(); activeTouch.current = null; input.current = blankInput(); setScore(0); setLives(3); setWave(1); setStatus('playing'); board.current?.focus(); }
-  function pause() { input.current = blankInput(); activeTouch.current = null; setStatus('paused'); }
+  function start() { game.current = newShooter(); activePointer.current = null; input.current = blankInput(); setScore(0); setLives(3); setWave(1); setStatus('playing'); board.current?.focus(); }
+  function pause() { input.current = blankInput(); activePointer.current = null; setStatus('paused'); }
   function resume() { setStatus('playing'); board.current?.focus(); }
   function key(event: KeyboardEvent<HTMLDivElement>, pressed: boolean) {
     if (event.target !== board.current) return;
     const key = event.key.toLowerCase();
-    if (key === 'arrowleft' || key === 'a') input.current.left = pressed;
-    else if (key === 'arrowright' || key === 'd') input.current.right = pressed;
+    if (key === 'arrowleft' || key === 'a') { delete input.current.targetX; input.current.left = pressed; }
+    else if (key === 'arrowright' || key === 'd') { delete input.current.targetX; input.current.right = pressed; }
     else if (key === ' ') { input.current.fire = pressed; }
     else if (pressed && (key === 'p' || key === 'escape') && status === 'playing') { event.preventDefault(); pause(); return; }
     else return;
     event.preventDefault();
   }
   function press(event: PointerEvent<HTMLButtonElement>, key: 'left' | 'right' | 'fire', value: boolean) {
-    event.preventDefault(); input.current[key] = value;
+    event.preventDefault(); if (key !== 'fire') delete input.current.targetX; input.current[key] = value;
     if (value) event.currentTarget.setPointerCapture(event.pointerId);
   }
-  function updateTouch(event: PointerEvent<HTMLElement>) {
+  function updatePointer(event: PointerEvent<HTMLElement>) {
     const rect = board.current?.getBoundingClientRect();
     if (rect && rect.width > 0) input.current.targetX = (event.clientX - rect.left) / rect.width * WIDTH;
   }
-  function touchDown(event: PointerEvent<HTMLElement>) {
-    if (status !== 'playing' || event.pointerType !== 'touch' || activeTouch.current !== null || (event.target as Element).closest('button, select, a')) return;
+  function pointerDown(event: PointerEvent<HTMLElement>) {
+    if (status !== 'playing' || !['touch', 'mouse', 'pen'].includes(event.pointerType) || event.button !== 0 || activePointer.current !== null || (event.target as Element).closest('button, select, a')) return;
     event.preventDefault();
     board.current?.focus({ preventScroll: true });
-    activeTouch.current = event.pointerId;
+    activePointer.current = event.pointerId;
     event.currentTarget.setPointerCapture(event.pointerId);
-    updateTouch(event);
+    updatePointer(event);
     input.current.fire = true;
   }
-  function touchMove(event: PointerEvent<HTMLElement>) {
-    if (event.pointerId !== activeTouch.current) return;
-    event.preventDefault(); updateTouch(event);
+  function pointerMove(event: PointerEvent<HTMLElement>) {
+    if (status !== 'playing') return;
+    if (event.pointerId === activePointer.current) { event.preventDefault(); updatePointer(event); return; }
+    if (event.pointerType === 'mouse' && activePointer.current === null && !(event.target as Element).closest('button, select, a')) updatePointer(event);
   }
-  function touchEnd(event: PointerEvent<HTMLElement>) {
-    if (event.pointerId !== activeTouch.current) return;
-    activeTouch.current = null;
+  function pointerEnd(event: PointerEvent<HTMLElement>) {
+    if (event.pointerId !== activePointer.current) return;
+    activePointer.current = null;
     input.current.fire = false;
     delete input.current.targetX;
   }
-  return <section className="shooter" aria-labelledby="shooter-title" onPointerDown={touchDown} onPointerMove={touchMove} onPointerUp={touchEnd} onPointerCancel={touchEnd} onLostPointerCapture={touchEnd}>
+  return <section className="shooter" aria-labelledby="shooter-title" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} onPointerLeave={event => { if (event.pointerType === 'mouse' && activePointer.current === null) delete input.current.targetX; }}>
     <div className="shooter__board" ref={board} tabIndex={0} onKeyDown={event => key(event, true)} onKeyUp={event => key(event, false)} onBlur={() => { input.current = blankInput(); }} aria-label={fa ? 'صفحه بازی سفینه؛ جهت چپ و راست برای حرکت و فاصله برای شلیک' : 'Space game: left and right arrows to move, space to shoot'}>
       <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-hidden="true" />
       {status !== 'playing' && <div className="shooter__overlay"><strong>{status === 'over' ? (fa ? 'بازی تمام شد' : 'Game over') : status === 'paused' ? (fa ? 'مکث' : 'Paused') : (fa ? 'آماده‌ای؟' : 'Ready?')}</strong><button type="button" onClick={status === 'paused' ? resume : start}>{status === 'paused' ? (fa ? 'ادامه' : 'Resume') : status === 'over' ? (fa ? 'بازی دوباره' : 'Play again') : (fa ? 'شروع بازی' : 'Start game')}</button></div>}
     </div>
     <div className="shooter__info"><h2 id="shooter-title">{fa ? 'نبرد فضایی' : 'Space battle'}</h2><div className="shooter__stats"><span>{fa ? 'امتیاز' : 'Score'}: {score}</span><span>{fa ? 'رکورد' : 'Best'}: {Math.max(best, score)}</span><span>{fa ? 'جان' : 'Lives'}: {lives}</span><span>{fa ? 'مرحله' : 'Wave'}: {wave}</span></div></div>
-    <p className="shooter__hint">{fa ? 'لمس و کشیدن برای حرکت و شلیک؛ یا چپ و راست و فاصله' : 'Touch and drag to move and fire, or use arrows and space'}</p>
+    <p className="shooter__hint">{fa ? 'حرکت ماوس، کلیک برای شلیک؛ یا لمس و کشیدن' : 'Move mouse, hold click to fire; or touch and drag'}</p>
     <p className="shooter__sr" role="status">{status === 'over' ? `${fa ? 'بازی تمام شد، امتیاز' : 'Game over, score'} ${score}` : ''}</p>
     {status === 'playing' && <div className="shooter__pause"><button type="button" onClick={pause}>{fa ? 'مکث' : 'Pause'}</button></div>}
     <div className="shooter__controls" dir="ltr">

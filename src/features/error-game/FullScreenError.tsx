@@ -12,9 +12,10 @@ export function FullScreenError({ code, title, description, action, intro }: {
 }) {
   const { language } = useLocale();
   const [game, setGame] = useState<'snake' | 'shooter'>('snake');
-  const [introOpen, setIntroOpen] = useState(Boolean(intro));
+  const [dialogStep, setDialogStep] = useState<'intro' | 'choose' | 'closed'>(intro ? 'intro' : 'closed');
+  const introOpen = dialogStep !== 'closed';
   const dialogRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (introOpen) dialogRef.current?.focus(); }, [introOpen]);
+  useEffect(() => { if (dialogStep !== 'closed') dialogRef.current?.focus(); }, [dialogStep]);
   function trapFocus(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'Tab') return;
     const controls = dialogRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
@@ -49,12 +50,37 @@ export function FullScreenError({ code, title, description, action, intro }: {
     </>}
     {introOpen && intro && <div className="full-screen-error__backdrop">
       <div ref={dialogRef} className="full-screen-error__dialog" role="dialog" aria-modal="true" aria-labelledby="error-intro-title" tabIndex={-1} onKeyDown={trapFocus}>
-        <span className="full-screen-error__dialog-code">{code}</span>
-        <h2 id="error-intro-title">{title}</h2>
-        <div className="full-screen-error__dialog-actions">
-          {action}
-          <button type="button" className="full-screen-error__play" onClick={() => setIntroOpen(false)}>{intro.playLabel}</button>
-        </div>
+        {dialogStep === 'intro' ? <>
+          <span className="full-screen-error__dialog-code">{code}</span>
+          <h2 id="error-intro-title">{title}</h2>
+          <div className="full-screen-error__dialog-actions">
+            {action}
+            <button type="button" className="full-screen-error__play" onClick={() => setDialogStep('choose')}>{intro.playLabel}</button>
+          </div>
+        </> : <>
+          <h2 id="error-intro-title">{language === 'fa' ? 'کدوم بازی رو انتخاب می‌کنی؟' : 'Choose a game'}</h2>
+          <div className="full-screen-error__choices">
+            <button type="button" className="full-screen-error__choice" onClick={() => { setGame('snake'); setDialogStep('closed'); }}>
+              <svg className="full-screen-error__thumbnail" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                <rect width="100" height="100" rx="12" fill="#12160f" />
+                <path d="M0 25H100M0 50H100M0 75H100M25 0V100M50 0V100M75 0V100" stroke="#ffffff" strokeOpacity=".06" strokeWidth="1" />
+                <path d="M25 68H50V45H70" fill="none" stroke="var(--accent,#f7df1e)" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="75" cy="27" r="6" fill="#ff7c6e" />
+              </svg>
+              <span>{language === 'fa' ? 'مار بازی' : 'Snake'}</span>
+            </button>
+            <button type="button" className="full-screen-error__choice" onClick={() => { setGame('shooter'); setDialogStep('closed'); }}>
+              <svg className="full-screen-error__thumbnail" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                <rect width="100" height="100" rx="12" fill="#100e1c" />
+                <g fill="#777891"><rect x="18" y="19" width="2" height="2" /><rect x="80" y="42" width="2" height="2" /><rect x="31" y="55" width="2" height="2" /></g>
+                <path d="M29 20H45V27H49V30H25V27H29ZM61 32H77V39H81V42H57V39H61Z" fill="#fa7167" />
+                <path d="M48 68H52V80H62V87H38V80H48Z" fill="#e3f5ff" /><path d="M48 52H52V60H48Z" fill="#ffe163" />
+              </svg>
+              <span>{language === 'fa' ? 'نبرد فضایی' : 'Space battle'}</span>
+            </button>
+          </div>
+          <button type="button" className="full-screen-error__back" onClick={() => setDialogStep('intro')}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>
+        </>}
       </div>
     </div>}
   </main>;
