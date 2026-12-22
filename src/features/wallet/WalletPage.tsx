@@ -11,7 +11,7 @@ type Entry = { id: string; amount: number; balanceAfter: number; createdAt: stri
 type Wallet = { mode: 'demo'; balance: number; entries: Entry[]; nextCursor: string | null };
 type Pending = { requestId: string; amount: number };
 const presets = [50_000, 100_000, 200_000, 500_000, 1_000_000];
-const MIN = 10_000, MAX = 10_000_000;
+const MIN = 10_000, MAX = 10_000_000, PAGE_SIZE = 7;
 function digits(value: string) {
   return value.replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) - (c >= '۰' && c <= '۹' ? 1776 : 1632))).replace(/[,٬\s]/g, '');
 }
@@ -31,6 +31,8 @@ export function WalletPage() {
   const { language } = useLocale();
   const fa = language === 'fa';
   const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [pages, setPages] = useState<Wallet[]>([]);
+  const [pageIndex, setPageIndex] = useState(0);
   const [userId, setUserId] = useState('');
   const [amount, setAmount] = useState('100000');
   const [pending, setPending] = useState<Pending | null>(null);
@@ -42,9 +44,9 @@ export function WalletPage() {
   const format = (n: number) => new Intl.NumberFormat(fa ? 'fa-IR' : 'en-US').format(n);
   const money = (n: number) => `${format(n)} ${fa ? 'تومان' : 'toman'}`;
   const refresh = useCallback(async () => {
-    const [user, response] = await Promise.all([currentUser(), authGet<{ data: Wallet }>('wallet')]);
+    const [user, response] = await Promise.all([currentUser(), authGet<{ data: Wallet }>(`wallet?limit=${PAGE_SIZE}`)]);
     if (!user || response.data.mode !== 'demo') throw new Error('Wallet unavailable');
-    setUserId(user.id); setWallet(response.data);
+    setUserId(user.id); setWallet(response.data); setPages([response.data]); setPageIndex(0);
     const old = storedPending(user.id);
     setPending(old); if (old) setAmount(String(old.amount));
   }, []);
@@ -53,16 +55,17 @@ export function WalletPage() {
     // Guard state changes from a stale request on unmount.
     void (async () => {
       try {
-        const [user, response] = await Promise.all([currentUser(), authGet<{ data: Wallet }>('wallet')]);
+        const [user, response] = await Promise.all([currentUser(), authGet<{ data: Wallet }>(`wallet?limit=${PAGE_SIZE}`)]);
         if (!user || response.data.mode !== 'demo') throw new Error('Wallet unavailable');
         if (!active) return;
-        setUserId(user.id); setWallet(response.data);
+        setUserId(user.id); setWallet(response.data); setPages([response.data]); setPageIndex(0);
         const old = storedPending(user.id); setPending(old); if (old) setAmount(String(old.amount));
       } catch { if (active) setError('load'); }
       finally { if (active) setLoading(false); }
     })();
     return () => { active = false; };
   }, []);
+  const history = pages[pageIndex];
   const numeric = /^\d+$/.test(amount) ? Number(amount) : NaN;
   const valid = Number.isSafeInteger(numeric) && numeric >= MIN && numeric <= MAX;
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -86,12 +89,15 @@ export function WalletPage() {
       else setError('retry');
     } finally { lock.current = false; setBusy(false); }
   }
-  async function loadMore() {
-    if (!wallet?.nextCursor || lock.current) return;
+  async function nextPage() {
+    const current = pages[pageIndex];
+    if (!current?.nextCursor || lock.current) return;
+    if (pages[pageIndex + 1]) { setPageIndex(pageIndex + 1); setError(''); return; }
     lock.current = true; setBusy(true); setError('');
     try {
-      const response = await authGet<{ data: Wallet }>(`wallet?before=${encodeURIComponent(wallet.nextCursor)}`);
-      setWallet(previous => previous ? { ...response.data, entries: [...previous.entries, ...response.data.entries] } : response.data);
+      const response = await authGet<{ data: Wallet }>(`wallet?limit=${PAGE_SIZE}&before=${encodeURIComponent(current.nextCursor)}`);
+      setPages(previous => [...previous, response.data]);
+      setPageIndex(previous => previous + 1);
     } catch { setError('more'); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -112,8 +118,12 @@ export function WalletPage() {
         </form>
       </section>
       <section className="wallet-card wallet-history" aria-labelledby="wallet-history-title"><div className="wallet-card__heading"><span className="wallet-small-icon"><DashboardIcon name="clock" /></span><div><h2 id="wallet-history-title">{fa ? 'گردش حساب' : 'Activity'}</h2><p>{fa ? 'تاریخچه شارژهای آزمایشی' : 'Demo credit history'}</p></div></div>
-        {wallet.entries.length ? <ul className="wallet-list">{wallet.entries.map(item => <li key={item.id}><span className="wallet-entry-icon" aria-hidden="true"><DashboardIcon name="plus" /></span><div className="wallet-entry-text"><strong>{fa ? 'شارژ آزمایشی' : 'Demo credit'}</strong><time dateTime={item.createdAt}>{formatWalletDate(item.createdAt, fa ? 'fa' : 'en')}</time></div><div className="wallet-entry-amount"><strong dir="auto">+ {money(item.amount)}</strong><small>{fa ? 'موجودی پس از شارژ:' : 'Balance after:'} {money(item.balanceAfter)}</small></div></li>)}</ul> : <div className="wallet-empty"><span><DashboardIcon name="clock" /></span><strong>{fa ? 'هنوز تراکنشی نداری' : 'No activity yet'}</strong><p>{fa ? 'بعد از اولین شارژ، گردش حساب اینجا نمایش داده می‌شه.' : 'Your activity will appear here after your first demo credit.'}</p></div>}
-        {wallet.nextCursor ? <button type="button" className="wallet-more" disabled={busy} onClick={() => void loadMore()}>{fa ? 'نمایش تراکنش‌های بیشتر' : 'Load more'}</button> : null}
+        {history?.entries.length ? <ul className="wallet-list">{history.entries.map(item => <li key={item.id}><span className="wallet-entry-icon" aria-hidden="true"><DashboardIcon name="plus" /></span><div className="wallet-entry-text"><strong>{fa ? 'شارژ آزمایشی' : 'Demo credit'}</strong><time dateTime={item.createdAt}>{formatWalletDate(item.createdAt, fa ? 'fa' : 'en')}</time></div><div className="wallet-entry-amount"><strong dir="auto">+ {money(item.amount)}</strong><small>{fa ? 'موجودی پس از شارژ:' : 'Balance after:'} {money(item.balanceAfter)}</small></div></li>)}</ul> : <div className="wallet-empty"><span><DashboardIcon name="clock" /></span><strong>{fa ? 'هنوز تراکنشی نداری' : 'No activity yet'}</strong><p>{fa ? 'بعد از اولین شارژ، گردش حساب اینجا نمایش داده می‌شه.' : 'Your activity will appear here after your first demo credit.'}</p></div>}
+        {history && (pageIndex > 0 || history.nextCursor) ? <nav className="wallet-pagination" aria-label={fa ? 'صفحه‌بندی گردش حساب' : 'Activity pagination'}>
+          <button type="button" disabled={busy || pageIndex === 0} onClick={() => { setPageIndex(pageIndex - 1); setError(''); }}>{fa ? 'قبلی' : 'Previous'}</button>
+          <span aria-live="polite">{fa ? `صفحه ${format(pageIndex + 1)}` : `Page ${format(pageIndex + 1)}`}</span>
+          <button type="button" disabled={busy || !history.nextCursor} onClick={() => void nextPage()}>{fa ? 'بعدی' : 'Next'}</button>
+        </nav> : null}
       </section>
     </>}
   </div>;

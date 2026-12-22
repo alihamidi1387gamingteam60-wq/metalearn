@@ -2,7 +2,7 @@
 .wallet-card__heading p { color:var(--muted); font-size:12px; margin:0; line-height:1.9; }
 .wallet-card, .wallet-state { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:22px; background:color-mix(in srgb,var(--page-bg) 93%,var(--text)); padding:clamp(20px,3vw,30px); }
 .wallet-state { color:var(--muted); font-size:13px; line-height:2; text-align:center; }
-.wallet-retry,.wallet-more { margin-top:16px; border:1px solid var(--line); border-radius:12px; background:transparent; padding:10px 16px; cursor:pointer; }
+.wallet-retry { margin-top:16px; border:1px solid var(--line); border-radius:12px; background:transparent; padding:10px 16px; cursor:pointer; }
 .wallet-balance { min-height:175px; background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 94%,var(--text)); }
 .wallet-balance__top { position:relative; z-index:1; display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:17px; }
 .wallet-balance__top h1 { margin:0 0 8px; color:var(--muted); font-size:12px; font-weight:400; }
@@ -41,3 +41,8 @@
 .wallet-empty { display:grid; justify-items:center; text-align:center; padding:24px 8px 8px; color:var(--muted); }
 .wallet-empty svg { width:21px; height:21px; } .wallet-empty strong { color:var(--text); font-size:13px; margin-top:14px; } .wallet-empty p { font-size:11px; line-height:2; margin:6px 0 0; }
 @media(max-width:520px) { .wallet-card { border-radius:18px; } .wallet-presets button { flex:1 1 auto; } .wallet-actions .wallet-submit { width:100%; justify-content:center; } .wallet-list li { flex-wrap:wrap; } .wallet-entry-amount { font-size:11px; } }
+
+.wallet-pagination { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px; margin-top:20px; border-top:1px solid var(--line); padding-top:18px; }
+.wallet-pagination button { min-width:75px; border:1px solid var(--line); border-radius:11px; background:transparent; color:var(--text); padding:9px 14px; font-size:12px; cursor:pointer; }
+.wallet-pagination button:not(:disabled):hover { border-color:var(--accent); color:var(--accent); }
+.wallet-pagination span { min-width:65px; text-align:center; color:var(--muted); font-size:12px; }
