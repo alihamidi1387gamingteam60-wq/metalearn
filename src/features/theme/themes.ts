@@ -25,8 +25,8 @@ export const THEMES: readonly Theme[] = [
   { id: 'js', name: 'JavaScript', badge: 'JS', badgeText: '#323330', primary: '#F7DF1E', secondary: '#C9A800', background: '#12120E' },
   // Logo: blue square, white letters.
   { id: 'ts', name: 'TypeScript', badge: 'TS', badgeText: '#FFFFFF', primary: '#3178C6', secondary: '#FFFFFF', background: '#060C16' },
-  // Logo: a blue snake and a yellow snake.
-  { id: 'python', name: 'Python', badge: 'PY', badgeText: '#FFD43B', primary: '#4B8BBE', secondary: '#FFD43B', background: '#08101A' },
+  // Java's warm red and cool blue, paired with a dark neutral background.
+  { id: 'java', name: 'Java', badge: 'JA', badgeText: '#FFFFFF', primary: '#E76F00', secondary: '#5382A1', background: '#111318' },
   // Logo: "Gopher blue" wordmark; the lighter blue is the gopher itself.
   { id: 'go', name: 'Go', badge: 'GO', badgeText: '#FFFFFF', primary: '#00ADD8', secondary: '#5DC9E2', background: '#04121A' }
 ];

@@ -7,7 +7,7 @@ import { HOME_SECTIONS } from '@/config/sections';
 export default function HomePage() {
   return (
     <>
-      <SectionDots sections={HOME_SECTIONS} showAfter="home" ariaLabel="بخش‌های صفحه" />
+      <SectionDots sections={HOME_SECTIONS} showAfter="home" ariaLabel={{ fa: 'بخش‌های صفحه', en: 'Page sections' }} />
       <main>
         <HeroSection />
         <PortfolioSections />

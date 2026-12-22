@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { AuthBackButton, AuthSurface } from './AuthSurface';
 
 export interface AuthModalProps {
   children: ReactNode;
-  ariaLabel: string;
+  ariaLabel: Localized;
 }
 
 /**
@@ -18,6 +19,7 @@ export interface AuthModalProps {
  */
 export function AuthModal({ children, ariaLabel }: AuthModalProps) {
   const router = useRouter();
+  const { language } = useLocale();
   const { consumeModalOpenedInApp } = useAuthUI();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
@@ -74,7 +76,7 @@ export function AuthModal({ children, ariaLabel }: AuthModalProps) {
         className="auth-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel[language]}
         ref={dialogRef}
         tabIndex={-1}
       >

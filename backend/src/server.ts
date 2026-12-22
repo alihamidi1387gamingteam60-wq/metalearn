@@ -1,20 +1,29 @@
+import { createAdministrationUsers } from './modules/administration/services/users-service.js';
 import 'dotenv/config';
 import { createApp } from './app.js';
+import { createDemoWallet } from './modules/wallet/services/demo-wallet.js';
+import { isDemoWalletEnabled } from './modules/wallet/config/demo-wallet-config.js';
 import { readAppConfig } from './config/env.js';
 import { readTokenLifetimes } from './config/token-lifetimes.js';
 import { createDatabase } from './database/connection.js';
-import { createAuthorization, createPrincipalResolver } from './modules/authorization/authorization.js';
-import { createAccessTokens } from './modules/auth/access-token.js';
-import { createPasswordAuth } from './modules/auth/password-login.js';
-import { createRegistrationService } from './modules/auth/registration-service.js';
-import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
-import { readChallengeKey } from './modules/auth/challenge-code.js';
-import { temporaryPhoneProvider } from './modules/auth/temporary-phone.js';
-import { createPendingContactService } from './modules/auth/pending-contact.js';
-import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/email-verification.js';
+import { createAuthorization, createPrincipalResolver, createAdminPermissionCheck } from './modules/authorization/middleware/authorization.js';
+import { createAccessManagement } from './modules/authorization/services/access-management.js';
+import { createAccessTokens } from './modules/auth/support/access-token.js';
+import { createSessionMetadataWriter } from './modules/auth/repositories/session-metadata.js';
+import { createPasswordChange } from './modules/auth/services/password-change.js';
+import { createSessionManagement } from './modules/auth/services/session-management.js';
+import { createPasswordAuth } from './modules/auth/services/password-login.js';
+import { createAvatarPhotos } from './modules/auth/services/avatar-photo.js';
+import { createProfileWriter } from './modules/auth/repositories/profile-writer.js';
+import { createRegistrationService } from './modules/auth/services/registration-service.js';
+import type { RegistrationDiagnostic } from './modules/auth/support/registration-diagnostic.js';
+import { readChallengeKey } from './modules/auth/support/challenge-code.js';
+import { temporaryPhoneProvider } from './modules/auth/support/temporary-phone.js';
+import { createPendingContactService } from './modules/auth/services/pending-contact.js';
+import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/services/email-verification.js';
 import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
-import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/recovery-service.js';
-import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/google-service.js';
+import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/services/recovery-service.js';
+import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/services/google-service.js';
 
 const config = readAppConfig();
 const lifetimes = readTokenLifetimes();
@@ -59,7 +68,8 @@ const jwtKey = Buffer.from(process.env.JWT_ACCESS_SECRET!, 'base64');
 if (jwtKey.equals(otpKey) || jwtKey.equals(key)) throw new Error('JWT, OTP and rate limit keys must be independent.');
 const { pool } = createDatabase();
 const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
-const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production');
+const avatarPhotos = createAvatarPhotos(pool, key);
+const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production', createAdminPermissionCheck(pool));
 // TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
 const sms = temporaryPhoneProvider;
 const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
@@ -79,6 +89,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

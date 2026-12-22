@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAccessManagement } from '../dist/modules/authorization/services/access-management.js';
+import { DEFAULT_ADMIN_PERMISSIONS } from '../dist/modules/authorization/policies/catalog.js';
+
+const owner = '11111111-1111-4111-8111-111111111111', target = '22222222-2222-4222-8222-222222222222', sessionId = '33333333-3333-4333-8333-333333333333';
+const actor = { userId: owner, sessionId };
+function fakeDatabase() {
+  let state = { ownerActive: true, status: 'active', roles: ['user', 'teacher'], version: null, grants: [], audit: [] }, failAudit = false;
+  return {
+    get state() { return structuredClone(state); }, setOwnerActive(v) { state.ownerActive = v; }, setFailAudit(v) { failAudit = v; },
+    async getConnection() {
+      let draft;
+      return {
+        async beginTransaction() { draft = structuredClone(state); },
+        async commit() { state = draft; }, async rollback() {}, release() {},
+        async execute(sql, args) {
+          if (sql.startsWith('SELECT p.user_id')) return [draft.ownerActive && args[0] === owner && args[1] === sessionId ? [{ id: owner }] : []];
+          if (sql.startsWith('SELECT id, display_name')) return [args[0] === target ? [{ id: target, display_name: 'Test', account_status: draft.status }] : []];
+          if (sql.startsWith('SELECT user_id AS id FROM user_role_assignments')) return [draft.roles.includes('admin') ? [{ id: target }] : []];
+          if (sql.startsWith('SELECT user_id AS id FROM admin_access')) return [draft.version !== null ? [{ id: target }] : []];
+          if (sql.startsWith('SELECT a.version FROM admin_access')) return [draft.version !== null && draft.roles.includes('admin') ? [{ version: draft.version }] : []];
+          if (sql.startsWith('SELECT permission FROM admin_permission_grants')) return [draft.grants.map(permission => ({ permission }))];
+          if (sql.startsWith('INSERT INTO user_role_assignments')) { draft.roles.push('admin'); return [{}]; }
+          if (sql.startsWith('INSERT INTO admin_access')) { draft.version = args[1]; return [{}]; }
+          if (sql.startsWith('INSERT INTO admin_permission_grants')) { draft.grants.push(args[1]); return [{}]; }
+          if (sql.startsWith('DELETE FROM admin_permission_grants')) { draft.grants = []; return [{}]; }
+          if (sql.startsWith('DELETE FROM admin_access')) { draft.version = null; return [{}]; }
+          if (sql.startsWith('DELETE FROM user_role_assignments')) { draft.roles = draft.roles.filter(r => r !== 'admin'); return [{}]; }
+          if (sql.startsWith('UPDATE admin_access')) { draft.version = args[0]; return [{}]; }
+          if (sql.startsWith('INSERT INTO access_audit')) { if (failAudit) throw Error('audit unavailable'); draft.audit.push({ action: args[3], changes: JSON.parse(args[4]), reason: args[5] }); return [{}]; }
+          throw Error(`unexpected SQL ${sql}`);
+        }
+      };
+    }
+  };
+}
+
+test('appointment and versioned updates require confirmation before last-grant removal', async () => {
+  const db = fakeDatabase(), access = createAccessManagement(db);
+  const initial = await access.appoint(actor, target, null);
+  assert.match(initial.version, /^[0-9a-f-]{36}$/); assert.deepEqual(initial.permissions, DEFAULT_ADMIN_PERMISSIONS);
+  assert.ok(db.state.roles.includes('admin')); assert.equal(db.state.audit.length, 1);
+  await assert.rejects(() => access.appoint(actor, target, null), { code: 'CONFLICT' });
+  await assert.rejects(() => access.update(actor, target, initial.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
+  assert.equal(db.state.audit.length, 1);
+  const updated = await access.update(actor, target, initial.version, ['courses:read'], false, 'نیاز کاری');
+  assert.equal(db.state.audit.at(-1).reason, 'نیاز کاری');
+  assert.notEqual(updated.version, initial.version); assert.deepEqual(db.state.grants, ['courses:read']);
+  await assert.rejects(() => access.update(actor, target, initial.version, [], true, null), { code: 'CONFLICT' });
+  assert.equal((await access.update(actor, target, updated.version, [], true, null)), null);
+  assert.deepEqual(db.state.roles, ['user', 'teacher']); assert.deepEqual(db.state.grants, []);
+  assert.equal(db.state.audit.at(-1).action, 'admin_removed');
+  const reassigned = await access.appoint(actor, target, null);
+  assert.notEqual(reassigned.version, initial.version);
+  await assert.rejects(() => access.update(actor, target, initial.version, [], true, null), { code: 'CONFLICT' });
+  await assert.rejects(() => access.update(actor, target, reassigned.version, ['unknown:permission'], false, null), { code: 'BAD_REQUEST' });
+});
+
+test('transaction rechecks owner and rolls back when audit write fails', async () => {
+  const db = fakeDatabase(), access = createAccessManagement(db);
+  db.setOwnerActive(false); await assert.rejects(() => access.appoint(actor, target, null), { code: 'UNAUTHORIZED' });
+  db.setOwnerActive(true); db.setFailAudit(true);
+  await assert.rejects(() => access.appoint(actor, target, null), /audit unavailable/);
+  assert.deepEqual(db.state.roles, ['user', 'teacher']); assert.equal(db.state.version, null); assert.deepEqual(db.state.grants, []);
+});
+
+
+test('admin list is minimal and admin detail independently returns current grants and appointment date', async () => {
+  const appointedAt='2026-12-20T20:29:00.123000'; let query,argumentsUsed,detailQuery,grantCalls=0,exists=true,ownerActive=true;
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},
+    async query(sql,args){query=sql;argumentsUsed=args;return [[{id:target,display_name:'Test',permission_count:1}]]},
+    async execute(sql,args){
+      if(sql.startsWith('SELECT p.user_id'))return [ownerActive?[{id:owner}]:[]];
+      if(sql.startsWith('SELECT u.id, u.display_name, a.version')){detailQuery=sql;assert.deepEqual(args,[target]);return [exists?[{id:target,display_name:'Test',version:sessionId,appointed_at:appointedAt}]:[]]}
+      if(sql.startsWith('SELECT permission FROM admin_permission_grants')){grantCalls++;return [[{permission:'users:read'}]]}
+      throw Error(`unexpected query ${sql}`);
+    }};
+  const access=createAccessManagement({async getConnection(){return conn}});
+  const list=await access.list(actor,7,null);
+  assert.match(query,/COUNT\(\*\)/); assert.doesNotMatch(query,/DATE_FORMAT|a\.version/); assert.deepEqual(argumentsUsed,[null,null,8]);
+  assert.deepEqual(list.items,[{userId:target,displayName:'Test',permissionCount:1}]);assert.equal(grantCalls,0);
+  assert.deepEqual(await access.detail(actor,target),{userId:target,displayName:'Test',version:sessionId,appointedAt,permissions:['users:read']});assert.match(detailQuery,/DATE_FORMAT\(a\.created_at/);assert.equal(grantCalls,1);
+  exists=false;await assert.rejects(access.detail(actor,target),{code:'NOT_FOUND'});ownerActive=false;await assert.rejects(access.detail(actor,target),{code:'UNAUTHORIZED'});
+});
+
+test('audit list is paged and minimal; owner-only detail fetches changes independently', async () => {
+  let active=true,found=true,querySql,queryArgs,detailSql;
+  const now=new Date('2026-12-20T12:00:00.000Z');
+  const item={id:sessionId,action:'account_suspended',createdAt:'2026-12-20T12:00:00.000000'};
+  const detailItem={...item,actorId:owner,targetId:target,actorName:'مالک',targetName:'کاربر'};
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},
+    async query(sql,args){querySql=sql;queryArgs=args;return [[{...item,cursorCreatedAt:now},{...item,id:target,cursorCreatedAt:now}]]},
+    async execute(sql,args){if(sql.startsWith('SELECT p.user_id'))return [active?[{id:owner}]:[]];detailSql=sql;assert.deepEqual(args,[sessionId]);return [found?[{...detailItem,changes:'{"from":"active","to":"suspended"}',reason:null}]:[]]}};
+  const access=createAccessManagement({async getConnection(){return conn}});
+  const page=await access.audit(actor,1,null);
+  assert.deepEqual(queryArgs,[2]);assert.doesNotMatch(querySql,/a\.changes|a\.reason|actor_id|target_id|JOIN users/);assert.match(querySql,/DATE_FORMAT\(a\.created_at/);assert.deepEqual(page.items,[item]);assert.ok(page.nextCursor);
+  await access.audit(actor,1,page.nextCursor);assert.match(querySql,/a\.created_at < \?/);assert.equal(queryArgs.length,4);
+  const detail=await access.auditDetail(actor,sessionId);assert.deepEqual(detail.changes,{from:'active',to:'suspended'});assert.equal(detail.actorName,'مالک');assert.equal(detail.targetName,'کاربر');assert.match(detailSql,/WHERE a\.id=\?/);
+  found=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'NOT_FOUND'});active=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'UNAUTHORIZED'});
+});

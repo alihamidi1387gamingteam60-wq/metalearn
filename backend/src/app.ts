@@ -1,27 +1,42 @@
+import { createAdministrationUserRoutes } from './modules/administration/routes/users-routes.js';
+import type { AdministrationUsers } from './modules/administration/services/users-service.js';
 import express from 'express';
+import { createWalletRoutes } from './modules/wallet/routes/wallet-routes.js';
+import type { DemoWallet } from './modules/wallet/services/demo-wallet.js';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { createCsrfRouter } from './modules/security/csrf.js';
-import { createPasswordRoutes } from './modules/auth/routes.js';
-import type { PasswordAuth } from './modules/auth/password-login.js';
-import { createRegistrationRoutes } from './modules/auth/registration-routes.js';
-import type { RegistrationService } from './modules/auth/registration-service.js';
-import type { RegistrationDiagnostic } from './modules/auth/registration-diagnostic.js';
-import { createPendingContactRoutes } from './modules/auth/pending-contact-routes.js';
-import type { PendingContactService } from './modules/auth/pending-contact.js';
-import { createEmailRoutes } from './modules/auth/email-routes.js';
-import type { EmailVerification } from './modules/auth/email-verification.js';
-import { createRecoveryRoutes } from './modules/auth/recovery-routes.js';
-import type { RecoveryService } from './modules/auth/recovery-service.js';
-import { createGoogleRoutes } from './modules/auth/google-routes.js';
-import type { GoogleService } from './modules/auth/google-service.js';
-import type { Authorization } from './modules/authorization/authorization.js';
-import type { AccessTokens } from './modules/auth/access-token.js';
+import type { SessionMetadataWriter } from './modules/auth/repositories/session-metadata.js';
+import { createPasswordChangeRoutes } from './modules/auth/routes/password-change-routes.js';
+import type { PasswordChange } from './modules/auth/services/password-change.js';
+import { createPasswordRoutes } from './modules/auth/routes/password-routes.js';
+import type { PasswordAuth } from './modules/auth/services/password-login.js';
+import { createRegistrationRoutes } from './modules/auth/routes/registration-routes.js';
+import type { RegistrationService } from './modules/auth/services/registration-service.js';
+import type { RegistrationDiagnostic } from './modules/auth/support/registration-diagnostic.js';
+import { createSessionManagementRoutes } from './modules/auth/routes/session-management-routes.js';
+import type { SessionManagement } from './modules/auth/services/session-management.js';
+import { createPendingContactRoutes } from './modules/auth/routes/pending-contact-routes.js';
+import type { PendingContactService } from './modules/auth/services/pending-contact.js';
+import { createEmailRoutes } from './modules/auth/routes/email-routes.js';
+import type { EmailVerification } from './modules/auth/services/email-verification.js';
+import { createRecoveryRoutes } from './modules/auth/routes/recovery-routes.js';
+import type { RecoveryService } from './modules/auth/services/recovery-service.js';
+import { createGoogleRoutes } from './modules/auth/routes/google-routes.js';
+import type { GoogleService } from './modules/auth/services/google-service.js';
+import type { Authorization } from './modules/authorization/middleware/authorization.js';
+import { createAccessRoutes } from './modules/authorization/routes/access-routes.js';
+import type { AccessManagement } from './modules/authorization/services/access-management.js';
+import type { AccessTokens } from './modules/auth/support/access-token.js';
+import { createProfileRoutes } from './modules/auth/routes/profile-routes.js';
+import type { ProfileWriter } from './modules/auth/repositories/profile-writer.js';
+import { createAvatarPhotoRoutes } from './modules/auth/routes/avatar-photo-routes.js';
+import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -30,15 +45,33 @@ export function createApp(origins: readonly string[], options: { authorization?:
   app.use(express.json({ limit: '16kb' }));
   app.use(cookieParser());
   app.use('/api/v1/auth', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.accessManagement && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.accessManagement && options.authorization) {
+    app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
+    app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
+  }
+  if (options.administrationUsers && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers, options.adminWalletHistory ?? options.demoWallet, options.avatarPhotos));
+  if (options.demoWallet && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.demoWallet && options.authorization) app.use('/api/v1/auth', createWalletRoutes(options.demoWallet, options.authorization));
+  if (options.avatarPhotos && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.avatarPhotos && options.authorization) app.use('/api/v1/auth', createAvatarPhotoRoutes(options.avatarPhotos, options.authorization));
+  if (options.profileWriter && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.profileWriter && options.authorization) app.use('/api/v1/auth', createProfileRoutes(options.profileWriter, options.authorization));
   if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');
   if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
-  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens));
+  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens, options.sessionMetadata));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
-  if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic));
+  if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic, options.sessionMetadata));
+  if (options.passwordChange && (!options.authorization || !options.accessTokens)) throw new Error('Password change requires authorization and access tokens.');
+  if (options.passwordChange && options.authorization && options.accessTokens) app.use('/api/v1/auth', createPasswordChangeRoutes(options.passwordChange, options.authorization, options.secureCookies ?? false, options.accessTokens, options.sessionMetadata));
+  if (options.sessionManagement && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.sessionManagement && options.authorization) app.use('/api/v1/auth', createSessionManagementRoutes(options.sessionManagement, options.authorization));
   if (options.pendingContacts && options.authorization) app.use('/api/v1/auth', createPendingContactRoutes(options.pendingContacts, options.authorization));
   if (options.emailVerification && options.authorization) app.use('/api/v1/auth', createEmailRoutes(options.emailVerification, options.authorization));
   if (options.passwordAuth && options.accessTokens && options.authorization) {
-    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens);
+    const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens, options.authorization, options.sessionMetadata);
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
   }

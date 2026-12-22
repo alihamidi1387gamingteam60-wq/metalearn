@@ -1,12 +1,3 @@
-.hero-welcome {
-  max-width: min(100%, 460px);
-  margin: 0 0 12px;
-  color: var(--accent);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-
 /* Opening copy and statistics. Accent colors follow the selected site theme. */
 .hero-tagline {
   margin: 0 0 10px;

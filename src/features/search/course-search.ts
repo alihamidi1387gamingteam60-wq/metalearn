@@ -116,9 +116,6 @@ export function initCourseSearch(): Cleanup {
 
   function updateLanguage(): void {
     english = root.lang === 'en';
-    input.placeholder = english ? 'Type a course name…' : 'نام دوره را بنویسید…';
-    input.setAttribute('aria-label', english ? 'Search course titles' : 'جستجوی نام دوره‌ها');
-    closeButton.setAttribute('aria-label', english ? 'Close search' : 'بستن جستجو');
     search(input.value);
   }
 

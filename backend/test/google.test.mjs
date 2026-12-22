@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
+import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/services/google-service.js';
 
 const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
 
@@ -141,7 +141,7 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
 });
 
 test('only provider-verified Gmail can become an automatic verified contact', async () => {
-  const { verifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  const { verifiedGoogleGmail } = await import('../dist/modules/auth/services/google-service.js');
   assert.equal(verifiedGoogleGmail('Person@GMAIL.COM', true), 'person@gmail.com');
   assert.equal(verifiedGoogleGmail('person@gmail.com', 1), 'person@gmail.com');
   assert.equal(verifiedGoogleGmail('person@gmail.com', false), null);
@@ -151,7 +151,7 @@ test('only provider-verified Gmail can become an automatic verified contact', as
 });
 
 test('Google Gmail promotion is limited to its own account and never transfers contacts on conflict', async () => {
-  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/services/google-service.js');
   let conflict = false, ownContacts = []; const calls = [];
   const connection = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
     calls.push([sql, args]);
@@ -195,4 +195,32 @@ test('new Google account stores only authoritative verified Gmail and rejects co
   calls.length = 0; conflict = false; row.email = 'person@external.example';
   assert.ok(await service.complete('A'.repeat(43), true));
   assert.equal(calls.some(call => Array.isArray(call) && call[0].startsWith('INSERT INTO user_contacts')), false);
+});
+
+test('Google callback rejects overlong query and masks provider errors', async () => {
+  let calls = 0;
+  const service = {
+    async start() { return null; },
+    async callback() { calls++; throw new Error('private provider details'); },
+    async complete() { return null; }
+  };
+  const server = createApp(['http://localhost:3000'], { accessTokens, google: { service, frontendOrigin: 'http://localhost:3000' } }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+    const limited = await fetch(`${root}/google`, { redirect: 'manual' });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get('referrer-policy'), 'no-referrer');
+    const overlong = await fetch(`${root}/google/callback?state=${'x'.repeat(4100)}`, { redirect: 'manual' });
+    assert.equal(overlong.status, 303); assert.equal(overlong.headers.get('location'), 'http://localhost:3000/login?oauth=error'); assert.equal(calls, 0);
+    const failure = await fetch(`${root}/google/callback?state=test`, { redirect: 'manual' });
+    assert.equal(failure.status, 303); assert.equal(failure.headers.get('location'), 'http://localhost:3000/login?oauth=error'); assert.equal(calls, 1);
+    assert.doesNotMatch(await failure.text(), /private provider details/);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+test('Google callback reports suspended accounts without setting an auth cookie', async () => {
+  const { AccountSuspendedError } = await import('../dist/modules/auth/repositories/session-store.js');
+  const service={async callback(){throw new AccountSuspendedError()}};
+  const server=createApp([],{accessTokens,google:{service,frontendOrigin:'http://localhost:3000'}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{const result=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/auth/google/callback?state=x`,{redirect:'manual'});assert.equal(result.status,303);assert.equal(result.headers.get('location'),'http://localhost:3000/login?oauth=suspended');assert.doesNotMatch(result.headers.get('set-cookie')??'',/metalearn-access=/)}finally{await new Promise(r=>server.close(r))}
 });

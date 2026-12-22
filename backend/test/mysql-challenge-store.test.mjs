@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMysqlChallengeStore } from '../dist/modules/auth/mysql-challenge-store.js';
-import { consumeChallenge } from '../dist/modules/auth/challenge-lifecycle.js';
-import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
+import { createMysqlChallengeStore } from '../dist/modules/auth/repositories/mysql-challenge-store.js';
+import { consumeChallenge } from '../dist/modules/auth/support/challenge-lifecycle.js';
+import { digestChallengeCode } from '../dist/modules/auth/support/challenge-code.js';
 
 const key = Buffer.alloc(32, 9);
 const now = new Date('2026-01-01T00:00:00.000Z');

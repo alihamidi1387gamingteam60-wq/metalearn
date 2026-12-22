@@ -11,7 +11,7 @@ import { AUTH_TEXT } from '@/features/auth/auth.i18n';
 import { authPost } from '@/features/auth/auth-api';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { getPasswordChecks, isPasswordChecklistComplete, validNewPassword, validationMessage } from '@/features/auth/validation';
-import { useLocale } from '@/hooks/use-locale';
+import { useLocale, type Localized } from '@/hooks/use-locale';
 import { AuthField } from './AuthField';
 
 export function ResetPasswordForm() {
@@ -23,7 +23,7 @@ export function ResetPasswordForm() {
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Localized | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
 
@@ -34,13 +34,13 @@ export function ResetPasswordForm() {
     event.preventDefault();
     if (submitting) return;
     if (!isPasswordChecklistComplete(checks)) {
-      setError(AUTH_TEXT.errors.passwordWeak[language]);
+      setError(AUTH_TEXT.errors.passwordWeak);
       return;
     }
-    setError('');
+    setError(null);
     setSubmitting(true);
-    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirmPassword(''); setSucceeded(true); showToast(language === 'fa' ? 'رمز عبور با موفقیت تغییر کرد.' : 'Password changed successfully.', 'success'); }
-    catch { const message = language === 'fa' ? 'درخواست معتبر نیست یا سرویس در دسترس نیست.' : 'The request is invalid or the service is unavailable.'; setError(message); showToast(message, 'error'); }
+    try { await authPost('recovery/reset-password', { newPassword }); clearAuthenticatedUser(); setNewPassword(''); setConfirmPassword(''); setSucceeded(true); showToast({ fa: 'رمز عبور با موفقیت تغییر کرد.', en: 'Password changed successfully.' }, 'success'); }
+    catch { const message = { fa: 'درخواست معتبر نیست یا سرویس در دسترس نیست.', en: 'The request is invalid or the service is unavailable.' }; setError(message); showToast(message, 'error'); }
     finally { setSubmitting(false); }
   }
 
@@ -106,7 +106,7 @@ export function ResetPasswordForm() {
           value={newPassword}
           onChange={value => {
             setNewPassword(value);
-            if (error) setError('');
+            if (error) setError(null);
           }}
           icon="lock"
           required
@@ -123,12 +123,12 @@ export function ResetPasswordForm() {
           value={confirmPassword}
           onChange={value => {
             setConfirmPassword(value);
-            if (error) setError('');
+            if (error) setError(null);
           }}
           icon="lock"
           required
           autoComplete="new-password"
-          error={error}
+          error={error?.[language]}
           disabled={submitting}
         />
         <button className="auth-submit" type="submit" disabled={!canSubmit || submitting} aria-busy={submitting}>

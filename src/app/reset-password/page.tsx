@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { GuestOnly } from '@/features/auth/components/GuestOnly';
 import { AuthPageShell } from '@/features/auth/components/AuthSurface';
 import { ResetPasswordForm } from '@/features/auth/components/ResetPasswordForm';
 
@@ -9,10 +10,10 @@ export const metadata: Metadata = {
 
 export default function ResetPasswordPage() {
   return (
-    <AuthPageShell>
+    <GuestOnly><AuthPageShell>
       <Suspense fallback={null}>
         <ResetPasswordForm />
       </Suspense>
-    </AuthPageShell>
+    </AuthPageShell></GuestOnly>
   );
 }

@@ -1,4 +1,4 @@
-import Joi from 'joi';
+import { emailSchema } from './validators/email-validators.js';
 import { Resend } from 'resend';
 import type { EmailProvider } from './email-provider.js';
 
@@ -8,7 +8,6 @@ type Send = (message: Mail) => Promise<{ data: { id: string } | null; error: unk
 const safeProviderNames = new Set(['validation_error', 'missing_api_key', 'restricted_api_key', 'invalid_api_key', 'invalid_from_address', 'invalid_access', 'invalid_parameter', 'invalid_region', 'missing_required_field', 'monthly_quota_exceeded', 'daily_quota_exceeded', 'rate_limit_exceeded', 'run_quota_exceeded', 'security_error', 'application_error', 'internal_server_error']);
 export type ResendDiagnostic = (name: string, status?: number, detail?: string) => void;
 
-const emailSchema = Joi.string().email({ tlds: { allow: false } }).max(254).required();
 
 export class EmailConfigurationError extends Error {
   constructor() { super('Email provider configuration is missing or invalid.'); this.name = 'EmailConfigurationError'; }

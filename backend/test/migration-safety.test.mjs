@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRetiredConsentTable, checkLegacyOwnerAssignments } from '../dist/database/migration-safety.js';
+import { checkRetiredConsentTable, checkLegacyOwnerAssignments, checkLegacyAdminAssignments } from '../dist/database/migration-safety.js';
 
 test('retired consent table migration refuses to silently discard existing records', async () => {
   let queries = 0;
@@ -19,4 +19,15 @@ test('retired consent table migration refuses to silently discard existing recor
   await checkLegacyOwnerAssignments(db(0), ['user_role_assignments']);
   await assert.rejects(checkLegacyOwnerAssignments(db(1), ['user_role_assignments']), /Migration blocked/);
   await assert.rejects(checkLegacyOwnerAssignments(db(undefined), ['user_role_assignments']), /Migration blocked/);
+});
+
+
+test('legacy admin assignments require review before introducing managed grants', async () => {
+  let calls = 0; const db = count => ({ async query() { calls++; return [[{ count }], []]; } });
+  await checkLegacyAdminAssignments(db(1), []);
+  await checkLegacyAdminAssignments(db(1), ['user_role_assignments', 'admin_access']);
+  assert.equal(calls, 0);
+  await checkLegacyAdminAssignments(db(0), ['user_role_assignments']);
+  await assert.rejects(checkLegacyAdminAssignments(db(1), ['user_role_assignments']), /Migration blocked/);
+  await assert.rejects(checkLegacyAdminAssignments(db(undefined), ['user_role_assignments']), /Migration blocked/);
 });

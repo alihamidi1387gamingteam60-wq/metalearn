@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { Icon } from '@/components/ui/icon/Icon';
 import { HOME_SECTIONS } from '@/config/sections';
-import { AUTH_TEXT } from '@/features/auth/auth.i18n';
+import { AccountMenu } from './AccountMenu';
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 import './nav-scribble.css';
@@ -19,7 +19,7 @@ export function SiteHeader() {
 
   return (
     <header className="site-header">
-      <nav className="nav-shell" aria-label="منوی اصلی">
+      <nav className="nav-shell" aria-label={language === 'fa' ? 'منوی اصلی' : 'Main navigation'}>
         <BrandLogo href="/#home" />
         <button className="mobile-toggle" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="primary-links">
           <span /><span /><span />
@@ -44,10 +44,7 @@ export function SiteHeader() {
             <span className="visually-hidden">{language === 'en' ? 'Shopping cart' : 'سبد خرید'}</span>
           </button>
           {isSignedIn ? (
-            <Link className="auth-button auth-button--link" href="/profile" prefetch={true}>
-              <Icon name="user" />
-              <span>{AUTH_TEXT.profileLink[language]}</span>
-            </Link>
+            <AccountMenu />
           ) : (
             <div className="auth-button">
               <Link className="auth-button__link auth-button__primary" href="/login" prefetch={true} onClick={markModalOpenedInApp}>

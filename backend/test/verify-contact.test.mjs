@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyContact } from '../dist/modules/auth/verify-contact.js';
-import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
+import { verifyContact } from '../dist/modules/auth/services/verify-contact.js';
+import { digestChallengeCode } from '../dist/modules/auth/support/challenge-code.js';
 
 const key = Buffer.alloc(32, 5), now = new Date('2026-01-01T00:00:00Z');
 function setup(type = 'phone', status = 'pending') {

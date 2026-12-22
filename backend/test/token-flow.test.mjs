@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
-import { createAccessTokens } from '../dist/modules/auth/access-token.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
+import { createAccessTokens } from '../dist/modules/auth/support/access-token.js';
 
 const userId = '11111111-1111-4111-8111-111111111111', sessionId = '22222222-2222-4222-8222-222222222222';
 const accessTokens = createAccessTokens(Buffer.alloc(32, 3).toString('base64'));

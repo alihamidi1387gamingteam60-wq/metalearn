@@ -1,0 +1,10 @@
+.sign-out-confirm { width:min(420px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; margin:auto; padding:28px 24px; border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line)); border-radius:20px; color:var(--text); text-align:center; background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 7%,var(--page-bg)),var(--page-bg) 65%); box-shadow:0 20px 80px #0009; }
+.sign-out-confirm::backdrop { background:#000a; }
+.sign-out-confirm__icon { display:grid; place-items:center; width:48px; height:48px; margin:0 auto 16px; border:1px solid color-mix(in srgb,var(--accent) 24%,transparent); border-radius:15px; color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent); font-size:26px; }
+.sign-out-confirm h2 { margin:0; font-size:16px; line-height:1.8; }
+.sign-out-confirm p { margin:10px 0 22px; font-size:12px; line-height:2; color:var(--muted); }
+.sign-out-confirm__actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; }
+.sign-out-confirm__actions button { min-width:110px; min-height:42px; border:1px solid var(--line); border-radius:11px; padding:9px 16px; color:var(--text); background:transparent; cursor:pointer; }
+.sign-out-confirm__actions .sign-out-confirm__submit { border-color:var(--accent); background:var(--accent); color:var(--page-bg); font-weight:700; }
+.sign-out-confirm__actions button:disabled { opacity:.5; cursor:not-allowed; }
+.sign-out-confirm__actions button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

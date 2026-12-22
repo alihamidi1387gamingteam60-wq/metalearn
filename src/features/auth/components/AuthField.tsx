@@ -24,6 +24,7 @@ export interface AuthFieldProps {
   validate?: (value: string) => string | undefined;
   disabled?: boolean;
   maxLength?: number;
+  showLabel?: boolean;
 }
 
 /**
@@ -47,7 +48,8 @@ export function AuthField({
   error,
   validate,
   disabled = false,
-  maxLength
+  maxLength,
+  showLabel = false
 }: AuthFieldProps) {
   const { language } = useLocale();
   const [visible, setVisible] = useState(false);
@@ -64,7 +66,7 @@ export function AuthField({
 
   return (
     <div className={displayedError ? 'auth-field auth-field--invalid' : 'auth-field'}>
-      <label className="visually-hidden" htmlFor={id}>
+      <label className={showLabel ? "auth-field__label" : "visually-hidden"} htmlFor={id}>
         {label}
         {optional ? ` (${AUTH_TEXT.optional[language]})` : required ? ` (${AUTH_TEXT.required[language]})` : ''}
       </label>

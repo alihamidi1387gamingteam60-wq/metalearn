@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { restartExpiredRegistration } from '../dist/modules/auth/restart-registration.js';
+import { restartExpiredRegistration } from '../dist/modules/auth/services/restart-registration.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const input = { fullName: 'Test User', phone: '09121234567', password: 'Long valid passphrase 1', confirmPassword: 'Long valid passphrase 1', termsAccepted: true };

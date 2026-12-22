@@ -71,6 +71,48 @@
       "when": 1797833231411,
       "tag": "0009_new_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797868643002,
+      "tag": "0010_odd_random",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797872520946,
+      "tag": "0011_petite_nextwave",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797873177514,
+      "tag": "0012_clever_forge",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1797916289085,
+      "tag": "0013_clear_vulture",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1797919600935,
+      "tag": "0014_wet_smiling_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1797921988315,
+      "tag": "0015_brainy_valeria_richards",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSession } from '../dist/modules/auth/session-store.js';
+import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSession } from '../dist/modules/auth/repositories/session-store.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const token = 'A'.repeat(43);
@@ -54,13 +54,20 @@ test('logout-all revokes only the current valid account sessions', async () => {
 
 test('session profile returns only the authenticated user and contact verification state', async () => {
   const token = 'C'.repeat(43);
-  const pool = { async execute(sql, args) { assert.match(sql, /r\.token_hash = \?/); assert.equal(Buffer.isBuffer(args[0]), true); return [[{ id: 'u', display_name: 'User', email: 'person@example.test', phone: null, email_verified: 0, phone_verified: null }], []]; } };
+  const pool = { async execute(sql, args) { assert.match(sql, /r\.token_hash = \?/); assert.match(sql, /DATE_FORMAT\(u\.created_at/); assert.equal(Buffer.isBuffer(args[0]), true); return [[{ id: 'u', display_name: 'User', created_at: '2026-12-20T20:29:00.123000', avatar_id: 3, email: 'person@example.test', phone: null, email_verified: 0, phone_verified: null }], []]; } };
   const user = await readSession(pool, token, now);
-  assert.deepEqual(user, { id: 'u', displayName: 'User', email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
+  assert.deepEqual(user, { createdAt: '2026-12-20T20:29:00.123000', id: 'u', displayName: 'User', avatarId: 3, avatarPhotoKey: null, email: 'person@example.test', phone: null, emailVerified: false, phoneVerified: false });
+});
+
+test('access session includes the account creation wall-clock value', async () => {
+  const { readAccessSession } = await import('../dist/modules/auth/repositories/session-store.js');
+  const createdAt = '2026-12-20T20:29:00.123000';
+  const pool = { async execute(sql) { assert.match(sql, /DATE_FORMAT\(u\.created_at/); return [[{ id:'u', display_name:'User', created_at:createdAt }], []]; } };
+  assert.equal((await readAccessSession(pool, 's', 'u', now)).createdAt, createdAt);
 });
 
 test('access session lookup binds subject and active server session', async () => {
-  const { readAccessSession } = await import('../dist/modules/auth/session-store.js');
+  const { readAccessSession } = await import('../dist/modules/auth/repositories/session-store.js');
   let query, params;
   const pool = { async execute(sql, args) { query = sql; params = args; return [[], []]; } };
   assert.equal(await readAccessSession(pool, 's', 'u', now), null);
@@ -78,7 +85,7 @@ test('inactive refresh family expires and is revoked', async () => {
 });
 
 test('configured session and idle lifetimes apply to password, Google and registration', async () => {
-  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/session-store.js');
+  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/repositories/session-store.js');
   const lifetimes = { accessSeconds: 10, sessionSeconds: 120, refreshIdleSeconds: 30 };
   for (const issue of [
     (pool) => issueSession(pool, 'user-id', now, { contactId: 'contact-id', passwordHash: 'hash' }, lifetimes),

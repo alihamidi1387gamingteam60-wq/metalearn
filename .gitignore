@@ -21,3 +21,8 @@ coverage/
 # os / editor
 .DS_Store
 Thumbs.db
+
+# User-uploaded files are private runtime data
+backend/uploads/
+# Legacy development upload path; never add private photos to Git.
+backend/src/uploads/

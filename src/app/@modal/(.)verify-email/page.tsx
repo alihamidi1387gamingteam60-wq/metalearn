@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function VerifyEmailModalPage() {
   return (
-    <AuthModal ariaLabel="تایید ایمیل">
+    <AuthModal ariaLabel={{ fa: 'تایید ایمیل', en: 'Verify email' }}>
       <Suspense fallback={null}>
         <VerifyEmailView />
       </Suspense>

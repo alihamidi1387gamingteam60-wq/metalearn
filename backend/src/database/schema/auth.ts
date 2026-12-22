@@ -7,9 +7,10 @@ const updated = () => datetime('updated_at', { fsp: 3 }).notNull().default(sql`C
 
 export const users = mysqlTable('users', {
   id: id('id').primaryKey(), displayName: varchar('display_name', { length: 120 }).notNull(),
+  avatarId: int('avatar_id'), avatarPhotoKey: char('avatar_photo_key', { length: 36 }),
   accountStatus: mysqlEnum('account_status', ['pending', 'active', 'suspended', 'deleted']).notNull().default('pending'),
   onboardingCompletedAt: datetime('onboarding_completed_at', { fsp: 3 }), createdAt: created(), updatedAt: updated()
-});
+}, t => [index('users_display_name_id_idx').on(t.displayName, t.id), index('users_created_at_id_idx').on(t.createdAt, t.id)]);
 export const userContacts = mysqlTable('user_contacts', {
   id: id('id').primaryKey(), userId: id('user_id').notNull().references(() => users.id),
   type: mysqlEnum('type', ['email', 'phone']).notNull(), value: varchar('value', { length: 254 }).notNull(),

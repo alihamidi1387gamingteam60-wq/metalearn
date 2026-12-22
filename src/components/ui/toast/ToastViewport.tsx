@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { ToastMessage } from './toast';
+import { isToastText, type ToastMessage } from './toast';
 import { Toast } from './Toast';
 import './toast.css';
 
@@ -15,7 +15,7 @@ export function ToastViewport() {
     const active = timers.current;
     const receive = (event: Event) => {
       const detail = (event as CustomEvent<ToastMessage>).detail;
-      if (!detail || typeof detail.message !== 'string' || !detail.message.trim() || !['success', 'error', 'info'].includes(detail.kind)) return;
+      if (!detail || !isToastText(detail.message) || !['success', 'error', 'info'].includes(detail.kind)) return;
       const id = ++sequence.current;
       setMessages(previous => [...previous.slice(-3), { id, message: detail.message, kind: detail.kind }]);
       active.set(id, setTimeout(() => { active.delete(id); setMessages(previous => previous.filter(item => item.id !== id)); }, 8000));

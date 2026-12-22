@@ -732,3 +732,9 @@ html[dir='rtl'] .auth-field__input[dir='ltr']:placeholder-shown {
   color: var(--muted);
   font-size: .85em;
 }
+
+/* Session hydration is shared by full-page and intercepted guest-only routes. */
+.auth-guest-status { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--page-bg) 94%, transparent); }
+.auth-guest-status__card { width: min(100%, 360px); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--page-bg); color: var(--text); text-align: center; }
+.auth-guest-status__card p { margin: 0; line-height: 1.8; }
+.auth-guest-status__actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }

@@ -1,13 +1,18 @@
+'use client';
+
 import Link from 'next/link';
+import { useLocale } from '@/hooks/use-locale';
 
 export default function NotFound() {
+  const { language } = useLocale();
+  const fa = language === 'fa';
   return (
     <main className="route-status">
       <div className="route-status__card">
-        <h1 className="route-status__title">صفحه پیدا نشد</h1>
-        <p className="route-status__text">آدرس مورد نظر در دسترس نیست.</p>
+        <h1 className="route-status__title">{fa ? 'صفحه پیدا نشد' : 'Page not found'}</h1>
+        <p className="route-status__text">{fa ? 'آدرس مورد نظر در دسترس نیست.' : 'The requested page is unavailable.'}</p>
         <Link className="route-status__action" href="/">
-          بازگشت به صفحه اصلی
+          {fa ? 'بازگشت به صفحه اصلی' : 'Back to home'}
         </Link>
       </div>
     </main>

@@ -1,0 +1,14 @@
+'use client';
+
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
+
+/** Shared, keyboard-accessible account row. Optional actions remain independent of row selection. */
+export function AccountRow({ name, subtitle, label, actions, href }: { name:string; subtitle:ReactNode; label:string; actions?:ReactNode; href:string }) {
+  return <article className="users-row">
+    <Link className="users-row__link" prefetch={false} href={href} aria-label={label} />
+    <div className="users-identity"><span className="users-avatar" aria-hidden="true"><DashboardIcon name="user" /></span><div className="users-identity__text"><strong dir="auto">{name}</strong>{subtitle}</div></div>
+    {actions && <div className="users-actions">{actions}</div>}
+  </article>;
+}
