@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
 import { createAvatarPhotos } from '../dist/modules/auth/services/avatar-photo.js';
 import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
@@ -108,6 +109,24 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('demo wallet serializes concurrent credits, deduplicates retries, and scopes history', async () => {
+      const user = randomUUID(), other = randomUUID(), session = randomUUID(), now = new Date();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Demo wallet','active'),(?,'Other user','active')", [user,other]);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)", [session,user,now,new Date(now.getTime()+60000)]);
+      const wallet = createDemoWallet(pool), key = randomUUID();
+      const same = await Promise.all(Array.from({length: 6}, () => wallet.topUp(user,session,key,50000)));
+      assert.equal(same.filter(item => item.status === 'ok' && !item.replayed).length, 1);
+      assert.equal(same.filter(item => item.status === 'ok' && item.replayed).length, 5);
+      assert.equal((await wallet.topUp(user,session,key,60000)).status,'conflict');
+      const credits = await Promise.all(Array.from({length: 6}, () => wallet.topUp(user,session,randomUUID(),10000)));
+      assert.ok(credits.every(item => item.status === 'ok'));
+      const history = await wallet.read(user,null,3);
+      assert.equal(history.balance,110000); assert.equal(history.entries.length,3); assert.ok(history.nextCursor);
+      assert.equal((await wallet.read(user,history.nextCursor,20)).entries.length,4);
+      assert.equal((await wallet.read(other,null,20)).balance,0);
+      await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?", [session]);
+      assert.equal((await wallet.topUp(user,session,randomUUID(),10000)).status,'unauthorized');
     });
     await t.test('profile changes affect only the authenticated active account', async () => {
       const user = randomUUID(), other = randomUUID(), session = randomUUID(), now = new Date();

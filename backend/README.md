@@ -78,3 +78,7 @@ An authenticated user with a recent session can request a mailbox proof whether 
 After a valid proof the server checks ownership again under a transaction. An address already held by another account is not transferred or merged; only then is the conflict reported. Existing address normalization and database uniqueness policy remain unchanged. No migration is included. Test both new and occupied addresses with accounts and mailboxes you control; production delivery, timing and database concurrency require separate verification against the actual environment.
 
 When a contact-add request needs recent authentication, the profile can ask for the current account password without signing the user out. The reauthentication endpoint uses the existing login rate limits and only installs the new session cookies if the credentials resolve to the same authenticated user. The original session remains active under the normal session policy. Accounts without a password must sign in again using their existing sign-in method. Reauthentication does not verify the newly proposed email; its separate code remains required.
+
+### Development-only demo wallet
+
+The wallet page uses isolated test credit, not real money; it is disabled unless `NODE_ENV=development` and `DEMO_WALLET_ENABLED=true`. Review the pending migration and setup, security limits and remaining real-money work in [`docs/architecture/DEMO_WALLET_FA.md`](../docs/architecture/DEMO_WALLET_FA.md). No real migration is run by normal tests.

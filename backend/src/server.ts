@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app.js';
+import { createDemoWallet } from './modules/wallet/services/demo-wallet.js';
+import { isDemoWalletEnabled } from './modules/wallet/config/demo-wallet-config.js';
 import { readAppConfig } from './config/env.js';
 import { readTokenLifetimes } from './config/token-lifetimes.js';
 import { createDatabase } from './database/connection.js';
@@ -85,6 +87,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos: createAvatarPhotos(pool, key), profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos: createAvatarPhotos(pool, key), profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

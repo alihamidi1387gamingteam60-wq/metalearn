@@ -15,7 +15,7 @@ const navigation: { icon: DashboardIconName; fa: string; en: string; href?: stri
   { icon: 'home', fa: 'خانه', en: 'Home', href: '/dashboard' },
   { icon: 'book', fa: 'دوره‌های من', en: 'My courses', href: '/dashboard/courses' },
   { icon: 'map', fa: 'رودمپ‌های من', en: 'My roadmaps' },
-  { icon: 'wallet', fa: 'کیف پول من', en: 'My wallet' },
+  { icon: 'wallet', fa: 'کیف پول من', en: 'My wallet', href: '/dashboard/wallet' },
   { icon: 'orders', fa: 'سفارش‌های من', en: 'My orders' },
   { icon: 'ticket', fa: 'تیکت‌های من', en: 'My tickets', href: '/dashboard/tickets' },
   { icon: 'user', fa: 'پروفایل', en: 'Profile', href: '/dashboard/profile' },
