@@ -20,10 +20,24 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
     return value ? [`${name}=${encodeURIComponent(value)}`] : [];
   }).join('; ');
   let status: number;
+  let staffPermissions: string[] | null = null;
   try {
     const response = await fetch(new URL('/api/v1/access/catalog', origin), { headers: { cookie }, cache: 'no-store', signal: AbortSignal.timeout(5000), redirect: 'error' });
     status = [200, 401, 403].includes(response.status) ? response.status : 503;
+    if (status === 403) {
+      const staff = await fetch(new URL('/api/v1/access/me', origin), { headers: { cookie }, cache: 'no-store', signal: AbortSignal.timeout(5000), redirect: 'error' });
+      if (staff.ok) {
+        const body: unknown = await staff.json();
+        const data = (body as {data?:{roles?:unknown;adminPermissions?:unknown}} | null)?.data;
+        if (Array.isArray(data?.roles) && data.roles.includes('admin') && Array.isArray(data.adminPermissions) && data.adminPermissions.every(p => typeof p === 'string')) {
+          staffPermissions=data.adminPermissions;
+          status=200;
+        }
+      } else if (staff.status===401) status=401;
+      else if (staff.status!==403) status=503;
+    }
   } catch { status = 503; }
   if (status !== 200) return <AdminGate status={status} />;
-  return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} />;
+  if (staffPermissions && tab !== 'users') return <AdminGate status={403} />;
+  return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} staffPermissions={staffPermissions ?? undefined} />;
 }

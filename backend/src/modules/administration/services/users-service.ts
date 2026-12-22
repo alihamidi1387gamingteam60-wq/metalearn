@@ -32,6 +32,43 @@ export function createAdministrationUsers(pool: Pool, photos?: Pick<AvatarPhotos
         nextCursor: rows.length > USER_PAGE_SIZE ? `${page[USER_PAGE_SIZE - 1].cursorCreatedAt}|${page[USER_PAGE_SIZE - 1].id}` : null
       };
     },
+    // Scoped admin reads deliberately return no contacts, avatar key or financial information.
+    // Membership, session and grant are checked again in the data query, not only in middleware.
+    async staffList(actor: { userId:string; sessionId:string }, query:string, after:string|null) {
+      const prefix=query.replace(/[\\%_]/g, '\\$&') + '%';
+      const [cursorTime,cursorId]=after ? after.split('|') : [null,null];
+      const [rows]=await pool.query<UserRow[]>(`SELECT u.id, u.display_name AS displayName, u.account_status AS status,
+        EXISTS(SELECT 1 FROM user_role_assignments teacher WHERE teacher.user_id=u.id AND teacher.role_id='teacher') AS isTeacher,
+        LEFT(DATE_FORMAT(u.created_at, '%Y-%m-%d %H:%i:%s.%f'),23) AS cursorCreatedAt
+        FROM users u WHERE
+        NOT EXISTS (SELECT 1 FROM platform_owner target_owner WHERE target_owner.user_id=u.id)
+        AND NOT EXISTS (SELECT 1 FROM user_role_assignments target_admin WHERE target_admin.user_id=u.id AND target_admin.role_id='admin')
+        AND EXISTS (SELECT 1 FROM users actor JOIN auth_sessions s ON s.user_id=actor.id
+          JOIN user_role_assignments r ON r.user_id=actor.id AND r.role_id='admin'
+          JOIN admin_permission_grants g ON g.user_id=actor.id AND g.permission='users:read'
+          WHERE actor.id=? AND actor.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3))
+        AND (? IS NULL OR u.created_at < ? OR (u.created_at = ? AND u.id < ?))
+        AND (? = '' OR u.display_name LIKE ?)
+        ORDER BY u.created_at DESC, u.id DESC LIMIT ${USER_PAGE_SIZE + 1}`,
+        [actor.userId,actor.sessionId,cursorTime,cursorTime,cursorTime,cursorId,query,prefix]);
+      const page=rows.slice(0,USER_PAGE_SIZE);
+      return {items:page.map(row=>({id:row.id,displayName:row.displayName,status:row.status,isTeacher:!!row.isTeacher})),
+        nextCursor:rows.length>USER_PAGE_SIZE?`${page[USER_PAGE_SIZE-1].cursorCreatedAt}|${page[USER_PAGE_SIZE-1].id}`:null};
+    },
+    async staffDetail(actor:{userId:string;sessionId:string}, id:string) {
+      const [rows]=await pool.execute<UserRow[]>(`SELECT u.id, u.display_name AS displayName, u.account_status AS status,
+        EXISTS(SELECT 1 FROM user_role_assignments teacher WHERE teacher.user_id=u.id AND teacher.role_id='teacher') AS isTeacher,
+        DATE_FORMAT(u.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt
+        FROM users u WHERE u.id=?
+        AND NOT EXISTS (SELECT 1 FROM platform_owner target_owner WHERE target_owner.user_id=u.id)
+        AND NOT EXISTS (SELECT 1 FROM user_role_assignments target_admin WHERE target_admin.user_id=u.id AND target_admin.role_id='admin')
+        AND EXISTS (SELECT 1 FROM users actor JOIN auth_sessions s ON s.user_id=actor.id
+          JOIN user_role_assignments r ON r.user_id=actor.id AND r.role_id='admin'
+          JOIN admin_permission_grants g ON g.user_id=actor.id AND g.permission='users:read'
+          WHERE actor.id=? AND actor.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3))`,
+        [id,actor.userId,actor.sessionId]);
+      const row=rows[0];return row?{id:row.id,displayName:row.displayName,status:row.status,createdAt:row.createdAt,isTeacher:!!row.isTeacher}:null;
+    },
     async setStatus(actor: { userId: string; sessionId: string }, id: string, expected: 'active' | 'suspended', name: string) {
       const conn = await pool.getConnection();
       try {

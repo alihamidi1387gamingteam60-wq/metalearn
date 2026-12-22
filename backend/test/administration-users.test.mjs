@@ -115,3 +115,30 @@ test('current owner-only endpoints fail closed for an admin even with grants and
     assert.deepEqual(invoked,[]);
   } finally { await new Promise(resolve=>server.close(resolve)); }
 });
+
+test('scoped admin directory binds name search and rechecks role, grant, session and target visibility in SQL', async () => {
+  const queries=[];const timestamp='2026-12-20 20:29:00.123';
+  const pool={async query(sql,args){queries.push({sql,args});return [[{id,displayName:'Visible',status:'active',isTeacher:1,cursorCreatedAt:timestamp,email:'secret',avatarPhotoKey:'private'}]]},
+    async execute(sql,args){queries.push({sql,args});return [[{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:0,email:'secret'}]]}};
+  const users=createAdministrationUsers(pool),actor={userId:id,sessionId:id};
+  const page=await users.staffList(actor,'a%_',null);
+  assert.deepEqual(page.items,[{id,displayName:'Visible',status:'active',isTeacher:true}]);
+  assert.equal(queries[0].args.at(-1),'a\\%\\_%');
+  for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/target_admin/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.doesNotMatch(sql,/user_contacts|avatar_photo_key|demo_wallet_entries/)}
+  const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:false});
+  assert.match(queries[1].sql,/target_owner/);assert.match(queries[1].sql,/target_admin/);assert.match(queries[1].sql,/g\.permission='users:read'/);assert.doesNotMatch(queries[1].sql,/user_contacts|avatar_photo_key|demo_wallet_entries/);
+  assert.deepEqual(queries[1].args,[id,id,id]);
+});
+
+test('admin directory requires live admin role and users:read on every request', async () => {
+  let roles=['user','admin'],grant=false; const calls=[];
+  const authorization=createAuthorization(async token=>token==='valid'?{user:{id},sessionId:id,roles,expiresAt:new Date(Date.now()+60000)}:null,false,async(_id,permission)=>permission==='users:read'&&grant);
+  const administrationUsers={async staffList(...args){calls.push(args);return {items:[],nextCursor:null}},async staffDetail(...args){calls.push(args);return null}};
+  const server=createApp([],{authorization,administrationUsers}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{const base=`http://127.0.0.1:${server.address().port}/api/v1/admin/staff/users`,headers={Cookie:'metalearn-access=valid'};
+    assert.equal((await fetch(base)).status,401);assert.equal((await fetch(base,{headers})).status,403);
+    grant=true;assert.equal((await fetch(base+'?q=ali',{headers})).status,200);assert.deepEqual(calls[0],[{userId:id,sessionId:id},'ali',null]);
+    assert.equal((await fetch(base+'/bad',{headers})).status,400);assert.equal((await fetch(base+'/'+id,{headers})).status,404);
+    roles=['user'];assert.equal((await fetch(base,{headers})).status,403);roles=['user','admin'];grant=false;assert.equal((await fetch(base,{headers})).status,403);
+  } finally {await new Promise(r=>server.close(r))}
+});

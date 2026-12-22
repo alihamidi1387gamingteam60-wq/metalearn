@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
+import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
 import { createAvatarPhotos } from '../dist/modules/auth/services/avatar-photo.js';
 import mysql from 'mysql2/promise';
@@ -119,6 +120,26 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
       await assert.rejects(access.detail({ userId: target, sessionId: actor.sessionId }, target), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('scoped admin directory hides privileged accounts and immediately rechecks role, grant and session', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[ownerSession]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const staff=randomUUID(), staffSession=randomUUID(), ordinary=randomUUID(), otherAdmin=randomUUID();
+      for(const [id,name] of [[staff,'Scoped Admin'],[ordinary,'Scoped Ordinary'],[otherAdmin,'Scoped Other Admin']])
+        await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,?,'active')",[id,name]);
+      const access=createAccessManagement(pool),ownerActor={userId:owner.user_id,sessionId:ownerSession.id};
+      await access.appoint(ownerActor,staff,null);await access.appoint(ownerActor,otherAdmin,null);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[staffSession,staff,new Date(),new Date(Date.now()+3600000)]);
+      const users=createAdministrationUsers(pool),actor={userId:staff,sessionId:staffSession};
+      const result=await users.staffList(actor,'Scoped',null);
+      assert.ok(result.items.some(item=>item.id===ordinary));assert.ok(!result.items.some(item=>item.id===staff||item.id===otherAdmin||item.id===owner.user_id));
+      assert.equal(await users.staffDetail(actor,owner.user_id),null);assert.equal(await users.staffDetail(actor,otherAdmin),null);
+      assert.equal((await users.staffDetail(actor,ordinary)).displayName,'Scoped Ordinary');
+      await pool.execute("DELETE FROM admin_permission_grants WHERE user_id=? AND permission='users:read'",[staff]);
+      assert.equal((await users.staffList(actor,'Scoped',null)).items.length,0);assert.equal(await users.staffDetail(actor,ordinary),null);
+      await pool.execute("INSERT INTO admin_permission_grants (user_id,permission) VALUES (?,'users:read')",[staff]);
+      await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?",[staffSession]);
+      assert.equal((await users.staffList(actor,'Scoped',null)).items.length,0);assert.equal(await users.staffDetail(actor,ordinary),null);
     });
     await t.test('permanent deletion removes only the target and all current linked data', async () => {
       const [[owner]] = await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
