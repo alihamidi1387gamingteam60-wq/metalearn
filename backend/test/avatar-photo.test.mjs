@@ -226,3 +226,9 @@ test('avatar storage uses the same backend directory in source and build, with s
     assert.equal(await photos.read('22222222-2222-4222-8222-222222222222'), null);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+test('photo removal validates keys and idempotently removes current and legacy copies', async () => {
+  const root=await mkdtemp(join(tmpdir(),'metalearn-photo-delete-'));const a=join(root,'current'),b=join(root,'legacy');const key='33333333-3333-4333-8333-333333333333';
+  try {await mkdir(a);await mkdir(b);await writeFile(join(a,`${key}.webp`),'one');await writeFile(join(b,`${key}.webp`),'two');
+    const photos=createAvatarPhotos({},Buffer.alloc(32,2),a,[b]);await assert.rejects(photos.remove('../other'),InvalidPhotoError);await photos.remove(key);assert.deepEqual(await readdir(a),[]);assert.deepEqual(await readdir(b),[]);await photos.remove(key);
+  } finally {await rm(root,{recursive:true,force:true})}
+});

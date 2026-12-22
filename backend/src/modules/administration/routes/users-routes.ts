@@ -10,6 +10,7 @@ export function createAdministrationUserRoutes(authorization: Authorization, use
   router.use(authorization.requireOwner());
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.get('/users', controller.list);
+  router.delete('/users/:id', controller.remove);
   router.put('/users/:id/status', controller.status);
   router.get('/users/:id/photo', controller.photo);
   router.get('/users/:id/wallet', controller.wallet);

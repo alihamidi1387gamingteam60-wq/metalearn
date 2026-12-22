@@ -5,10 +5,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
 import { createAvatarPhotos } from '../dist/modules/auth/services/avatar-photo.js';
 import mysql from 'mysql2/promise';
@@ -109,6 +110,43 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(access.update(actor, target, latest.version, [], true, null), { code: 'CONFLICT' });
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('permanent deletion removes only the target and all current linked data', async () => {
+      const [[owner]] = await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[ownerSession]] = await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1", [owner.user_id]);
+      const actor={userId:owner.user_id,sessionId:ownerSession.id}, target=randomUUID(), other=randomUUID(), contact=randomUUID(), challenge=randomUUID(), subject=Buffer.from(`subject-${randomUUID()}`), photo=randomUUID(), now=new Date();
+      const directory=await mkdtemp(join(tmpdir(),'metalearn-erasure-integration-'));
+      try {
+        await pool.execute("INSERT INTO users (id,display_name,account_status,avatar_photo_key) VALUES (?, 'Deletion target', 'active', ?)",[target,photo]);
+        await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?, 'Other account', 'active')",[other]);
+        await pool.execute("INSERT INTO user_role_assignments (user_id,role_id) VALUES (?, 'user'), (?, 'user')",[target,other]);
+        await pool.execute("INSERT INTO user_contacts (id,user_id,type,value,normalized_value,verified_at) VALUES (?,?,'phone','synthetic',?,?)",[contact,target,Buffer.from(`delete-${target}`),now]);
+        await pool.execute('INSERT INTO password_credentials (id,user_id,password_hash,password_changed_at) VALUES (?,?,?,?)',[randomUUID(),target,'test-hash',now]);
+        await pool.execute("INSERT INTO external_identities (id,user_id,provider,provider_subject) VALUES (?,?,'google',?)",[randomUUID(),target,subject]);
+        await pool.execute('INSERT INTO google_pending_registrations (token_hash,subject,display_name,expires_at) VALUES (?,?,?,?)',[Buffer.alloc(32,101),subject,'Pending',new Date(Date.now()+600000)]);
+        await pool.execute("INSERT INTO auth_challenges (id,user_id,contact_id,purpose,code_digest,expires_at,max_attempts) VALUES (?,?,?,'phone_verification',?,?,5)",[challenge,target,contact,Buffer.alloc(32,2),new Date(Date.now()+600000)]);
+        await pool.execute('INSERT INTO registration_flows (token_hash,user_id,contact_id,challenge_id,expires_at) VALUES (?,?,?,?,?)',[Buffer.alloc(32,102),target,contact,challenge,new Date(Date.now()+600000)]);
+        await pool.execute('INSERT INTO recovery_flows (token_hash,user_id,contact_id,challenge_id,expires_at) VALUES (?,?,?,?,?)',[Buffer.alloc(32,103),target,contact,challenge,new Date(Date.now()+600000)]);
+        await pool.execute('INSERT INTO password_reset_grants (token_hash,user_id,expires_at) VALUES (?,?,?)',[Buffer.alloc(32,104),target,new Date(Date.now()+600000)]);
+        await pool.execute("INSERT INTO pending_contacts (id,user_id,type,value,normalized_value,code_digest,expires_at) VALUES (?,?,'email','pending',?,?,?)",[randomUUID(),target,Buffer.from(`pending-${target}`),Buffer.alloc(32,5),new Date(Date.now()+600000)]);
+        await pool.execute("INSERT INTO security_notifications (id,user_id,event,available_at) VALUES (?,?,'password_changed',?)",[randomUUID(),target,now]);
+        await pool.execute('INSERT INTO demo_wallet_entries (user_id,request_id,amount_toman,balance_after_toman) VALUES (?,?,10000,10000)',[target,randomUUID()]);
+        const targetSession=await issueSession(pool,target,now,{contactId:contact,passwordHash:'test-hash'});
+        await createAccessManagement(pool).appoint(actor,target,null);
+        await writeFile(join(directory,`${photo}.webp`),'photo');
+        const photos=createAvatarPhotos(pool,Buffer.alloc(32,7),directory), remove=createUserDeletion(pool,photos);
+        assert.equal(await remove(actor,owner.user_id,'anything'),'conflict');
+        assert.equal(await remove(actor,target,'wrong'),'conflict');
+        assert.equal(await remove(actor,target,'Deletion target'),'ok');
+        for(const table of ['users','user_contacts','password_credentials','external_identities','user_role_assignments','auth_sessions','auth_challenges','registration_flows','recovery_flows','password_reset_grants','pending_contacts','security_notifications','admin_access','admin_permission_grants','demo_wallet_entries']) {
+          const column=table==='users'?'id':'user_id';
+          const [rows]=await pool.execute(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column}=?`,[target]);assert.equal(Number(rows[0].n),0,table);
+        }
+        const [[remainingAudit]]=await pool.execute('SELECT COUNT(*) AS n FROM access_audit WHERE actor_id=? OR target_id=?',[target,target]);assert.equal(Number(remainingAudit.n),0);
+        const [[pendingGoogle]]=await pool.execute('SELECT COUNT(*) AS n FROM google_pending_registrations WHERE subject=?',[subject]);assert.equal(Number(pendingGoogle.n),0);
+        const [[otherUser]]=await pool.execute('SELECT COUNT(*) AS n FROM users WHERE id=?',[other]);assert.equal(Number(otherUser.n),1);
+        assert.equal(await rotateSession(pool,targetSession.token,new Date()),null);assert.equal(await photos.read(photo),null);
+      } finally { await rm(directory,{recursive:true,force:true}); }
     });
     await t.test('demo wallet serializes concurrent credits, deduplicates retries, and scopes history', async () => {
       const user = randomUUID(), other = randomUUID(), session = randomUUID(), now = new Date();

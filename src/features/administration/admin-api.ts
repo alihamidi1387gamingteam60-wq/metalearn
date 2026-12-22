@@ -14,12 +14,15 @@ export async function adminGet<T>(path: string): Promise<T> {
 }
 
 /** Privileged writes require CSRF and are never replayed automatically. */
-export async function adminPut<T>(path: string, body: unknown): Promise<T> {
+async function adminWrite<T>(path: string, method:'PUT'|'DELETE', body: unknown): Promise<T> {
   const csrf = await fetch('/api/v1/admin/csrf', { credentials:'same-origin', cache:'no-store' });
   if (!csrf.ok) throw new AuthApiError(csrf.status, 'csrf');
   const token: unknown = (await csrf.json())?.data?.csrfToken;
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new AuthApiError(0, 'csrf');
-  const response = await fetch(`/api/v1/admin/${path}`, { method:'PUT', credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json','X-CSRF-Token':token}, body:JSON.stringify(body) });
+  const response = await fetch(`/api/v1/admin/${path}`, { method, credentials:'same-origin', cache:'no-store', headers:{'Content-Type':'application/json','X-CSRF-Token':token}, body:JSON.stringify(body) });
   if (!response.ok) throw new AuthApiError(response.status, 'request');
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
+export function adminPut<T>(path:string, body:unknown):Promise<T> { return adminWrite<T>(path, 'PUT', body); }
+export function adminDelete(path:string, body:unknown):Promise<void> { return adminWrite<void>(path, 'DELETE', body); }

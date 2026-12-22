@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createUserDeletion } from './user-deletion.js';
+import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: string; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null; cursorCreatedAt: string }
@@ -8,8 +10,10 @@ const columns = `u.id, u.display_name AS displayName, u.account_status AS status
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
   EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin,
   EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='teacher') AS isTeacher`;
-export function createAdministrationUsers(pool: Pool) {
+export function createAdministrationUsers(pool: Pool, photos?: Pick<AvatarPhotos, 'remove'>) {
+  const deleteAccount = createUserDeletion(pool, photos);
   return {
+    deleteAccount,
     async list(query: string, after: string | null) {
       // Prefix search permits the database to use the indexes; LIKE wildcards are literal input.
       const prefix = query.replace(/[\\%_]/g, '\\$&') + '%';

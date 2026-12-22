@@ -156,3 +156,6 @@
 .admin-detail-profile-head .admin-detail-back { flex:none; text-align:center; }
 .admin-detail-meta .admin-contact-item { flex-direction:column; align-items:center; gap:3px; max-width:100%; }
 @media(max-width:440px) { .admin-detail-profile-head { gap:10px; } .admin-detail-profile-head .admin-detail-back { font-size:10px; } .admin-detail-profile-head .admin-detail-person { gap:10px; } .admin-detail-profile-head .admin-detail-avatar { width:55px; height:55px; border-radius:16px; } }
+.users-action--delete:not(:disabled) { color:#f09c9c; border-color:color-mix(in srgb,#e77 32%,var(--line)); }
+.users-confirm .users-delete-note { color:var(--muted); font-size:11px; }
+.users-confirm .users-confirm-delete:not(:disabled) { color:#ffaaaa; border-color:#bb5b5b; background:color-mix(in srgb,#d55 12%,transparent); }

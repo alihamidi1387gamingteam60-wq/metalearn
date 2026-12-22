@@ -23,6 +23,7 @@ export interface AvatarPhotos {
   allow(userId: string): Promise<boolean>;
   save(userId: string, sessionId: string, buffer: Buffer): Promise<boolean>;
   read(key: string): Promise<Buffer | null>;
+  remove(key: string): Promise<void>;
 }
 
 /** Decode only JPEG/PNG/WebP, bound expansion, apply orientation and discard metadata. */
@@ -108,6 +109,13 @@ export function createAvatarPhotos(
         return false;
       }
       return true;
+    },
+    async remove(key) {
+      if (!KEY.test(key)) throw new InvalidPhotoError('Invalid photo key');
+      for (const location of [directory, ...legacyDirectories]) {
+        try { await unlink(join(location, `${key}.webp`)); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      }
     },
     async read(key) {
       if (!KEY.test(key)) return null;
