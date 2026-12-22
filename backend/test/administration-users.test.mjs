@@ -36,7 +36,7 @@ test('owner-only user wallet and target photo enforce access, cursor and target 
   }finally{await new Promise(r=>server.close(r))}
 });
 test('directory details do not expose stored photo keys, and list excludes detail columns',async()=>{
-  const sqls=[]; const pool={async query(sql){sqls.push(sql);return [[]]},async execute(sql){sqls.push(sql);if(sql.includes('FROM users'))return [[{id,displayName:'User',status:'active',createdAt:new Date(),avatarId:2,avatarPhotoKey:'secret',isOwner:0,isAdmin:0,isTeacher:0}]];return [[]]}};
+  const sqls=[]; const pool={async query(sql){sqls.push(sql);return [[]]},async execute(sql){sqls.push(sql);if(sql.includes('FROM users'))return [[{id,displayName:'User',status:'active',createdAt:'2026-12-20T20:29:00.123000',avatarId:2,avatarPhotoKey:'secret',isOwner:0,isAdmin:0,isTeacher:0}]];return [[]]}};
   const users=createAdministrationUsers(pool);await users.list('',null);const result=await users.detail(id);
-  assert.ok(!sqls[0].includes('created_at'));assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));
+  assert.ok(!sqls[0].includes('created_at'));assert.ok(!sqls[0].includes('avatar_photo_key'));assert.equal(result.hasPhoto,true);assert.ok(!('avatarPhotoKey' in result));assert.match(sqls[1], /DATE_FORMAT\(u\.created_at/);assert.equal(result.createdAt,'2026-12-20T20:29:00.123000');
 });

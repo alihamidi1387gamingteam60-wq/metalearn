@@ -1,6 +1,6 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
-interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: Date; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null }
+interface UserRow extends RowDataPacket { id: string; displayName: string; status: string; createdAt: string; isOwner: number; isAdmin: number; isTeacher: number; avatarId: number | null; avatarPhotoKey: string | null }
 interface ContactRow extends RowDataPacket { type: string; value: string; verifiedAt: Date | null; isPrimary: number }
 const columns = `u.id, u.display_name AS displayName, u.account_status AS status,
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
@@ -30,7 +30,7 @@ export function createAdministrationUsers(pool: Pool) {
       return rows.length === 1;
     },
     async detail(id: string) {
-      const [users] = await pool.execute<UserRow[]>(`SELECT ${columns}, u.created_at AS createdAt, u.avatar_id AS avatarId, u.avatar_photo_key AS avatarPhotoKey FROM users u WHERE u.id=?`, [id]);
+      const [users] = await pool.execute<UserRow[]>(`SELECT ${columns}, DATE_FORMAT(u.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt, u.avatar_id AS avatarId, u.avatar_photo_key AS avatarPhotoKey FROM users u WHERE u.id=?`, [id]);
       if (!users[0]) return null;
       const [contacts] = await pool.execute<ContactRow[]>('SELECT type, value, verified_at AS verifiedAt, is_primary AS isPrimary FROM user_contacts WHERE user_id=? ORDER BY type, is_primary DESC, id', [id]);
       const r = users[0];
