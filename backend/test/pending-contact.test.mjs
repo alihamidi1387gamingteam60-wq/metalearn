@@ -21,7 +21,7 @@ function fixture({ owned = [], claimed = [], sessionUser = 'u', conflictOnInsert
     }
   };
   const pool = { async getConnection() { return connection; }, async execute(sql, args) { return connection.execute(sql, args); } };
-  const email = { async sendVerificationCode(to, code) { if (deliveryFails) throw new Error('delivery failed'); sent.push([to, code]); } }, sms = { async sendVerificationCode(to, code) { sent.push([to, code]); } };
+  const email = { async sendVerificationCode(to, code) { if (deliveryFails) throw new Error('delivery failed'); sent.push([to, code]); } }, sms = { async sendVerificationCode(to, code) { if (deliveryFails) throw new Error('delivery failed'); sent.push([to, code]); } };
   return { service: createPendingContactService(pool, email, sms, Buffer.alloc(32, 1), Buffer.alloc(32, 2)), calls, sent, owned };
 }
 
@@ -81,8 +81,34 @@ test('phone contact is committed only to the authenticated user after the curren
   const { service, sent, owned } = fixture();
   assert.equal(await service.start('u', 's', 'phone', '09121234567', 'ip'), 'accepted');
   assert.equal(owned.length, 0); assert.equal(sent.length, 1);
-  assert.equal(await service.verify('other', 'phone', '12345', 'ip', 's'), false);
+  assert.equal(await service.verify('other', 'phone', sent[0][1], 'ip', 's'), false);
   assert.equal(await service.verify('u', 'phone', '00000', 'ip', 's'), false);
-  assert.equal(await service.verify('u', 'phone', '12345', 'ip', 's'), true);
+  assert.equal(await service.verify('u', 'phone', sent[0][1], 'ip', 's'), true);
   assert.equal(owned.length, 1);
+});
+
+test('phone challenge is bound to the session and rejects wrong codes', async () => {
+  const { service, sent, owned } = fixture();
+  assert.equal(await service.start('u', 's', 'phone', '09121234567', 'ip'), 'accepted');
+  const code = sent[0][1];
+  assert.equal(await service.verify('u', 'phone', code, 'ip', 'other'), false);
+  assert.equal(await service.verify('u', 'phone', '00000', 'ip', 's'), false);
+  assert.equal(owned.length, 0);
+  assert.equal(await service.verify('u', 'phone', code, 'ip', 's'), true);
+});
+
+
+test('phone verification locks after repeated wrong codes', async () => {
+  const { service, sent, owned } = fixture();
+  await service.start('u', 's', 'phone', '09121234567', 'ip');
+  const code = sent[0][1], wrong = code === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 5; i++) assert.equal(await service.verify('u', 'phone', wrong, 'ip', 's'), false);
+  assert.equal(await service.verify('u', 'phone', code, 'ip', 's'), false);
+  assert.equal(owned.length, 0);
+});
+
+test('phone provider failure invalidates its pending proof', async () => {
+  const { service, calls } = fixture({ deliveryFails: true });
+  assert.equal(await service.start('u', 's', 'phone', '09121234567', 'ip'), 'delivery_failed');
+  assert.ok(calls.some(call => Array.isArray(call) && call[0].startsWith('DELETE FROM pending_contacts')));
 });

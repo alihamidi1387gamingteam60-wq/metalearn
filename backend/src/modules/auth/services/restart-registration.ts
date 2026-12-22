@@ -1,10 +1,9 @@
-import { TEMPORARY_PHONE_DELIVERY_CODE } from '../support/temporary-phone.js';
 import { randomUUID } from 'node:crypto';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import type { SmsProvider } from '../../sms/sms-provider.js';
 import type { RegistrationInput } from './register-account.js';
-import { digestChallengeCode } from '../support/challenge-code.js';
+import { digestChallengeCode, generateChallengeCode } from '../support/challenge-code.js';
 import { hashPassword } from '../support/password.js';
 
 interface Contact extends RowDataPacket { contact_id: string; user_id: string; account_status: string; verified_at: Date | null; }
@@ -14,7 +13,7 @@ interface Count extends RowDataPacket { count: number; }
 export async function restartExpiredRegistration(pool: Pool, sms: SmsProvider, key: Buffer, input: RegistrationInput, tokenHash: Buffer, now: Date): Promise<boolean> {
   const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
   if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid() || tokenHash.length !== 32) return false;
-  const connection = await pool.getConnection(); let started = false;
+  const connection = await pool.getConnection(); let started = false; const code = generateChallengeCode();
   try {
     await connection.beginTransaction();
     try {
@@ -30,13 +29,13 @@ export async function restartExpiredRegistration(pool: Pool, sms: SmsProvider, k
       const [updated] = await connection.execute<ResultSetHeader>('UPDATE password_credentials SET password_hash = ?, password_changed_at = ?, updated_at = ? WHERE user_id = ?', [passwordHash, now, now, owner.user_id]);
       if (updated.affectedRows !== 1) { await connection.rollback(); return false; }
       await connection.execute('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ? AND account_status = \'pending\'', [input.fullName.trim(), now, owner.user_id]);
-      const challengeId = randomUUID(), code = TEMPORARY_PHONE_DELIVERY_CODE;
+      const challengeId = randomUUID();
       const digest = digestChallengeCode(key, { challengeId, contactId: owner.contact_id, purpose: 'phone_verification' }, code);
       await connection.execute("INSERT INTO auth_challenges (id, user_id, contact_id, purpose, code_digest, expires_at, attempts_count, max_attempts) VALUES (?, ?, ?, 'phone_verification', ?, ?, 0, 5)", [challengeId, owner.user_id, owner.contact_id, Buffer.from(digest), new Date(now.getTime() + 600000)]);
       await connection.execute('INSERT INTO registration_flows (token_hash, user_id, contact_id, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)', [tokenHash, owner.user_id, owner.contact_id, challengeId, new Date(now.getTime() + 1800000)]);
       await connection.commit(); started = true;
     } catch (error) { try { await connection.rollback(); } catch {} throw error; }
   } finally { connection.release(); }
-  if (started) { try { await sms.sendVerificationCode(phone.number, TEMPORARY_PHONE_DELIVERY_CODE); } catch { /* Preserve generic public response. */ } }
+  if (started) { try { await sms.sendVerificationCode(phone.number, code); } catch { /* Preserve generic public response. */ } }
   return started;
 }

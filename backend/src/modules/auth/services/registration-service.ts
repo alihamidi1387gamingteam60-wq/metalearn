@@ -1,10 +1,10 @@
-import { TEMPORARY_PHONE_DELIVERY_CODE } from '../support/temporary-phone.js';
+import { consumeRateLimit } from '../../security/mysql-rate-limit.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_TOKEN_LIFETIMES, type TokenLifetimes } from '../../../config/token-lifetimes.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { SmsProvider } from '../../sms/sms-provider.js';
-import { digestChallengeCode } from '../support/challenge-code.js';
+import { digestChallengeCode, generateChallengeCode } from '../support/challenge-code.js';
 import { restartExpiredRegistration } from './restart-registration.js';
 import { InvalidRegistrationError, registerAccount, type RegistrationInput } from './register-account.js';
 import { issueVerifiedPhoneSessionInTransaction, type NewSession } from '../repositories/session-store.js';
@@ -35,6 +35,10 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
       const phone = parsePhoneNumberFromString(input.phone.trim(), 'IR');
       if (!phone || phone.country !== 'IR' || phone.getType() !== 'MOBILE' || !phone.isValid()) throw new InvalidRegistrationError();
       const token = randomBytes(32).toString('base64url');
+      stage = 'rate_limit';
+      const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
+      const contactOk = await consumeRateLimit({ pool, key: rateKey, scope: 'register-contact', identifier: phone.number, max: 5, windowMs: 3600000, now });
+      if (!ipOk || !contactOk) return token;
       stage = 'account_creation';
       try { await registerAccount({ pool, sms, key: otpKey, input, now, flowTokenHash: hashToken(token) }); }
       catch (error) {
@@ -48,11 +52,14 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
     async verify(token, code, ip) {
       if (!validToken(token)) return null;
       const now = new Date();
+      const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'verify-ip', identifier: ip, max: 50, windowMs: 900000, now });
+      const flowOk = await consumeRateLimit({ pool, key: rateKey, scope: 'verify-contact', identifier: token, max: 10, windowMs: 900000, now });
+      if (!ipOk || !flowOk) return null;
       const flow = await findFlow(token, now);
       if (!flow) return null;
       try {
         let issued: NewSession | null = null;
-        const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, acceptFixedPhoneCode: true, flowTokenHash: hashToken(token),
+        const verified = await verifyContact({ pool, key: otpKey, userId: flow.user_id, contactId: flow.contact_id, challengeId: flow.challenge_id, type: 'phone', code, now, flowTokenHash: hashToken(token),
           onVerified: async connection => { issued = await issueVerifiedPhoneSessionInTransaction(connection, flow.user_id, flow.contact_id, now, lifetimes); } });
         return verified ? issued : null;
       } catch (error) { if (error instanceof Error && error.message === 'Registration flow is unavailable.') return null; throw error; }
@@ -60,9 +67,12 @@ export function createRegistrationService(pool: Pool, sms: SmsProvider, otpKey: 
     async resend(token, ip) {
       if (!validToken(token)) return;
       const now = new Date();
+      const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'register-ip', identifier: ip, max: 20, windowMs: 3600000, now });
+      const flowOk = await consumeRateLimit({ pool, key: rateKey, scope: 'resend-flow', identifier: token, max: 5, windowMs: 3600000, now });
+      if (!ipOk || !flowOk) return;
       const flow = await findFlow(token, now);
       if (!flow) return;
-      const challengeId = randomUUID(), code = TEMPORARY_PHONE_DELIVERY_CODE;
+      const challengeId = randomUUID(), code = generateChallengeCode();
       const digest = digestChallengeCode(otpKey, { challengeId, contactId: flow.contact_id, purpose: 'phone_verification' }, code);
       const connection = await pool.getConnection();
       try {

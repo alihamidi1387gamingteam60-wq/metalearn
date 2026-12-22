@@ -54,17 +54,15 @@ Apply the reviewed `0006` migration only after a database backup. Existing Googl
 
 New registrations require a trimmed name longer than five Unicode code points (up to 120), a valid Iranian mobile number, and, if provided, a valid email. Newly created or reset passwords must contain 15–128 Unicode code points (maximum 512 UTF-8 bytes), at least one ASCII uppercase letter, one ASCII lowercase letter, and one ASCII digit. Existing password login is not subject to the new composition rule. The frontend now depends on `libphonenumber-js`; install frontend dependencies after pulling. Run the validation unit tests with `backend/node_modules/.bin/tsx --test test/auth-validation.test.ts` after installing backend dependencies.
 
-### TEMPORARY — fixed phone code (remove before deployment)
+### Phone verification
 
-Phone registration and phone recovery currently accept the fixed code `12345` for a scoped challenge. The server does not send SMS. This applies in **all environments** and allows anyone who knows this code to pass phone verification or recover a phone account. It is unsafe for any network-exposed or real environment. Email verification and email recovery still use their real email code path. A phone marked verified this way has not been verified in reality.
-
-**TODO restore random six-digit codes and FarazSMS delivery before deployment.** Keep fake-verified accounts and data out of production; do not treat those contacts as verified. OTP and rate-limit secrets are still required. Recovery still requires configured email settings.
+Configure FarazSMS locally and use a consenting recipient to check registration, resend, recovery and contact addition. Automated tests use injected transports and do not prove actual delivery or MariaDB correctness. Challenge digest version 2 invalidates outstanding older email and phone codes; stop old application instances and request new codes. Existing verified contacts and sessions are unchanged, and prior phone verification does not establish ownership.
 
 ### Authentication diagnostics (development only)
 
 In development, registration, recovery and Google emit safe diagnostic labels automatically; no debug switches are needed. They do not include submitted values, SQL, credentials, tokens or provider response bodies. In development the forms also show request stage and HTTP status. A generic accepted recovery request does not establish whether an account or contact exists. Diagnostics do not prove SMS delivery.
 
-All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit, OTP and JWT HMAC keys, Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.
+All auth routes are enabled without feature flags. Startup requires database settings, independent rate-limit, OTP and JWT HMAC keys, FarazSMS and Resend configuration, Google credentials and valid frontend/backend/callback URLs. Google discovery occurs when Google login is requested, so a discovery network failure does not block other routes. Configuration and working delivery are still required for each provider.
 
 
 ### JWT access and refresh rotation

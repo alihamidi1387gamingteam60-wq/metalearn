@@ -1,5 +1,4 @@
 import Joi from 'joi';
-import { TEMPORARY_PHONE_ACCEPTED_CODE } from '../support/temporary-phone.js';
 import { isValidPassword } from '../support/password.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 
@@ -29,6 +28,6 @@ export const registration = Joi.object({
   termsVersion: Joi.any().optional() // Ignored for compatibility with older clients.
 }).unknown(false);
 export const codeSchema = Joi.object({
-  code: Joi.string().valid(TEMPORARY_PHONE_ACCEPTED_CODE).required()
+  code: Joi.string().pattern(/^\d{6}$/).required()
 }).unknown(false);
 export const empty = Joi.object({}).unknown(false);

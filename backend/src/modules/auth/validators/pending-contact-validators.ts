@@ -7,6 +7,6 @@ export const startSchema = Joi.object({
 export const verifySchema = Joi.object({
   type: Joi.string().valid('email', 'phone').required(),
   code: Joi.string()
-    .pattern(/^\d{5,6}$/)
+    .pattern(/^\d{6}$/)
     .required()
 }).unknown(false);

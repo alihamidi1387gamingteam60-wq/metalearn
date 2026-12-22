@@ -1,6 +1,6 @@
 # Authentication review and remaining work
 
-This is an engineering assessment, not a security certification. Phone code `12345` is accepted in every environment without real SMS ownership verification, and phone registration/recovery request and verification rate limits have been bypassed. Any person knowing a verified phone number can take over an eligible account. Do not deploy or use real accounts until random, delivered, expiring one-use OTPs and appropriate rate limits are restored and tested. Consequently, no duplicate-account privacy or secure token lifecycle can currently be guaranteed end-to-end.
+This is an engineering assessment, not a security certification. Phone authentication uses FarazSMS and expiring, one-use six-digit challenges with rate limits. Prior verified contacts and sessions are not changed by this update; historical phone verification may not prove ownership. Stop older application instances during deployment. Provider delivery, MariaDB concurrency and end-to-end behavior still require independent verification.
 
 ## Registration and enumeration
 

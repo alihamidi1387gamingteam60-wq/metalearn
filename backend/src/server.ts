@@ -18,7 +18,7 @@ import { createProfileWriter } from './modules/auth/repositories/profile-writer.
 import { createRegistrationService } from './modules/auth/services/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/support/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/support/challenge-code.js';
-import { temporaryPhoneProvider } from './modules/auth/support/temporary-phone.js';
+import { createFarazSmsProvider } from './modules/sms/faraz-sms-provider.js';
 import { createPendingContactService } from './modules/auth/services/pending-contact.js';
 import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/services/email-verification.js';
 import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
@@ -27,7 +27,6 @@ import { createGoogleProvider, createGoogleService, type GoogleProvider } from '
 
 const config = readAppConfig();
 const lifetimes = readTokenLifetimes();
-console.warn('WARNING: fixed phone verification code is active; SMS delivery is disabled. Do not deploy.');
 // Diagnostics contain fixed labels only; no submitted values, secrets or provider responses.
 const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production'
   ? (stage, detail) => console.warn(`Registration diagnostic: ${stage} / ${detail}`) : undefined;
@@ -70,8 +69,7 @@ const { pool } = createDatabase();
 const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
 const avatarPhotos = createAvatarPhotos(pool, key);
 const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production', createAdminPermissionCheck(pool));
-// TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
-const sms = temporaryPhoneProvider;
+const sms = createFarazSmsProvider();
 const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
   ? (name, status, detail) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`) : undefined;
 const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);

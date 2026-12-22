@@ -1,4 +1,3 @@
-import { TEMPORARY_PHONE_DELIVERY_CODE, TEMPORARY_PHONE_ACCEPTED_CODE } from '../support/temporary-phone.js';
 import { randomUUID } from 'node:crypto';
 import { requiredEmailSchema } from '../validators/email-address-validators.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -43,21 +42,19 @@ export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider
   if (!await confirm()) throw new Error('Owner bootstrap cancelled.');
   const [contacts] = await pool.execute<Contact[]>('SELECT id, user_id, type, value, normalized_value, verified_at FROM user_contacts WHERE user_id = ?', [selected.user_id]);
   if (!eligible(contacts, selected)) throw new Error('A verified Gmail and a verified mobile are both required.');
-  const id = randomUUID(), code = input.type === 'email' ? generateChallengeCode() : TEMPORARY_PHONE_DELIVERY_CODE;
+  const id = randomUUID(), code = generateChallengeCode();
   const binding = { challengeId: id, contactId: selected.id, purpose: input.type === 'email' ? 'email_verification' as const : 'phone_verification' as const };
   const digest = digestChallengeCode(key, binding, code), expiry = now().getTime() + 600000;
-  if (input.type === 'email') {
-    if (!await consumeRateLimit({ pool, key: rateKey, scope: 'owner-email-send', identifier: selected.user_id, max: 5, windowMs: 3600000, now: now() })) throw new Error('Too many email requests; try later.');
-    await email.sendVerificationCode(selected.value, code);
-  }
+  if (!await consumeRateLimit({ pool, key: rateKey, scope: 'owner-email-send', identifier: selected.user_id, max: 5, windowMs: 3600000, now: now() })) throw new Error('Too many verification requests; try later.');
+  if (input.type === 'email') await email.sendVerificationCode(selected.value, code);
   else await sms.sendVerificationCode(selected.value, code);
   let ok = false;
-  for (let attempts = 0; attempts < (input.type === 'email' ? 5 : 1); attempts++) {
+  for (let attempts = 0; attempts < 5; attempts++) {
     const answer = (await askCode()).trim();
-    if (input.type === 'email' && !await consumeRateLimit({ pool, key: rateKey, scope: 'owner-email-verify', identifier: selected.user_id, max: 10, windowMs: 3600000, now: now() })) throw new Error('Too many verification attempts; try later.');
-    if (input.type === 'phone' ? answer === TEMPORARY_PHONE_ACCEPTED_CODE : now().getTime() < expiry && matchesChallengeCode(key, binding, answer, digest)) { ok = true; break; }
+    if (!await consumeRateLimit({ pool, key: rateKey, scope: 'owner-email-verify', identifier: selected.user_id, max: 10, windowMs: 3600000, now: now() })) throw new Error('Too many verification attempts; try later.');
+    if (now().getTime() < expiry && matchesChallengeCode(key, binding, answer, digest)) { ok = true; break; }
   }
-  if (!ok || (input.type === 'email' && now().getTime() >= expiry)) throw new Error('Verification failed or expired.');
+  if (!ok || now().getTime() >= expiry) throw new Error('Verification failed or expired.');
   const db = await pool.getConnection();
   try {
     await db.beginTransaction();
@@ -68,7 +65,7 @@ export async function bootstrapOwner(options: { pool: Pool; email: EmailProvider
       if (currentCredentials[0]?.password_hash !== passwordHash) throw new Error('Password changed; start again.');
       const [current] = await db.execute<Contact[]>('SELECT id, user_id, type, value, normalized_value, verified_at FROM user_contacts WHERE user_id = ? FOR UPDATE', [selected.user_id]);
       if (!eligible(current, selected)) throw new Error('Contacts changed; start again.');
-      if (input.type === 'email' && now().getTime() >= expiry) throw new Error('Verification expired; start again.');
+      if (now().getTime() >= expiry) throw new Error('Verification expired; start again.');
       // The fixed singleton primary key and CHECK constraint arbitrate concurrent attempts.
       await db.execute('INSERT INTO platform_owner (singleton, user_id) VALUES (1, ?)', [selected.user_id]);
       // Revoke earlier sessions so elevation requires a new login.

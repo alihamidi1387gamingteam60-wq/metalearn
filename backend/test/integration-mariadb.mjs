@@ -62,8 +62,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const accessTokens = createAccessTokens(Buffer.alloc(32, 11).toString('base64'));
       const oldAccess = await accessTokens.issue(oldSession);
       const realResolver = createPrincipalResolver(pool, accessTokens);
-      const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askPassword: async () => password, confirm: async () => true, askCode: async () => '12345' };
-      const results = await Promise.allSettled([bootstrapOwner(options), bootstrapOwner(options)]);
+      const options = () => { let code; return { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode(_to, value) { code = value; } }, askPassword: async () => password, confirm: async () => true, askCode: async () => code }; };
+      const results = await Promise.allSettled([bootstrapOwner(options()), bootstrapOwner(options())]);
       assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
       assert.equal(await realResolver(oldAccess.token), null);
       assert.equal(await rotateSession(pool, oldSession.token, new Date()), null);
