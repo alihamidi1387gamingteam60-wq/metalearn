@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { AccountAvatar } from '@/components/ui/avatar/AccountAvatar';
 import { Icon } from '@/components/ui/icon/Icon';
@@ -25,16 +25,28 @@ export function AdminWorkspace({ tab, userId }: { tab:'users'|'admins'|'candidat
   const { profile } = useAuthUI(); const { language } = useLocale(); const fa = language === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
-  const [searchRequest, setSearchRequest] = useState<{ value: string; id: number } | null>(null);
+  const [searchRequest, setSearchRequest] = useState<{ value: string; id: number; immediate: boolean } | null>(null);
   const [searchError, setSearchError] = useState(false);
   const router = useRouter();
-  function searchUsers(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = searchText.trim();
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSequence = useRef(0);
+  const syncInitialSearch = useCallback((value: string) => setSearchText(value), []);
+  const cancelTimer = () => { if (searchTimer.current !== null) { clearTimeout(searchTimer.current); searchTimer.current = null; } };
+  useEffect(() => () => { if (searchTimer.current !== null) clearTimeout(searchTimer.current); }, [tab, userId]);
+  function dispatchSearch(value: string, immediate: boolean) {
     setSearchError(false);
-    if (tab === 'users' && !userId) { setSearchRequest({ value, id: Date.now() }); return; }
+    if (tab === 'users' && !userId) { setSearchRequest({ value, id: ++searchSequence.current, immediate }); return; }
     try { sessionStorage.setItem('admin-user-search', value); router.push('/admin/users'); }
     catch { setSearchError(true); }
+  }
+  function updateSearch(value: string) {
+    setSearchText(value);
+    cancelTimer();
+    if (tab === 'users' && !userId) { dispatchSearch(value.trim(), false); return; }
+    if (value.trim()) searchTimer.current = setTimeout(() => { searchTimer.current = null; dispatchSearch(value.trim(), true); }, 500);
+  }
+  function searchUsers(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); cancelTimer(); dispatchSearch(searchText.trim(), true);
   }
   return <main className="dashboard-page admin-workspace"><div className="dashboard-container">
     <div className="dashboard-breadcrumb"><Link href="/">{fa ? 'خانه' : 'Home'}</Link><span>/</span><span>{fa ? 'پنل مدیریت' : 'Administration'}</span></div>
@@ -45,9 +57,9 @@ export function AdminWorkspace({ tab, userId }: { tab:'users'|'admins'|'candidat
         {links.map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
         {future.map(item => <button key={item.en} type="button" className="dashboard-nav__item dashboard-nav__item--disabled" disabled><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span><small>{fa ? 'به‌زودی' : 'Soon'}</small></button>)}
       </nav></div>
-    </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}><form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => setSearchText(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone'} /></form><div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
+    </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}><form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => updateSearch(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone'} /></form><div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       {searchError && <p className="admin-search-error" role="alert">{fa ? 'جست‌وجو ممکن نشد؛ وارد بخش کاربران شو و دوباره تلاش کن.' : 'Search unavailable; open Users and try again.'}</p>}
-      {tab === 'users' ? (userId ? <UserDetailPage key={userId} userId={userId} /> : <UsersPage searchRequest={searchRequest} />) : <AdministrationPage key={tab} tab={tab} />}
+      {tab === 'users' ? (userId ? <UserDetailPage key={userId} userId={userId} /> : <UsersPage searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : <AdministrationPage key={tab} tab={tab} />}
     </div></div>
   </div></main>;
 }
