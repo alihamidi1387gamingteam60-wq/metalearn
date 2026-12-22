@@ -286,6 +286,26 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
     });
+    await t.test('Google first password is atomic and cannot overwrite a concurrent winner', async () => {
+      const user = randomUUID(), contact = randomUUID(), subject = `password-setup-${randomUUID()}`, now = new Date();
+      const email = `setup-${randomUUID()}@gmail.com`;
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Google password','active')", [user]);
+      await pool.execute("INSERT INTO user_contacts (id,user_id,type,value,normalized_value,verified_at) VALUES (?,?,'email',?,?,?)", [contact,user,email,Buffer.from(email),now]);
+      await pool.execute("INSERT INTO external_identities (id,user_id,provider,provider_subject) VALUES (?,?,'google',?)", [randomUUID(),user,Buffer.from(subject)]);
+      const acting = await issueGoogleSession(pool,user,subject,now);
+      const service = createPasswordChange(pool,Buffer.alloc(32,29));
+      const [first, second] = await Promise.all([
+        service.setInitial(user,acting.sessionId,acting.token,'First valid password 123','setup-ip'),
+        service.setInitial(user,acting.sessionId,acting.token,'Second valid password 456','setup-ip')
+      ]);
+      const winners = [first, second].filter(Boolean); assert.equal(winners.length, 1);
+      const [[credentials]] = await pool.execute('SELECT COUNT(*) AS n FROM password_credentials WHERE user_id=?', [user]);
+      assert.equal(Number(credentials.n), 1);
+      const [sessions] = await pool.execute('SELECT id,status FROM auth_sessions WHERE user_id=?', [user]);
+      assert.equal(sessions.find(row => row.id === acting.sessionId).status, 'revoked');
+      assert.equal(sessions.find(row => row.id === winners[0].sessionId).status, 'active');
+      assert.ok(await rotateSession(pool,winners[0].token,new Date()));
+    });
     await t.test('changing a password rotates the current session and revokes previous sessions', async () => {
       const user = randomUUID(), contact = randomUUID(), now = new Date();
       const email = `password-${randomUUID()}@example.test`, previous = 'Old test password 123X', replacement = 'New test password 456Y';

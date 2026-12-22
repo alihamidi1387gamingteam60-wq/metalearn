@@ -17,5 +17,6 @@ export function createPasswordChangeRoutes(
   router.use('/security/password', authorization.require('contact:manage'));
   router.get('/security/password', controller.status);
   router.post('/security/password', controller.change);
+  router.post('/security/password/initial', controller.initial);
   return router;
 }

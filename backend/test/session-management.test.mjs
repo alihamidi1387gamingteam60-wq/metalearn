@@ -78,3 +78,29 @@ test('session controller preserves error responses and forwards unexpected failu
     result = 'not_found'; const missing = await post(); assert.equal(missing.status, 404); assert.equal((await missing.json()).error.code, 'NOT_FOUND');
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
+
+
+test('first-password route requires authentication, CSRF and matching password for the current account', async () => {
+  const calls = [], expiresAt = new Date(Date.now() + 60000);
+  const passwordChange = { async hasPassword() { return false; }, async canSetPassword() { return true; }, async setInitial(...args) { calls.push(args); return { userId: user, sessionId: other, token: 'new-refresh', expiresAt }; } };
+  const accessTokens = { async issue() { return { token: 'new-access', expiresAt }; } };
+  const authorization = createAuthorization(async value => value === 'valid' ? { user: { id: user }, sessionId: current, roles: ['user'], expiresAt } : null, false);
+  const server = createApp(['http://localhost:3000'], { authorization, passwordChange, accessTokens }).listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/v1/auth`, origin = 'http://localhost:3000';
+    const csrf = await fetch(`${base}/csrf`, { headers: { Origin: origin } });
+    const cookie = csrf.headers.get('set-cookie').split(';')[0], token = (await csrf.json()).data.csrfToken;
+    const headers = { Origin: origin, Cookie: `${cookie}; metalearn-access=valid; metalearn-session=refresh-token`, 'X-CSRF-Token': token, 'Content-Type': 'application/json' };
+    assert.deepEqual((await (await fetch(`${base}/security/password`, { headers })).json()).data, { hasPassword: false, canSetPassword: true });
+    const post = (body, h = headers) => fetch(`${base}/security/password/initial`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    const body = { newPassword: 'A New password 12345', confirmPassword: 'A New password 12345' };
+    assert.equal((await post(body, { ...headers, Cookie: cookie })).status, 401);
+    assert.equal((await post(body, { ...headers, 'X-CSRF-Token': 'wrong' })).status, 403);
+    assert.equal((await post({ ...body, confirmPassword: 'different' })).status, 400);
+    assert.equal((await post({ ...body, userId: 'other' })).status, 400);
+    assert.equal((await post({ newPassword: 'weak', confirmPassword: 'weak' })).status, 400);
+    assert.equal(calls.length, 0);
+    const response = await post(body); assert.equal(response.status, 200); assert.match(response.headers.get('set-cookie'), /metalearn-access=new-access/);
+    assert.deepEqual(calls[0].slice(0, 4), [user, current, 'refresh-token', body.newPassword]);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
