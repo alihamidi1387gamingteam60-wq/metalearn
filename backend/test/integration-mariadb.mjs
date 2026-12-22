@@ -25,6 +25,7 @@ import { bootstrapOwner } from '../dist/modules/auth/owner-bootstrap.js';
 import { createAccessTokens } from '../dist/modules/auth/access-token.js';
 import { createProfileWriter } from '../dist/modules/auth/profile-routes.js';
 import { createSessionManagement } from '../dist/modules/auth/session-management.js';
+import { createPasswordChange } from '../dist/modules/auth/password-change.js';
 import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/session-store.js';
 
@@ -144,6 +145,28 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateProfile(user, session, {displayName: 'After revoke'}), false);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
+    });
+    await t.test('changing a password rotates the current session and revokes previous sessions', async () => {
+      const user = randomUUID(), contact = randomUUID(), now = new Date();
+      const email = `password-${randomUUID()}@example.test`, previous = 'Old test password 123X', replacement = 'New test password 456Y';
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Password test','active')", [user]);
+      await pool.execute("INSERT INTO user_contacts (id,user_id,type,value,normalized_value,verified_at) VALUES (?,?,'email',?,?,?)", [contact,user,email,Buffer.from(email),now]);
+      const passwordHash = await hashPassword(previous);
+      await pool.execute('INSERT INTO password_credentials (id,user_id,password_hash,password_changed_at) VALUES (?,?,?,?)', [randomUUID(),user,passwordHash,now]);
+      const acting = await issueSession(pool,user,now,{contactId:contact,passwordHash});
+      const other = await issueSession(pool,user,now,{contactId:contact,passwordHash});
+      const service = createPasswordChange(pool,Buffer.alloc(32,19));
+      assert.equal(await service.change(user,acting.sessionId,acting.token,'wrong',replacement,'password-test-ip'),null);
+      const next = await service.change(user,acting.sessionId,acting.token,previous,replacement,'password-test-ip');
+      assert.ok(next && next.sessionId !== acting.sessionId);
+      const [rows] = await pool.execute('SELECT id,status FROM auth_sessions WHERE user_id=?', [user]);
+      assert.equal(rows.find(row=>row.id===acting.sessionId).status,'revoked');
+      assert.equal(rows.find(row=>row.id===other.sessionId).status,'revoked');
+      assert.equal(rows.find(row=>row.id===next.sessionId).status,'active');
+      assert.equal(await rotateSession(pool,acting.token,new Date()),null);
+      assert.ok(await rotateSession(pool,next.token,new Date()));
+      const [[notices]] = await pool.execute("SELECT COUNT(*) AS count FROM security_notifications WHERE user_id=? AND event='password_changed'", [user]);
+      assert.equal(notices.count,1);
     });
     await t.test('session revocation is isolated and preserves the acting session', async () => {
       const user = randomUUID(), another = randomUUID(), current = randomUUID(), other = randomUUID(), foreign = randomUUID(), now = new Date(), expiry = new Date(now.getTime()+3600000);
