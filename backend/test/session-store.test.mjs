@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSession } from '../dist/modules/auth/session-store.js';
+import { issueSession, rotateSession, revokeSession, revokeAllSessions, readSession } from '../dist/modules/auth/repositories/session-store.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const token = 'A'.repeat(43);
@@ -60,7 +60,7 @@ test('session profile returns only the authenticated user and contact verificati
 });
 
 test('access session lookup binds subject and active server session', async () => {
-  const { readAccessSession } = await import('../dist/modules/auth/session-store.js');
+  const { readAccessSession } = await import('../dist/modules/auth/repositories/session-store.js');
   let query, params;
   const pool = { async execute(sql, args) { query = sql; params = args; return [[], []]; } };
   assert.equal(await readAccessSession(pool, 's', 'u', now), null);
@@ -78,7 +78,7 @@ test('inactive refresh family expires and is revoked', async () => {
 });
 
 test('configured session and idle lifetimes apply to password, Google and registration', async () => {
-  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/session-store.js');
+  const { issueGoogleSession, issueVerifiedPhoneSession } = await import('../dist/modules/auth/repositories/session-store.js');
   const lifetimes = { accessSeconds: 10, sessionSeconds: 120, refreshIdleSeconds: 30 };
   for (const issue of [
     (pool) => issueSession(pool, 'user-id', now, { contactId: 'contact-id', passwordHash: 'hash' }, lifetimes),

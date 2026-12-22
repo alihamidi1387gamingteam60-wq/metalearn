@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPendingContactService } from '../dist/modules/auth/pending-contact.js';
+import { createPendingContactService } from '../dist/modules/auth/services/pending-contact.js';
 
 function fixture({ owned = [], claimed = [], sessionUser = 'u', conflictOnInsert = false, deliveryFails = false } = {}) {
   let pending; const calls = [], sent = [];

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createRecoveryService } from '../dist/modules/auth/recovery-service.js';
-import { matchesChallengeCode } from '../dist/modules/auth/challenge-code.js';
+import { createRecoveryService } from '../dist/modules/auth/services/recovery-service.js';
+import { matchesChallengeCode } from '../dist/modules/auth/support/challenge-code.js';
 
 test('only phone recovery uses the fixed test challenge; email keeps a random six-digit code', async () => {
   for (const channel of ['phone', 'email']) {

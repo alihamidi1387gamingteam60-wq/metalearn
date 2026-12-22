@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPasswordChange } from '../dist/modules/auth/password-change.js';
-import { hashPassword, verifyPassword } from '../dist/modules/auth/password.js';
+import { createPasswordChange } from '../dist/modules/auth/services/password-change.js';
+import { hashPassword, verifyPassword } from '../dist/modules/auth/support/password.js';
 
 const oldPassword='Old password 1234X', newPassword='New password 1234X', token='x'.repeat(43), user='u', session='s';
 function fixture(hash, {stale=false, failAt=''}={}) {

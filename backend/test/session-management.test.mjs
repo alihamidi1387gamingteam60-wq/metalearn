@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionManagement } from '../dist/modules/auth/session-management.js';
+import { createSessionManagement } from '../dist/modules/auth/services/session-management.js';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
 
 const user='11111111-1111-4111-8111-111111111111', current='22222222-2222-4222-8222-222222222222', other='33333333-3333-4333-8333-333333333333';
 test('revocation is scoped to the account and cannot revoke the current session', async () => {

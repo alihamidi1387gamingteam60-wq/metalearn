@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
-import { createEmailVerification } from '../dist/modules/auth/email-verification.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
+import { createEmailVerification } from '../dist/modules/auth/services/email-verification.js';
 
 const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return { userId: 'owner-user', sessionId: '11111111-1111-4111-8111-111111111111' }; } };
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/google-service.js';
+import { createGoogleService, classifyGoogleExchangeError, googleExchangeHttpStatus, googleExchangeEndpoint } from '../dist/modules/auth/services/google-service.js';
 
 const accessTokens = { async issue() { return { token: 'access-token', expiresAt: new Date(Date.now() + 60000) }; }, async verify() { return null; } };
 
@@ -141,7 +141,7 @@ test('Google new account requires pending cookie, CSRF, explicit consent and set
 });
 
 test('only provider-verified Gmail can become an automatic verified contact', async () => {
-  const { verifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  const { verifiedGoogleGmail } = await import('../dist/modules/auth/services/google-service.js');
   assert.equal(verifiedGoogleGmail('Person@GMAIL.COM', true), 'person@gmail.com');
   assert.equal(verifiedGoogleGmail('person@gmail.com', 1), 'person@gmail.com');
   assert.equal(verifiedGoogleGmail('person@gmail.com', false), null);
@@ -151,7 +151,7 @@ test('only provider-verified Gmail can become an automatic verified contact', as
 });
 
 test('Google Gmail promotion is limited to its own account and never transfers contacts on conflict', async () => {
-  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/google-service.js');
+  const { attachVerifiedGoogleGmail } = await import('../dist/modules/auth/services/google-service.js');
   let conflict = false, ownContacts = []; const calls = [];
   const connection = { async beginTransaction() {}, async commit() { calls.push('commit'); }, async rollback() { calls.push('rollback'); }, release() {}, async execute(sql, args) {
     calls.push([sql, args]);

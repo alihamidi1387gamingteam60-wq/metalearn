@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
-import { createAccessTokens } from '../dist/modules/auth/access-token.js';
+import { createAccessTokens } from '../dist/modules/auth/support/access-token.js';
 
 const key = Buffer.alloc(32, 9), now = new Date('2026-01-01T00:00:00Z');
 const session = { userId: '11111111-1111-4111-8111-111111111111', sessionId: '22222222-2222-4222-8222-222222222222', expiresAt: new Date(now.getTime() + 3600000) };

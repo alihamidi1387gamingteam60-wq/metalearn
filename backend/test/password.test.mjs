@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPassword, isValidPassword, verifyPassword } from '../dist/modules/auth/password.js';
+import { hashPassword, isValidPassword, verifyPassword } from '../dist/modules/auth/support/password.js';
 
 test('password policy measures code points and bounds bytes', () => {
   assert.equal(isValidPassword('a'.repeat(14)), false);

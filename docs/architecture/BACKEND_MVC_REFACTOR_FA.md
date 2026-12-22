@@ -5,19 +5,25 @@
 ## قرارداد ساختار
 
 - فایل route مسیر، ترتیب middleware و اتصال controller را مشخص می‌کند؛ منطق دیتابیس یا پاسخ تفصیلی را آنجا اضافه نکنید.
-- controller ورودی HTTP را اعتبارسنجی، هویت تأییدشده را دریافت، سرویس را فراخوانی و پاسخ HTTP را تبدیل می‌کند. validation کوچک و مرتبط می‌تواند کنار controller بماند.
+- controller از validator استفاده می‌کند، هویت تأییدشده را دریافت، سرویس را فراخوانی و پاسخ HTTP را تبدیل می‌کند. schemaهای Joi در پوشه validators همان ماژول قرار دارند.
 - service قوانین عملیات و تراکنش‌های لازم را نگه می‌دارد؛ نباید به req/res وابسته شود. در عملیات کوچک پروفایل، `profile-writer.ts` در عمل لایه دسترسی به داده است، نه یک سرویس ساختگیِ عبوری.
 - جداکردن repository تنها وقتی مفید است که مرز پایداری/پیچیدگی واقعی داشته باشد؛ نباید تراکنش یا قفل را صرفاً برای ساختن یک لایه پراکنده کرد.
 - authorization، CSRF، محدودیت‌ها و کنترل خطا به همان ترتیب قبلی باقی بمانند. تغییر دسترسی و نشست حساس است: صرف جداسازی فایل به معنی ارزیابی امنیت یا بهبود سرعت نیست.
 
-## بازآرایی انجام‌شده در این مرحله
+## پوشه‌بندی کنونی
+
+در `backend/src/modules/auth/` پوشه‌های `routes/`، `controllers/`، `validators/`، `services/`، `repositories/` و `support/` وجود دارند. در `backend/src/modules/authorization/` نیز `routes/`، `controllers/`، `validators/`، `services/`، `middleware/` و `policies/` قرار دارند. اعتبارسنج ایمیل مخصوص provider نیز در `backend/src/modules/email/validators/` است. ماژول‌های کوچک‌تر بی‌دلیل به پوشه‌های تک‌فایلی متعدد شکسته نشده‌اند.
+
+ترتیب نمونه: `auth/routes/profile-routes.ts` → `auth/controllers/profile-controller.ts` → `auth/repositories/profile-writer.ts` و schema در `auth/validators/profile-validators.ts`. برای اعتبارسنجی ورودی schema تنها قالب و محدودیت‌ها را مشخص می‌کند؛ controller تبدیل نتیجه به پاسخ HTTP را انجام می‌دهد. قواعد ضروری و بررسی مجدد داخل service و تراکنش حذف نشده‌اند.
+
+## بازآرایی انجام‌شده
 
 - پروفایل: `profile-routes.ts` → `profile-controller.ts` → `profile-writer.ts`؛ SQL و شرط اعتبار نشست بدون تغییر مانده است.
 - مدیریت نشست: `session-management-routes.ts` → `session-management-controller.ts` → `session-management.ts`.
 - تغییر رمز: `password-change-routes.ts` → `password-change-controller.ts` → `password-change.ts`.
 - ایمیل: `email-routes.ts` → `email-controller.ts` → `email-verification.ts`.
 - تماس: `pending-contact-routes.ts` → `pending-contact-controller.ts` → `pending-contact.ts`.
-- مدیریت دسترسی: `authorization/access-routes.ts` → `access-controller.ts` → `access-management.ts`.
+- مدیریت دسترسی: `authorization/routes/access-routes.ts` → `access-controller.ts` → `access-management.ts`.
 - ورود، خروج، refresh و احراز دوباره: `password-routes.ts` → `password-controller.ts` → `password-login.ts`.
 - ثبت‌نام: `registration-routes.ts` → `registration-controller.ts` → `registration-service.ts`.
 - بازیابی: `recovery-routes.ts` → `recovery-controller.ts` → `recovery-service.ts`.

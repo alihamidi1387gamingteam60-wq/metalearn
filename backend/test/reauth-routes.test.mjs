@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
 
 test('reauth requires CSRF and an authenticated account; only the same account gets new cookies', async () => {
   const user = { id:'user-1', displayName:'Test' }, expiresAt = new Date(Date.now() + 600000);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPasswordAuth } from '../dist/modules/auth/password-login.js';
+import { createPasswordAuth } from '../dist/modules/auth/services/password-login.js';
 import argon2 from 'argon2';
 
 async function fixture({ found = true, proofMatches = true } = {}) {

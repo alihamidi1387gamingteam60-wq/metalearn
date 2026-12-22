@@ -10,7 +10,10 @@ const routeFiles = [
 
 test('feature routers delegate HTTP handlers to controllers without direct database queries', async () => {
   for (const feature of routeFiles) {
-    const source = await readFile(new URL(`../src/modules/${feature}-routes.ts`, import.meta.url), 'utf8');
+    const [module, name] = feature.split('/');
+    const source = await readFile(new URL(`../src/modules/${module}/routes/${name}-routes.ts`, import.meta.url), 'utf8');
+    const controller = await readFile(new URL(`../src/modules/${module}/controllers/${name}-controller.ts`, import.meta.url), 'utf8');
+    assert.doesNotMatch(controller, /from ['"]joi['"]|\bJoi\./, feature);
     assert.match(source, /from ['"].*-controller\.js['"]/, feature);
     assert.match(source, /controller\./, feature);
     assert.doesNotMatch(source, /\b(?:SELECT|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM)\b/i, feature);

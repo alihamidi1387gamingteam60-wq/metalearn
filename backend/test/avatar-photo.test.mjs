@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
 import {
   createAvatarPhotos,
   InvalidPhotoError,
   MAX_PHOTO_BYTES,
   processAvatar,
-} from '../dist/modules/auth/avatar-photo.js';
+} from '../dist/modules/auth/services/avatar-photo.js';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const sessionId = '22222222-2222-4222-8222-222222222222';

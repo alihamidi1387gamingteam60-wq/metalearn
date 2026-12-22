@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { digestChallengeCode, generateChallengeCode, matchesChallengeCode, readChallengeKey } from '../dist/modules/auth/challenge-code.js';
+import { digestChallengeCode, generateChallengeCode, matchesChallengeCode, readChallengeKey } from '../dist/modules/auth/support/challenge-code.js';
 
 const key = randomBytes(32);
 const binding = { challengeId: 'challenge-1', contactId: 'contact-1', purpose: 'phone_verification' };

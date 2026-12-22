@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccessManagement } from '../dist/modules/authorization/access-management.js';
-import { DEFAULT_ADMIN_PERMISSIONS } from '../dist/modules/authorization/catalog.js';
+import { createAccessManagement } from '../dist/modules/authorization/services/access-management.js';
+import { DEFAULT_ADMIN_PERMISSIONS } from '../dist/modules/authorization/policies/catalog.js';
 
 const owner = '11111111-1111-4111-8111-111111111111', target = '22222222-2222-4222-8222-222222222222', sessionId = '33333333-3333-4333-8333-333333333333';
 const actor = { userId: owner, sessionId };

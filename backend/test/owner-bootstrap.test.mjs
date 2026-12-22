@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPassword } from '../dist/modules/auth/password.js';
-import { bootstrapOwner, normalizeOwnerIdentifier } from '../dist/modules/auth/owner-bootstrap.js';
+import { hashPassword } from '../dist/modules/auth/support/password.js';
+import { bootstrapOwner, normalizeOwnerIdentifier } from '../dist/modules/auth/services/owner-bootstrap.js';
 
 const emailValue = 'test.owner@gmail.com', phoneValue = '+989121234567', password = 'A very strong password 93';
 const hash = await hashPassword(password);

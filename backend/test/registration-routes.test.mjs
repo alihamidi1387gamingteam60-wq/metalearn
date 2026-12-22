@@ -42,7 +42,7 @@ test('registration endpoints use CSRF, a restricted HttpOnly cookie and strict b
 });
 
 test('local registration diagnostics use only fixed field and error category labels', async () => {
-  const { classifyRegistrationError } = await import('../dist/modules/auth/registration-diagnostic.js');
+  const { classifyRegistrationError } = await import('../dist/modules/auth/support/registration-diagnostic.js');
   assert.equal(classifyRegistrationError({ code: 'ER_NO_SUCH_TABLE', message: 'private SQL or data' }), 'database_missing_table');
   assert.equal(classifyRegistrationError({ cause: { code: 'ECONNREFUSED' } }), 'database_connection_refused');
   assert.equal(classifyRegistrationError({ code: 'secret-private-value' }), 'unclassified');

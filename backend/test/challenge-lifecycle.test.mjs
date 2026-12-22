@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { digestChallengeCode } from '../dist/modules/auth/challenge-code.js';
-import { consumeChallenge } from '../dist/modules/auth/challenge-lifecycle.js';
+import { digestChallengeCode } from '../dist/modules/auth/support/challenge-code.js';
+import { consumeChallenge } from '../dist/modules/auth/support/challenge-lifecycle.js';
 
 const key = Buffer.alloc(32, 7);
 const now = new Date('2026-01-01T00:00:00Z');

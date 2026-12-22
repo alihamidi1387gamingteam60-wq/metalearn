@@ -3,9 +3,9 @@ import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { stdin, stdout } from 'node:process';
 import { createDatabase } from '../database/connection.js';
-import { bootstrapOwner } from '../modules/auth/owner-bootstrap.js';
-import { readChallengeKey } from '../modules/auth/challenge-code.js';
-import { temporaryPhoneProvider } from '../modules/auth/temporary-phone.js';
+import { bootstrapOwner } from '../modules/auth/services/owner-bootstrap.js';
+import { readChallengeKey } from '../modules/auth/support/challenge-code.js';
+import { temporaryPhoneProvider } from '../modules/auth/support/temporary-phone.js';
 import { createResendEmailProvider } from '../modules/email/resend-email-provider.js';
 
 if (!stdin.isTTY || !stdout.isTTY) throw new Error('Owner bootstrap requires an interactive local terminal.');

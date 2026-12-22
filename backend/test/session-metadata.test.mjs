@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionMetadataWriter } from '../dist/modules/auth/session-metadata.js';
-import { authCookies } from '../dist/modules/auth/auth-cookies.js';
+import { createSessionMetadataWriter } from '../dist/modules/auth/repositories/session-metadata.js';
+import { authCookies } from '../dist/modules/auth/support/auth-cookies.js';
 
 test('browser metadata is bounded, scoped and only fills missing session metadata', async () => {
   const calls=[], writer=createSessionMetadataWriter({async execute(...args){calls.push(args)}}), session={sessionId:'s',userId:'u',token:'token',expiresAt:new Date(Date.now()+60000)};

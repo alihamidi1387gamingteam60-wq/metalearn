@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createAuthorization } from '../dist/modules/authorization/authorization.js';
-import { AccessError } from '../dist/modules/authorization/access-management.js';
-import { ADMIN_PERMISSIONS, DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions } from '../dist/modules/authorization/catalog.js';
+import { createAuthorization } from '../dist/modules/authorization/middleware/authorization.js';
+import { AccessError } from '../dist/modules/authorization/services/access-management.js';
+import { ADMIN_PERMISSIONS, DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions } from '../dist/modules/authorization/policies/catalog.js';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const target = '22222222-2222-4222-8222-222222222222';
@@ -74,7 +74,7 @@ test('admin permission middleware reloads authorization and never treats teacher
 });
 
 test('database admin permission checker denies unknown keys and missing grants', async () => {
-  const { createAdminPermissionCheck } = await import('../dist/modules/authorization/authorization.js');
+  const { createAdminPermissionCheck } = await import('../dist/modules/authorization/middleware/authorization.js');
   let rows = [], queries = 0;
   const check = createAdminPermissionCheck({ async execute(_sql, args) { queries++; assert.deepEqual(args, [target, 'users:read']); return [rows]; } });
   assert.equal(await check(target, 'not:real'), false); assert.equal(queries, 0);

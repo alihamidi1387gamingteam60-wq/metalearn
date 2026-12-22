@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRegistrationService } from '../dist/modules/auth/registration-service.js';
+import { createRegistrationService } from '../dist/modules/auth/services/registration-service.js';
 
 test('registration issues scoped flow, resends and verifies current challenge', async () => {
   let flow, challenge; const sms = [], operations = [];

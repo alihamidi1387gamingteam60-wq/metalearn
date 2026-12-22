@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { registerAccount, InvalidRegistrationError } from '../dist/modules/auth/register-account.js';
+import { registerAccount, InvalidRegistrationError } from '../dist/modules/auth/services/register-account.js';
 
 function fixture() {
   const calls = [], sent = [];

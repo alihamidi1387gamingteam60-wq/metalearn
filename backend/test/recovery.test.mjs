@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../dist/app.js';
-import { createRecoveryService } from '../dist/modules/auth/recovery-service.js';
+import { createRecoveryService } from '../dist/modules/auth/services/recovery-service.js';
 
 test('recovery routes use generic requests, CSRF and separate scoped HttpOnly cookies', async () => {
   const calls = [];
