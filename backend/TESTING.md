@@ -1,6 +1,6 @@
 # Test and local setup guide (experimental)
 
-The frontend and backend are separate npm projects. Use a supported Node.js LTS (22 or newer for the backend). Nothing here should be run against real users or important data. Current endpoints are experimental and enabled without feature flags. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
+The frontend and backend are separate npm projects. Use the root project Node version: 22.22.2+ on 22.x, 24.15.0+ on 24.x, or 26.x and newer. Nothing here should be run against real users or important data. Current endpoints are experimental and enabled without feature flags. Security review, real MariaDB compatibility/concurrency tests, provider tests, browser tests and the outstanding items in the README are still required.
 
 ## Offline tests (no database or real providers)
 
