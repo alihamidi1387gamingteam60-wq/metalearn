@@ -28,7 +28,7 @@ function fakeDatabase() {
           if (sql.startsWith('DELETE FROM admin_access')) { draft.version = null; return [{}]; }
           if (sql.startsWith('DELETE FROM user_role_assignments')) { draft.roles = draft.roles.filter(r => r !== 'admin'); return [{}]; }
           if (sql.startsWith('UPDATE admin_access')) { draft.version = args[0]; return [{}]; }
-          if (sql.startsWith('INSERT INTO access_audit')) { if (failAudit) throw Error('audit unavailable'); draft.audit.push({ action: args[3], changes: JSON.parse(args[4]) }); return [{}]; }
+          if (sql.startsWith('INSERT INTO access_audit')) { if (failAudit) throw Error('audit unavailable'); draft.audit.push({ action: args[3], changes: JSON.parse(args[4]), reason: args[5] }); return [{}]; }
           throw Error(`unexpected SQL ${sql}`);
         }
       };
@@ -44,7 +44,8 @@ test('appointment and versioned updates require confirmation before last-grant r
   await assert.rejects(() => access.appoint(actor, target, null), { code: 'CONFLICT' });
   await assert.rejects(() => access.update(actor, target, initial.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
   assert.equal(db.state.audit.length, 1);
-  const updated = await access.update(actor, target, initial.version, ['courses:read'], false, null);
+  const updated = await access.update(actor, target, initial.version, ['courses:read'], false, 'نیاز کاری');
+  assert.equal(db.state.audit.at(-1).reason, 'نیاز کاری');
   assert.notEqual(updated.version, initial.version); assert.deepEqual(db.state.grants, ['courses:read']);
   await assert.rejects(() => access.update(actor, target, initial.version, [], true, null), { code: 'CONFLICT' });
   assert.equal((await access.update(actor, target, updated.version, [], true, null)), null);
@@ -62,4 +63,16 @@ test('transaction rechecks owner and rolls back when audit write fails', async (
   db.setOwnerActive(true); db.setFailAudit(true);
   await assert.rejects(() => access.appoint(actor, target, null), /audit unavailable/);
   assert.deepEqual(db.state.roles, ['user', 'teacher']); assert.equal(db.state.version, null); assert.deepEqual(db.state.grants, []);
+});
+
+
+test('admin listing projects the current appointment date without timezone conversion', async () => {
+  const appointedAt = '2026-12-20T20:29:00.123000'; let query, argumentsUsed;
+  const conn = { async beginTransaction(){}, async commit(){}, async rollback(){}, release(){},
+    async query(sql, args){ query=sql; argumentsUsed=args; return [[{id:target, display_name:'Test', version:sessionId, appointed_at:appointedAt}]]; },
+    async execute(sql){ if(sql.startsWith('SELECT p.user_id')) return [[{id:owner}]]; if(sql.startsWith('SELECT user_id, permission')) return [[{user_id:target,permission:'users:read'}]]; throw Error('unexpected query'); }
+  };
+  const result = await createAccessManagement({ async getConnection(){return conn} }).list(actor,7,null);
+  assert.match(query, /DATE_FORMAT\(a\.created_at/); assert.deepEqual(argumentsUsed,[null,null,8]);
+  assert.deepEqual(result.items,[{userId:target,displayName:'Test',version:sessionId,permissions:['users:read'],appointedAt}]);
 });

@@ -157,6 +157,9 @@ button.admin-detail-back { border:0; padding:0; background:transparent; cursor:p
 .admin-detail-person h1 { overflow-wrap:anywhere; }
 .admin-permission-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
 .admin-permission-head h2 { min-width:0; overflow-wrap:anywhere; }
+.admin-permission-head .admin-permission-badge { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; margin:0; padding:10px 13px; border:1px solid var(--line); border-radius:12px; background:color-mix(in srgb,var(--page-bg) 96%,var(--text)); color:var(--text); font-size:12px; line-height:1.9; }
+.admin-permission-badge > span:last-child { color:var(--muted); font-size:11px; font-weight:500; }
+
 .admin-detail-profile-head .admin-detail-back,.admin-permission-head .admin-detail-back { flex:none; text-align:center; }
 .admin-detail-meta .admin-contact-item { flex-direction:column; align-items:center; gap:3px; max-width:100%; }
 @media(max-width:440px) { .admin-detail-profile-head { gap:10px; } .admin-detail-profile-head .admin-detail-back,.admin-permission-head .admin-detail-back { font-size:10px; } .admin-detail-profile-head .admin-detail-person { gap:10px; } .admin-detail-profile-head .admin-detail-avatar { width:55px; height:55px; border-radius:16px; } }

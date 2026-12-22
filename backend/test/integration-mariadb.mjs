@@ -93,6 +93,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await pool.execute("INSERT INTO user_role_assignments (user_id, role_id) VALUES (?, 'user'), (?, 'teacher')", [target, target]);
       const access = createAccessManagement(pool), check = createAdminPermissionCheck(pool);
       const assigned = await access.appoint(actor, target, null);
+      const [[appointment]] = await pool.execute("SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%f') AS appointedAt FROM admin_access WHERE user_id=?", [target]);
+      assert.equal((await access.list(actor, 50, null)).items.find(x => x.userId === target).appointedAt, appointment.appointedAt);
       assert.equal(await check(target, 'courses:read'), true);
       assert.equal(await check(target, 'courses:approve'), false);
       const attempts = await Promise.allSettled([
