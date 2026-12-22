@@ -127,3 +127,8 @@
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   .admin-detail-field:hover::after { animation:ui-button-sheen .68s ease-out; }
 }
+.admin-wallet-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
+.admin-wallet-balance { display:grid; gap:5px; padding:10px 15px; border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line)); border-radius:12px; background:color-mix(in srgb,var(--accent) 7%,transparent); }
+.admin-wallet-balance span { color:var(--muted); font-size:10px; line-height:1.8; }
+.admin-wallet-balance strong { color:var(--accent); font-size:13px; line-height:1.8; }
+@media(max-width:440px) { .admin-wallet-balance { width:100%; } }
