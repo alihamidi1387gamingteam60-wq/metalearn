@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { useLocale } from '@/hooks/use-locale';
 import { ConfirmUserAction } from './ConfirmUserAction';
+import { AccountRow } from './AccountRow';
+import { CursorPagination } from '@/components/ui/pagination/CursorPagination';
+import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
 import { accessGet, accessWrite } from './access-api';
 import './administration.css';
 
@@ -24,7 +27,7 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   const { language } = useLocale(); const fa = language === 'fa';
   const [gate, setGate] = useState<'loading' | 'ready' | 'denied' | 'error'>('loading');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [admins, setAdmins] = useState<Admin[]>([]); const [adminCursor, setAdminCursor] = useState<string | null>(null);
+  const [adminPages, setAdminPages] = useState<Page<Admin>[]>([]); const [adminIndex, setAdminIndex] = useState(0);
   const [candidates, setCandidates] = useState<Candidate[]>([]); const [candidateAfter, setCandidateAfter] = useState<string | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]); const [auditCursor, setAuditCursor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Admin | null>(null); const [draft, setDraft] = useState<string[]>([]);
@@ -33,11 +36,20 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   const load = useCallback(async () => {
     setGate('loading'); setMessage('');
     try {
-      // catalog and every management API are protected by requireOwner on the server.
-      const [c, a, users, events] = await Promise.all([accessGet<Result<Catalog>>('catalog'), accessGet<Result<Page<Admin>>>('admins?limit=20'), accessGet<Result<Candidate[]>>('candidates?limit=20'), accessGet<Result<Page<Audit>>>('audit?limit=20')]);
-      setCatalog(c.data); setAdmins(a.data.items); setAdminCursor(a.data.nextCursor); setCandidates(users.data); setCandidateAfter(users.data.length === 20 ? users.data[19].userId : null); setAudit(events.data.items); setAuditCursor(events.data.nextCursor); setGate('ready');
+      // Each protected tab loads only the data it needs.
+      if (tab === 'admins') {
+        const [catalogResult, adminsResult] = await Promise.all([accessGet<Result<Catalog>>('catalog'), accessGet<Result<Page<Admin>>>('admins?limit=7')]);
+        setCatalog(catalogResult.data); setAdminPages([adminsResult.data]); setAdminIndex(0);
+      } else if (tab === 'candidates') {
+        const users = await accessGet<Result<Candidate[]>>('candidates?limit=20');
+        setCandidates(users.data); setCandidateAfter(users.data.length === 20 ? users.data[19].userId : null);
+      } else {
+        const events = await accessGet<Result<Page<Audit>>>('audit?limit=20');
+        setAudit(events.data.items); setAuditCursor(events.data.nextCursor);
+      }
+      setGate('ready');
     } catch (error) { setGate(error instanceof AuthApiError && (error.status === 401 || error.status === 403) ? 'denied' : 'error'); }
-  }, []);
+  }, [tab]);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
   async function appoint(candidate: Candidate) {
     if (busy) return;
@@ -46,8 +58,9 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
     catch { setMessage(fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.'); }
     finally { setBusy(false); }
   }
+  const permissionsChanged = !!selected && (draft.length !== selected.permissions.length || draft.some(permission => !selected.permissions.includes(permission)));
   async function save(confirmedRemoval = false) {
-    if (!selected || busy) return;
+    if (!selected || busy || !permissionsChanged) return;
     const remove = draft.length === 0;
     if (remove && !confirmedRemoval) { setConfirmation({kind:'remove',admin:selected}); return; }
     setBusy(true); setMessage('');
@@ -55,10 +68,18 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
     catch (error) { setMessage(error instanceof AuthApiError && error.status === 409 ? (fa ? 'اطلاعات تغییر کرده؛ فهرست را تازه و دوباره بررسی کن.' : 'Data changed; refresh and review again.') : (fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.')); }
     finally { setBusy(false); }
   }
-  async function more(kind: 'admins'|'candidates'|'audit') {
+  async function nextAdmins() {
+    const cursor = adminPages[adminIndex]?.nextCursor;
+    if (busy || !cursor) return;
+    if (adminPages[adminIndex + 1]) { setAdminIndex(i => i + 1); return; }
+    setBusy(true); setMessage('');
+    try { const page = await accessGet<Result<Page<Admin>>>(`admins?limit=7&after=${encodeURIComponent(cursor)}`); setAdminPages(old => [...old, page.data]); setAdminIndex(i => i + 1); }
+    catch { setMessage(fa ? 'دریافت اطلاعات ناموفق بود.' : 'Unable to load information.'); }
+    finally { setBusy(false); }
+  }
+  async function more(kind: 'candidates'|'audit') {
     if (busy) return; setBusy(true); setMessage('');
     try {
-      if (kind === 'admins' && adminCursor) { const r = await accessGet<Result<Page<Admin>>>(`admins?limit=20&after=${encodeURIComponent(adminCursor)}`); setAdmins(old => [...old, ...r.data.items]); setAdminCursor(r.data.nextCursor); }
       if (kind === 'candidates' && candidateAfter) { const r = await accessGet<Result<Candidate[]>>(`candidates?limit=20&after=${encodeURIComponent(candidateAfter)}`); setCandidates(old => [...old, ...r.data]); setCandidateAfter(r.data.length === 20 ? r.data[19].userId : null); }
       if (kind === 'audit' && auditCursor) { const r = await accessGet<Result<Page<Audit>>>(`audit?limit=20&cursor=${encodeURIComponent(auditCursor)}`); setAudit(old => [...old, ...r.data.items]); setAuditCursor(r.data.nextCursor); }
     } catch { setMessage(fa ? 'دریافت اطلاعات ناموفق بود.' : 'Unable to load information.'); }
@@ -66,10 +87,10 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   }
   if (gate !== 'ready') return <div className="administration-state" role="status">{gate === 'loading' ? (fa ? 'در حال بررسی دسترسی…' : 'Checking access…') : gate === 'denied' ? (fa ? 'این بخش فقط برای مالک سایت در دسترس است.' : 'This area is available only to the site owner.') : <>{fa ? 'بررسی دسترسی ممکن نشد.' : 'Could not check access.'} <button onClick={() => void load()}>{fa ? 'تلاش دوباره' : 'Retry'}</button></>}</div>;
   return <div className="administration">
-    <section className="administration-card">
+    <section className={`administration-card${tab === 'admins' && !selected ? ' users-card' : ''}`}>
       {message && <p className="administration-message" role="status">{message} <button type="button" onClick={() => { setSelected(null); void load(); }}>{fa ? 'تازه‌سازی' : 'Refresh'}</button></p>}
-      {selected ? <><button type="button" className="administration-back" onClick={() => { setSelected(null); setReason(''); }}>{fa ? 'بازگشت به ادمین‌ها' : 'Back to admins'}</button><h2>{selected.displayName}</h2><p className="administration-muted">{fa ? 'مجوزها را انتخاب و سپس ذخیره کن. مجوزهای حوزه‌های در حال توسعه، تا تکمیل آن حوزه عملیاتی نیستند.' : 'Select permissions and save. Permissions for unfinished domains are not yet operational.'}</p><div className="administration-permissions">{catalog?.permissions.map(p => <label key={p}><input type="checkbox" checked={draft.includes(p)} disabled={busy} onChange={e => setDraft(old => e.target.checked ? [...old,p] : old.filter(x => x !== p))} /><span>{fa ? labelPermission(p) : p}</span></label>)}</div><label className="administration-reason">{fa ? 'دلیل تغییر (اختیاری)' : 'Reason (optional)'}<textarea maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><button className="administration-primary" type="button" disabled={busy} onClick={() => void save()}>{fa ? 'ذخیره تغییرات' : 'Save changes'}</button></> : <>
-      {tab === 'admins' && <><h2>{fa ? 'ادمین‌ها' : 'Administrators'}</h2><p className="administration-muted">{fa ? 'برای مشاهده و ویرایش مجوزها، ادمین را انتخاب کن.' : 'Select an administrator to manage permissions.'}</p>{admins.length ? admins.map(a => <div className="administration-row" key={a.userId}><div><strong>{a.displayName}</strong><small dir="ltr">{a.userId}</small><small>{fa ? `${a.permissions.length} مجوز` : `${a.permissions.length} permissions`}</small></div><button type="button" onClick={() => {setSelected(a); setDraft([...a.permissions]); setReason('');}}>{fa ? 'جزئیات' : 'Details'}</button></div>) : <p className="administration-muted">{fa ? 'ادمینی وجود ندارد.' : 'No administrators found.'}</p>}{adminCursor && <button className="administration-more" disabled={busy} onClick={() => void more('admins')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
+      {selected ? <><button type="button" className="administration-back" onClick={() => { setSelected(null); setReason(''); }}>{fa ? 'بازگشت به ادمین‌ها' : 'Back to admins'}</button><h2>{selected.displayName}</h2><p className="administration-muted">{fa ? 'مجوزها را انتخاب و سپس ذخیره کن. مجوزهای حوزه‌های در حال توسعه، تا تکمیل آن حوزه عملیاتی نیستند.' : 'Select permissions and save. Permissions for unfinished domains are not yet operational.'}</p><div className="administration-permissions">{catalog?.permissions.map(p => <label key={p}><input type="checkbox" checked={draft.includes(p)} disabled={busy} onChange={e => setDraft(old => e.target.checked ? [...old,p] : old.filter(x => x !== p))} /><span>{fa ? labelPermission(p) : p}</span></label>)}</div><label className="administration-reason">{fa ? 'دلیل تغییر (اختیاری)' : 'Reason (optional)'}<textarea maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label><button className="administration-primary" type="button" disabled={busy || !permissionsChanged} onClick={() => void save()}>{fa ? 'ذخیره تغییرات' : 'Save changes'}</button></> : <>
+      {tab === 'admins' && <><header className="users-header"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="user" /></span><div><h1>{fa ? 'ادمین‌ها' : 'Administrators'}</h1><p>{fa ? 'برای مشاهده و ویرایش مجوزها، ادمین را انتخاب کن.' : 'Select an administrator to manage permissions.'}</p></div></header>{adminPages[adminIndex]?.items.length ? <div className="users-list">{adminPages[adminIndex].items.map(a => <AccountRow key={a.userId} name={a.displayName} label={fa ? `جزئیات ${a.displayName}` : `Details for ${a.displayName}`} onSelect={() => {setSelected(a); setDraft([...a.permissions]); setReason(''); setMessage('');}} subtitle={<span className="users-status">{fa ? `ادمین · ${new Intl.NumberFormat('fa-IR').format(a.permissions.length)} مجوز` : `Administrator · ${a.permissions.length} permissions`}</span>} />)}</div> : <div className="users-empty"><span aria-hidden="true"><DashboardIcon name="user" /></span><strong>{fa ? 'ادمینی وجود ندارد.' : 'No administrators found.'}</strong></div>}{adminPages[adminIndex] && <CursorPagination index={adminIndex} hasNext={!!adminPages[adminIndex].nextCursor} busy={busy} onPrevious={() => setAdminIndex(i => i - 1)} onNext={() => void nextAdmins()} label={fa ? 'صفحه‌بندی ادمین‌ها' : 'Administrators pagination'} className="users-pagination" />}</>}
       {tab === 'candidates' && <><h2>{fa ? 'انتصاب ادمین' : 'Appoint administrator'}</h2><p className="administration-muted">{fa ? 'کاربران فعال و واجد شرایط برای انتصاب' : 'Active users eligible for appointment'}</p>{candidates.length ? candidates.map(c => <div className="administration-row" key={c.userId}><div><strong>{c.displayName}</strong><small dir="ltr">{c.userId}</small></div><button type="button" disabled={busy} onClick={() => setConfirmation({kind:'appoint',candidate:c})}>{fa ? 'انتصاب' : 'Appoint'}</button></div>) : <p className="administration-muted">{fa ? 'کاربر واجد شرایطی پیدا نشد.' : 'No eligible users found.'}</p>}{candidateAfter && <button className="administration-more" disabled={busy} onClick={() => void more('candidates')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
       {tab === 'audit' && <><h2>{fa ? 'گزارش تغییر دسترسی' : 'Access audit'}</h2><p className="administration-muted">{fa ? 'تاریخچه انتصاب و تغییر مجوزها، فقط برای مالک' : 'Owner-only administrator access changes'}</p>{audit.length ? audit.map(a => <div className="administration-audit" key={a.id}><strong>{a.action === 'admin_appointed' ? (fa ? 'انتصاب ادمین' : 'Admin appointed') : a.action === 'admin_removed' ? (fa ? 'حذف نقش ادمین' : 'Admin removed') : (fa ? 'تغییر مجوزها' : 'Permissions changed')}</strong><small dir="ltr">{fa ? 'شناسه هدف: ' : 'Target: '}{a.targetId}</small><small dir="ltr">{fa ? 'شناسه انجام‌دهنده: ' : 'Actor: '}{a.actorId}</small><small>{new Date(a.createdAt).toLocaleString(fa ? 'fa-IR' : 'en-US', {timeZone:'Asia/Tehran'})} {fa ? '(تهران)' : '(Tehran)'}</small>{a.reason && <p>{a.reason}</p>}<details><summary>{fa ? 'جزئیات تغییرات' : 'Change details'}</summary><pre dir="ltr">{JSON.stringify(a.changes, null, 2)}</pre></details></div>) : <p className="administration-muted">{fa ? 'گزارشی وجود ندارد.' : 'No audit events.'}</p>}{auditCursor && <button className="administration-more" disabled={busy} onClick={() => void more('audit')}>{fa ? 'نمایش بیشتر' : 'Load more'}</button>}</>}
       </>}
