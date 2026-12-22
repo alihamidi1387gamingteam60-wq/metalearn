@@ -14,8 +14,10 @@ export function FullScreenError({ code, title, description, action }: {
   }, []);
   return <main className="full-screen-error">
     <div className="full-screen-error__message">
-      <span className="full-screen-error__code">{code}</span>
-      <div><h1>{title}</h1><p>{description}</p></div>
+      <div className="full-screen-error__heading">
+        <span className="full-screen-error__code">{code}</span>
+        <div><h1>{title}</h1><p>{description}</p></div>
+      </div>
       {action}
     </div>
     <ErrorGame fullScreen />
