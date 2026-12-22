@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { currentUser } from '@/features/auth/auth-api';
 import { AccountAvatar } from '@/components/ui/avatar/AccountAvatar';
 import { Icon } from '@/components/ui/icon/Icon';
 import { showToast } from '@/components/ui/toast/toast';
@@ -29,6 +30,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     router = useRouter();
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (!isSignedIn) return;
+    void currentUser().then(user => { if (active) setIsOwner(user?.roles?.includes('owner') === true); }).catch(() => { if (active) setIsOwner(false); });
+    return () => { active = false; };
+  }, [isSignedIn]);
   const fa = language === 'fa';
   async function logout() {
     if (busy) return;
@@ -138,6 +146,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                   ),
                 )}
               </nav>
+              {isOwner && <nav className="dashboard-nav" aria-label={fa ? 'مدیریت' : 'Administration'}><Link href="/dashboard/admin" className={`dashboard-nav__item${pathname.startsWith('/dashboard/admin') ? ' is-active' : ''}`} onClick={() => setMenuOpen(false)}><DashboardIcon name="shield" /><span>{fa ? 'پنل ادمین' : 'Admin panel'}</span></Link></nav>}
               <div className="dashboard-sidebar__bottom">
                 <button
                   type="button"
