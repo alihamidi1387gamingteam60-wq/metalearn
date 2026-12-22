@@ -163,3 +163,7 @@ button.admin-detail-back { border:0; padding:0; background:transparent; cursor:p
 .users-action--delete:not(:disabled) { color:#f09c9c; border-color:color-mix(in srgb,#e77 32%,var(--line)); }
 .users-confirm .users-delete-note { color:var(--muted); font-size:11px; }
 .users-confirm .users-confirm-delete:not(:disabled) { color:#ffaaaa; border-color:#bb5b5b; background:color-mix(in srgb,#d55 12%,transparent); }
+
+/* The admin-role action sits at the start of the row, independently of row selection. */
+.users-row--actions-first { justify-content:flex-start; flex-direction:row; align-items:center; }
+.users-row--actions-first .users-actions { order:-1; width:auto; flex:none; }
