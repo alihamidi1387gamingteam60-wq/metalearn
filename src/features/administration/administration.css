@@ -110,7 +110,9 @@
 }
 .admin-detail-field > strong[dir=ltr] { text-align:center; }
 .admin-detail-meta .admin-contact-item { justify-content:center; }
-.admin-detail-field::after {
+.admin-detail-field::after,
+.audit-meta > div::after,
+.audit-changes > div::after {
   position:absolute;
   z-index:2;
   top:0;
@@ -124,7 +126,7 @@
   pointer-events:none;
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .admin-detail-field:hover::after { animation:ui-button-sheen .68s ease-out; }
+  .admin-detail-field:hover::after, .audit-meta > div:hover::after, .audit-changes > div:hover::after { animation:ui-button-sheen .68s ease-out; }
 }
 .admin-wallet-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
 .admin-wallet-balance { display:grid; place-items:center; text-align:center; gap:5px; padding:10px 15px; border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line)); border-radius:12px; background:color-mix(in srgb,var(--accent) 7%,transparent); }
@@ -168,12 +170,13 @@
 /* Keep the admin-role action on the left even when rows stack on narrow screens. */
 .admin-list .users-actions { justify-content:flex-end; }
 .admin-list .users-actions .users-action { flex:0 0 auto; }
-.audit-description { line-height:2; overflow-wrap:anywhere; }
+.audit-description { line-height:2; overflow-wrap:anywhere; text-align:start; }
 .audit-meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; margin:20px 0; }
-.audit-meta > div,.audit-changes > div { border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; overflow-wrap:anywhere; }
+.audit-meta > div,.audit-changes > div { position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; overflow-wrap:anywhere; }
 .audit-meta dt { color:var(--muted); font-size:12px; margin-bottom:8px; }
 .audit-meta dd { margin:5px 0 0; font-size:13px; line-height:1.8; white-space:pre-wrap; }
-.audit-meta dd[dir=ltr] { text-align:start; font-size:11px; }
+.audit-meta dd[dir=ltr] { text-align:center; font-size:11px; }
+.audit-changes-heading { margin:24px 0 16px; }
 .audit-changes { display:grid; gap:10px; line-height:2; font-size:13px; }
-.audit-changes ul { margin-bottom:0; padding-inline-start:20px; }
+.audit-changes ul { list-style:none; margin:8px 0 0; padding:0; }
 .audit-changes p { margin-bottom:0; }
