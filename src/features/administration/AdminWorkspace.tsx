@@ -7,18 +7,20 @@ import { DashboardIcon, type DashboardIconName } from '@/features/dashboard/dash
 import { useAuthUI } from '@/features/auth/auth-ui-context';
 import { useLocale } from '@/hooks/use-locale';
 import { AdministrationPage } from './AdministrationPage';
+import { UsersPage } from './UsersPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
 
-const links: { tab: 'admins'|'candidates'|'audit'; fa:string; en:string; icon:DashboardIconName }[] = [
+const links: { tab: 'users'|'admins'|'candidates'|'audit'; fa:string; en:string; icon:DashboardIconName }[] = [
+  { tab:'users', fa:'کاربران', en:'Users', icon:'user' },
   { tab:'admins', fa:'ادمین‌ها', en:'Administrators', icon:'user' },
   { tab:'candidates', fa:'انتصاب ادمین', en:'Appoint admin', icon:'plus' },
   { tab:'audit', fa:'گزارش دسترسی', en:'Access audit', icon:'shield' }
 ];
 const future: { fa:string; en:string; icon:DashboardIconName }[] = [
-  {fa:'کاربران',en:'Users',icon:'user'}, {fa:'دوره‌ها',en:'Courses',icon:'book'}, {fa:'مدرسان',en:'Teachers',icon:'user'}, {fa:'مقالات',en:'Articles',icon:'orders'}, {fa:'پادکست‌ها',en:'Podcasts',icon:'spark'}, {fa:'سفارش‌ها',en:'Orders',icon:'orders'}, {fa:'مالی',en:'Finance',icon:'wallet'}, {fa:'تیکت‌ها',en:'Tickets',icon:'ticket'}, {fa:'گزارش‌ها',en:'Reports',icon:'clock'}, {fa:'تنظیمات',en:'Settings',icon:'shield'}
+  {fa:'دوره‌ها',en:'Courses',icon:'book'}, {fa:'مدرسان',en:'Teachers',icon:'user'}, {fa:'مقالات',en:'Articles',icon:'orders'}, {fa:'پادکست‌ها',en:'Podcasts',icon:'spark'}, {fa:'سفارش‌ها',en:'Orders',icon:'orders'}, {fa:'مالی',en:'Finance',icon:'wallet'}, {fa:'تیکت‌ها',en:'Tickets',icon:'ticket'}, {fa:'گزارش‌ها',en:'Reports',icon:'clock'}, {fa:'تنظیمات',en:'Settings',icon:'shield'}
 ];
-export function AdminWorkspace({ tab }: { tab:'admins'|'candidates'|'audit' }) {
+export function AdminWorkspace({ tab }: { tab:'users'|'admins'|'candidates'|'audit' }) {
   const { profile } = useAuthUI(); const { language } = useLocale(); const fa = language === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
   return <main className="dashboard-page admin-workspace"><div className="dashboard-container">
@@ -32,7 +34,7 @@ export function AdminWorkspace({ tab }: { tab:'admins'|'candidates'|'audit' }) {
       </nav><div className="dashboard-sidebar__bottom"><Link href="/dashboard" className="dashboard-nav__item"><DashboardIcon name="home" /><span>{fa ? 'بازگشت به پیشخوان' : 'Personal dashboard'}</span></Link></div></div>
     </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}><div className="dashboard-toolbar__search" role="search"><input type="search" disabled aria-label={fa ? 'جستجو به‌زودی' : 'Search coming soon'} placeholder={fa ? 'جستجو در مدیریت · به‌زودی' : 'Search management · coming soon'} /></div><div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       <div className="admin-workspace__heading"><span>{fa ? 'مدیریت سایت' : 'SITE MANAGEMENT'}</span><h1>{fa ? 'پنل مدیریت' : 'Administration'}</h1><p>{fa ? 'مدیریت ادمین‌ها و دسترسی‌های سایت' : 'Manage administrators and access'}</p></div>
-      <AdministrationPage key={tab} tab={tab} />
+      {tab === 'users' ? <UsersPage /> : <AdministrationPage key={tab} tab={tab} />}
     </div></div>
   </div></main>;
 }

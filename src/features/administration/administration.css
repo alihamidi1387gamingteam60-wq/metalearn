@@ -24,3 +24,15 @@
 .admin-workspace__heading span { color:var(--accent); font-size:11px; font-weight:700; }
 .admin-workspace__heading h1 { font-size:clamp(22px,3vw,30px); margin:8px 0; }
 .admin-workspace__heading p { color:var(--muted); font-size:12px; line-height:2; margin:0; }
+.users-search { display:grid; gap:10px; margin:20px 0 0; font-size:12px; }
+.users-search div { display:flex; gap:8px; }
+.users-search input { min-width:0; flex:1; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); padding:10px; }
+.users-search button,.users-pagination button { border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); padding:9px 14px; }
+.users-row { flex-wrap:wrap; } .users-row .users-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.users-row button:disabled,.users-pagination button:disabled { opacity:.5; cursor:not-allowed; }
+.users-pagination { display:flex; justify-content:center; align-items:center; gap:12px; margin-top:20px; font-size:12px; }
+.users-confirm-overlay { position:fixed; inset:0; z-index:200; display:grid; place-items:center; padding:18px; background:#000b; }
+.users-confirm { width:min(100%,420px); border:1px solid var(--line); border-radius:20px; padding:24px; background:var(--page-bg); text-align:center; box-shadow:0 20px 60px #0008; }
+.users-confirm h3 { margin:0 0 14px; } .users-confirm p { line-height:2; font-size:13px; } .users-confirm small { display:block; color:var(--muted); overflow-wrap:anywhere; }
+.users-confirm input { width:100%; margin:18px 0; border:1px solid var(--line); border-radius:10px; padding:10px; background:transparent; color:var(--text); }
+.users-confirm div { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; } .users-confirm button { border:1px solid var(--line); border-radius:10px; padding:10px 16px; background:transparent; color:var(--text); }

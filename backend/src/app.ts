@@ -1,3 +1,5 @@
+import { createAdministrationUserRoutes } from './modules/administration/routes/users-routes.js';
+import type { AdministrationUsers } from './modules/administration/services/users-service.js';
 import express from 'express';
 import { createWalletRoutes } from './modules/wallet/routes/wallet-routes.js';
 import type { DemoWallet } from './modules/wallet/services/demo-wallet.js';
@@ -34,7 +36,7 @@ import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { administrationUsers?: AdministrationUsers; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -48,6 +50,8 @@ export function createApp(origins: readonly string[], options: { demoWallet?: De
     app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
+  if (options.administrationUsers && !options.authorization) throw new Error('Authorization service is required.');
+  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers));
   if (options.demoWallet && !options.authorization) throw new Error('Authorization service is required.');
   if (options.demoWallet && options.authorization) app.use('/api/v1/auth', createWalletRoutes(options.demoWallet, options.authorization));
   if (options.avatarPhotos && !options.authorization) throw new Error('Authorization service is required.');

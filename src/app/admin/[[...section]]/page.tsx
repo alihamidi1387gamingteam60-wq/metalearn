@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
   const { section = [] } = await params;
-  if (section.length > 1 || (section.length && !['admins', 'candidates', 'audit'].includes(section[0]))) notFound();
-  const tab = (section[0] ?? 'admins') as 'admins' | 'candidates' | 'audit';
+  if (section.length > 1 || (section.length && !['users', 'admins', 'candidates', 'audit'].includes(section[0]))) notFound();
+  const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit';
   const origin = new URL(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:4000');
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid backend origin');
   const jar = await cookies();
