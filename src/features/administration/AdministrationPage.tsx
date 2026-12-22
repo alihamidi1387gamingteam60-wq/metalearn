@@ -1,4 +1,5 @@
 'use client';
+import { showToast } from '@/components/ui/toast/toast';
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -41,7 +42,7 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
   async function appoint(candidate: Candidate) {
     if (busy) return;
     setBusy(true); setMessage('');
-    try { await accessWrite('admins', 'POST', { userId: candidate.userId }); await load(); router.push('/admin/admins'); setMessage(fa ? 'ادمین منصوب شد.' : 'Admin appointed.'); }
+    try { await accessWrite('admins', 'POST', { userId: candidate.userId }); showToast({fa:'کاربر با موفقیت به ادمین منصوب شد.',en:'User appointed as an administrator successfully.'}, 'success'); await load(); router.push('/admin/admins'); }
     catch { setMessage(fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.'); }
     finally { setBusy(false); }
   }
@@ -50,7 +51,7 @@ export function AdministrationPage({ tab }: { tab: 'admins' | 'candidates' | 'au
     const remove = draft.length === 0;
     if (remove && !confirmedRemoval) { setConfirmation({kind:'remove',admin:selected}); return; }
     setBusy(true); setMessage('');
-    try { await accessWrite(`admins/${encodeURIComponent(selected.userId)}/permissions`, 'PUT', { version: selected.version, permissions: draft, confirmRemoval: remove, reason }); setSelected(null); setReason(''); await load(); setMessage(fa ? 'تغییرات ثبت شد.' : 'Changes saved.'); }
+    try { await accessWrite(`admins/${encodeURIComponent(selected.userId)}/permissions`, 'PUT', { version: selected.version, permissions: draft, confirmRemoval: remove, reason }); setSelected(null); setReason(''); showToast(remove ? {fa:'نقش ادمین با موفقیت حذف شد.',en:'Administrator role removed successfully.'} : {fa:'تغییرات مجوزها با موفقیت ذخیره شد.',en:'Permission changes saved successfully.'}, 'success'); await load(); }
     catch (error) { setMessage(error instanceof AuthApiError && error.status === 409 ? (fa ? 'اطلاعات تغییر کرده؛ فهرست را تازه و دوباره بررسی کن.' : 'Data changed; refresh and review again.') : (fa ? 'ثبت انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش مجدد فهرست را تازه کن.' : 'Request failed or result is unknown; refresh before retrying.')); }
     finally { setBusy(false); }
   }

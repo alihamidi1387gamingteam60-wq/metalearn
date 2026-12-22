@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { useBackdropDismiss } from '@/hooks/use-backdrop-dismiss';
+import { showToast } from '@/components/ui/toast/toast';
 import { useLocale } from '@/hooks/use-locale';
 import Link from 'next/link';
 import { adminDelete, adminGet, adminPut } from './admin-api';
@@ -37,19 +38,20 @@ export function UsersPage({ searchRequest, onInitialSearch }: { searchRequest: {
     return ()=>{active=false;clearTimeout(timer);++versionRef.current};
   },[searchRequest,load]);
   async function next(){const cursor=pages[index]?.nextCursor;if(!cursor||busy||loading)return;if(pages[index+1]){setIndex(index+1);return}const version=requestVersion.current;setBusy(true);setError('');try{const p=await adminGet<Page>(`users?q=${encodeURIComponent(query)}&after=${encodeURIComponent(cursor)}`);if(version!==requestVersion.current)return;setPages(a=>[...a,p]);setIndex(i=>i+1)}catch{if(version===requestVersion.current)setError('load')}finally{setBusy(false)}}
-  async function appoint(u:User){if(busy||confirmName !== u.displayName)return;setConfirmUser(null);setConfirmName('');setBusy(true);setError('');try{await accessWrite('admins','POST',{userId:u.id});await load(queryRef.current)}catch{setError('appointment')}finally{setBusy(false)}}
+  async function appoint(u:User){if(busy||confirmName !== u.displayName)return;setConfirmUser(null);setConfirmName('');setBusy(true);setError('');try{await accessWrite('admins','POST',{userId:u.id});showToast({fa:'کاربر با موفقیت به ادمین منصوب شد.',en:'User appointed as an administrator successfully.'},'success');await load(queryRef.current)}catch{setError('appointment')}finally{setBusy(false)}}
   async function changeStatus(u:User) {
     if (busy || confirmName !== u.displayName || !['active','suspended'].includes(u.status)) return;
     setStatusUser(null); setConfirmName(''); setBusy(true); setError('');
     try {
       const result=await adminPut<{data:{status:'active'|'suspended'}}>(`users/${encodeURIComponent(u.id)}/status`,{expectedStatus:u.status,confirmName});
+      showToast(result.data.status==='suspended' ? {fa:'حساب کاربر با موفقیت غیرفعال شد.',en:'User account deactivated successfully.'} : {fa:'حساب کاربر با موفقیت فعال شد.',en:'User account activated successfully.'},'success');
       setPages(old=>old.map(p=>({...p,items:p.items.map(item=>item.id===u.id?{...item,status:result.data.status}:item)})));
     } catch { setError('status'); } finally { setBusy(false); }
   }
   async function deleteAccount(u:User) {
     if (busy || u.isOwner || confirmName !== u.displayName) return;
     setDeleteUser(null); setConfirmName(''); setBusy(true); setError('');
-    try { await adminDelete(`users/${encodeURIComponent(u.id)}`, {confirmName}); await load(queryRef.current); }
+    try { await adminDelete(`users/${encodeURIComponent(u.id)}`, {confirmName}); showToast({fa:'حساب کاربر با موفقیت حذف شد.',en:'User account deleted successfully.'},'success'); await load(queryRef.current); }
     catch { setError('delete'); } finally { setBusy(false); }
   }
   const appointBackdrop=useBackdropDismiss<HTMLDivElement>(()=>setConfirmUser(null),busy);
