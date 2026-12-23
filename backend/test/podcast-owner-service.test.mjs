@@ -17,6 +17,7 @@ function fixture({allowed=true,admin=false,grants=[],authorId='author',status='p
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
     if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
     if(sql.startsWith('SELECT p.id,r.title'))return [[]];
+    if(sql.startsWith('INSERT INTO podcast_publications'))return [{affectedRows:1}];
     if(sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql)
   }};return {events,pool:{async getConnection(){return conn},async execute(sql){events.push(sql);return [shared&&sql.includes('cover_key')?[{id:'shared'}]:[]]}}};
 }
@@ -69,4 +70,17 @@ test('admin details recheck separate permissions and never expose other private 
  assert.equal(await access({grants:['podcasts:approve'],status:'draft'}).detail(adminActor,'id',true),null);
  assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).media(adminActor,'id',true),null);
  await assert.rejects(access({grants:[]}).detail(adminActor,'id',true),{code:'FORBIDDEN'});
+});
+
+test('approval rechecks grant, author, pending state and exact revision in the locked transaction',async()=>{
+ const adminActor={userId:'admin',sessionId:'session'};
+ for(const opts of [{allowed:false,grants:[]},{allowed:false,grants:['podcasts:approve'],authorId:'admin'},{allowed:true,authorId:'owner'}]){
+  const f=fixture(opts),who=opts.allowed?actor:adminActor;await assert.rejects(createPodcastOwnerService(f.pool).approve(who,'id','rev'),{code:'FORBIDDEN'});assert.ok(!f.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
+ }
+ for(const [opts,revision] of [[{allowed:false,grants:['podcasts:approve'],status:'published'},'rev'],[{allowed:false,grants:['podcasts:approve'],status:'pending'},'old']]){
+  const f=fixture(opts);await assert.rejects(createPodcastOwnerService(f.pool).approve(adminActor,'id',revision),{code:'CONFLICT'});assert.ok(!f.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
+ }
+ const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool).approve(adminActor,'id','rev'),{status:'published'});
+ assert.ok(f.events.findIndex(e=>e.startsWith('INSERT INTO podcast_publications'))<f.events.findIndex(e=>e.startsWith('DELETE FROM podcast_working_copies')));assert.ok(f.events.includes('commit'));
+ const u=fixture({uncertain:true,status:'pending'});await assert.rejects(createPodcastOwnerService(u.pool).approve(actor,'id','rev'),{code:'UNCERTAIN'});
 });

@@ -1,5 +1,6 @@
 import {principalFrom} from '../../../../authorization/middleware/authorization.js';
 import {ownerPodcastParams} from '../validators/podcast-owner-validators.js';
+import {approvePodcastSchema} from '../validators/podcast-review-validators.js';
 import {sendPodcastMedia,type PublishedMedia} from './podcast-public-media-routes.js';
 import {Router} from 'express';
 import type {Authorization} from '../../../../authorization/middleware/authorization.js';
@@ -10,6 +11,12 @@ export function createPodcastOwnerRoutes(authorization:Authorization,service:Pod
   router.get('/detail/:id/media/:kind',authorization.requireAuthenticated(),async(req,res,next)=>{
     const {id,kind}=req.params;if(typeof id!=='string'||typeof kind!=='string'||ownerPodcastParams.validate({id}).error||!['audio','cover'].includes(kind))return res.sendStatus(404);
     const p=principalFrom(res);try{const media=await service.media({userId:p.user.id,sessionId:p.sessionId},id,req.query.working==='1');if(!media)return res.sendStatus(404);return sendPodcastMedia(req,res,next,media as PublishedMedia,kind)}catch(e){if(e instanceof OwnerPodcastError&&e.code==='FORBIDDEN')return res.sendStatus(403);return next(e)}
+  });
+  router.put('/review/:id/approve',authorization.requireAuthenticated(),async(req,res,next)=>{
+    const params=ownerPodcastParams.validate(req.params),body=approvePodcastSchema.validate(req.body);
+    if(params.error||body.error)return res.status(400).json({error:{code:'BAD_REQUEST'}});
+    const p=principalFrom(res);try{return res.json({data:await service.approve({userId:p.user.id,sessionId:p.sessionId},params.value.id,body.value.revisionId)})}
+    catch(error){if(error instanceof OwnerPodcastError)return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'?409:503).json({error:{code:error.code}});return next(error)}
   });
   router.get('/detail/:id',authorization.requireAuthenticated(),controller.detail);
   router.delete('/detail/:id',authorization.requireAuthenticated(),controller.remove);

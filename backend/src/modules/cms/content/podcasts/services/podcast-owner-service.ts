@@ -6,7 +6,7 @@ import {deletePodcastRows,ownerPodcast,ownerPodcastDetail} from '../repositories
 import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 
 type Actor={userId:string;sessionId:string};
-export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'UNCERTAIN'){super(code)}}
+export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'){super(code)}}
 async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boolean) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
   if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
@@ -35,10 +35,23 @@ async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
 export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
   return {
     async detail(actor:Actor,id:string,working=false) {
-      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();return item&&!target?.owner&&!working?{...item,feedback:null}:item}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     async media(actor:Actor,id:string,working=false) {
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);if(!target){await conn.commit();return null}const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+    },
+    async approve(actor:Actor,id:string,revisionId:string) {
+      const conn=await pool.getConnection();let committing=false;
+      try {await conn.beginTransaction();try {
+        await requireDetailAccess(conn,actor,true);
+        const item=await ownerPodcast(conn,id,true,true);
+        if(!item)throw new OwnerPodcastError('NOT_FOUND');
+        if(item.authorId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
+        if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
+        await conn.execute(`INSERT INTO podcast_publications (podcast_id,revision_id,published_by,published_at) VALUES (?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE revision_id=VALUES(revision_id),published_by=VALUES(published_by),published_at=VALUES(published_at)`,[id,revisionId,actor.userId]);
+        await conn.execute("DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=? AND status='pending'",[id,revisionId]);
+        committing=true;await conn.commit();return {status:'published' as const};
+      } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}throw error}}finally{conn.release()}
     },
     async remove(actor:Actor,id:string,confirmTitle:string) {
       const conn=await pool.getConnection();let committing=false;

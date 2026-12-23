@@ -219,11 +219,23 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const changed=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,assigned.version,['podcasts:update'],false,null);
       await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[session,staff,new Date(),new Date(Date.now()+3600000)]);
       const list=createPodcastListService(pool),actor={userId:staff,sessionId:session};
+      const ownerActor={userId:owner.user_id,sessionId:ownerSession.id},writer=createPodcastWriter(pool);
+      const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+      const pending=await writer.create(actor,{title:'Pending approval integration',description:'Description',tags:['#pending_approval'],related:[],confirmation:'ارسال برای بررسی'},media);
+      assert.equal(pending.status,'pending');assert.ok((await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
       const page=await list.list(actor,'all',null);assert.ok(page.totalPublished>=1);assert.ok(page.items.some(item=>item.title==='Integration podcast'));assert.ok(page.items.every(item=>item.authorId===undefined));
       await list.list(actor,'mine',null);await list.list(actor,'related',null);await list.list(actor,'working',null);await assert.rejects(list.list(actor,'queue',null));
       await assert.rejects(list.countQueue(actor));
       const reviewer=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['podcasts:update','podcasts:approve'],false,null);
       assert.ok(Number.isSafeInteger(await list.countQueue(actor)));
+      const review=createPodcastOwnerService(pool);await assert.rejects(review.approve(actor,pending.id,pending.revisionId),{code:'FORBIDDEN'});
+      const ownerQueue=await list.list(ownerActor,'queue',null);assert.ok(ownerQueue.items.some(item=>item.id===pending.id));
+      await review.approve(ownerActor,pending.id,pending.revisionId);
+      assert.ok(!(await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
+      assert.ok((await list.list(actor,'mine',null)).items.some(item=>item.id===pending.id));
+      assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
+      await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
+
       await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
       await assert.rejects(list.countQueue(actor));await assert.rejects(list.list(actor,'all',null));
     });

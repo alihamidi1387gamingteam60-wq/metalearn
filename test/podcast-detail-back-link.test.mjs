@@ -10,9 +10,9 @@ test('podcast detail returns to the review queue only when opened as a working c
   let working=false;
   const mocks={
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
-    'next/image':{__esModule:true,default:()=>null},'next/navigation':{useSearchParams:()=>({get:()=>working?'1':null})},
+    'next/image':{__esModule:true,default:()=>null},'next/navigation':{useRouter:()=>({push(){},refresh(){}}),useSearchParams:()=>({get:()=>working?'1':null})},
     '@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/components/ui/audio-player/AudioPlayer':{AudioPlayer:()=>null},
-    '../admin-api':{adminGet:async()=>null},'../AccountRow':{AccountRow:()=>null},'./podcasts.css':{}
+    '../admin-api':{adminGet:async()=>null},'@/components/ui/toast/toast':{showToast(){}},'./PodcastApproveDialog':{PodcastApproveDialog:()=>null},'../AccountRow':{AccountRow:()=>null},'./podcasts.css':{}
   };
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastDetailPage.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
