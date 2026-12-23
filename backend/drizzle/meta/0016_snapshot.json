@@ -2402,7 +2402,7 @@
         },
         "status": {
           "name": "status",
-          "type": "enum('draft','pending','changes_requested','rejected')",
+          "type": "enum('draft','pending','changes_requested')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,

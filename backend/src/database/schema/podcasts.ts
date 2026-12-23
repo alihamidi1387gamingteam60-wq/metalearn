@@ -27,7 +27,7 @@ export const podcastRevisions = mysqlTable('podcast_revisions', {
 /** One working copy per podcast, separate from its published revision. */
 export const podcastWorkingCopies = mysqlTable('podcast_working_copies', {
   podcastId:id('podcast_id').primaryKey().references(()=>podcasts.id), revisionId:id('revision_id').notNull(),
-  status:mysqlEnum('status',['draft','pending','changes_requested','rejected']).notNull().default('draft'),
+  status:mysqlEnum('status',['draft','pending','changes_requested']).notNull().default('draft'),
   feedback:text('feedback'), reviewerId:id('reviewer_id').references(()=>users.id), submittedAt:datetime('submitted_at',{fsp:3}),
   updatedAt:datetime('updated_at',{fsp:3}).notNull().default(sql`CURRENT_TIMESTAMP(3)`)
 }, t=>[

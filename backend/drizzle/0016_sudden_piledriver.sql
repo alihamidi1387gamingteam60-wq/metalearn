@@ -49,7 +49,7 @@ CREATE TABLE `podcast_tags` (
 CREATE TABLE `podcast_working_copies` (
 	`podcast_id` char(36) NOT NULL,
 	`revision_id` char(36) NOT NULL,
-	`status` enum('draft','pending','changes_requested','rejected') NOT NULL DEFAULT 'draft',
+	`status` enum('draft','pending','changes_requested') NOT NULL DEFAULT 'draft',
 	`feedback` text,
 	`reviewer_id` char(36),
 	`submitted_at` datetime(3),

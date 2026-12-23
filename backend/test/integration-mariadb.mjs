@@ -73,6 +73,13 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=104857601 WHERE id=?",[randomUUID(),draft]));
       await pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=100 WHERE id=?",[randomUUID(),draft]);
       await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[author]));
+      // Schema-only deletion sequence simulation, NOT the future rejection service.
+      await pool.execute("UPDATE podcast_working_copies SET status='changes_requested' WHERE podcast_id=?",[ids[0]]);
+      const [[working]]=await pool.execute('SELECT revision_id,status FROM podcast_working_copies WHERE podcast_id=?',[ids[0]]);assert.equal(working.status,'changes_requested');assert.equal(working.revision_id,draft);
+      const conn=await pool.getConnection();
+      try {await conn.beginTransaction();await conn.execute('DELETE FROM podcast_related WHERE revision_id=?',[draft]);await conn.execute('DELETE FROM podcast_revision_tags WHERE revision_id=?',[draft]);await conn.execute('DELETE FROM podcast_working_copies WHERE podcast_id=?',[ids[0]]);await conn.execute('DELETE FROM podcast_revisions WHERE id=?',[draft]);await conn.commit();} catch(error){await conn.rollback();throw error} finally{conn.release()}
+      const [[stillLive]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[ids[0]]);assert.equal(stillLive.revision_id,published);
+      const [removed]=await pool.execute('SELECT id FROM podcast_revisions WHERE id=?',[draft]);assert.equal(removed.length,0);
     });
     await t.test('Google verified contact links atomically under concurrent attempts', async () => {
       const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();
