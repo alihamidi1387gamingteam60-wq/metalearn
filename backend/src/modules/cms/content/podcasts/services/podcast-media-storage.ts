@@ -19,6 +19,13 @@ export class InvalidPodcastMedia extends Error {}
 export function createPodcastMediaStorage(directory=DEFAULT_PODCAST_MEDIA_DIR) {
   const audioDir=join(directory,'audio'),coverDir=join(directory,'covers');
   return {
+    async discard(media:StoredPodcastMedia) {
+      const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      if(!uuid.test(media.audioKey)||!uuid.test(media.coverKey)||!['mp3','m4a'].includes(media.audioFormat))throw new InvalidPodcastMedia('Invalid media keys');
+      for(const path of [join(audioDir,`${media.audioKey}.${media.audioFormat}`),join(coverDir,`${media.coverKey}.webp`)]) {
+        try {await unlink(path)}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error}
+      }
+    },
     async stageValidatedMedia(sourcePath:string,format:'mp3'|'m4a',coverBytes:Buffer):Promise<StoredPodcastMedia> {
       if(format!=='mp3'&&format!=='m4a')throw new InvalidPodcastMedia('Invalid audio format');
       // Decode and re-encode with the same strict bounds and supported formats as profile photos.

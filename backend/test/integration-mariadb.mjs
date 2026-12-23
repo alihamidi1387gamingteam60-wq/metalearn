@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
+import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
 import { createAvatarPhotos } from '../dist/modules/auth/services/avatar-photo.js';
@@ -132,6 +133,21 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[created]] = await pool.execute("SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM users WHERE id=?", [userId]);
       assert.equal(principal.user.createdAt, created.createdAt);
       assert.ok(principal.roles.includes('owner')); assert.ok(principal.roles.includes('user'));
+    });
+    await t.test('podcast writer publishes owner revision and rejects unavailable related targets atomically', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[session]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const [[related]]=await pool.query('SELECT podcast_id FROM podcast_publications LIMIT 1');
+      const writer=createPodcastWriter(pool),actor={userId:owner.user_id,sessionId:session.id};
+      const metadata={title:'Integration podcast',description:'Description',tags:['#integration'],related:[related.podcast_id],confirmation:'تایید نهایی'};
+      const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:100};
+      const result=await writer.create(actor,metadata,media);assert.equal(result.status,'published');
+      const [[row]]=await pool.execute('SELECT p.author_id, r.title, pub.revision_id FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id JOIN podcast_revisions r ON r.id=pub.revision_id WHERE p.id=?',[result.id]);
+      assert.equal(row.author_id,owner.user_id);assert.equal(row.title,metadata.title);assert.equal(row.revision_id,result.revisionId);
+      const [[links]]=await pool.execute('SELECT COUNT(*) AS n FROM podcast_related WHERE revision_id=?',[result.revisionId]);assert.equal(Number(links.n),1);
+      const [[before]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);
+      await assert.rejects(writer.create(actor,{...metadata,related:[randomUUID()]},media),{code:'RELATED_UNAVAILABLE'});
+      const [[after]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);assert.equal(Number(after.n),Number(before.n));
     });
     await t.test('admin access changes are atomic and reject stale versions and non-owners', async () => {
       await pool.execute("INSERT IGNORE INTO roles (id) VALUES ('admin'), ('teacher')");

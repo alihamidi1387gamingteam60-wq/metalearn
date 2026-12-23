@@ -12,7 +12,8 @@ test('upload form supports local file selection and tag validation without claim
   for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','KeyboardEvent','Event']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const {createRoot}=await import('react-dom/client');
-  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null}};
+  const uploads=[];let refreshed=0;
+  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null},'next/navigation':{useRouter:()=>({push(){}})},'@/components/ui/toast/toast':{showToast(){}},'./podcast-upload-api':{uploadPodcast:async (data,progress)=>{uploads.push(data);progress(100);return {status:'pending'}}},'./PodcastSubmitDialog':{PodcastSubmitDialog:({onConfirm})=>React.createElement('button',{onClick:onConfirm},'confirm-upload')}};
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastUploadForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
@@ -20,8 +21,8 @@ test('upload form supports local file selection and tag validation without claim
   const input=async (el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
   const file=async (el,entry)=>act(async()=>{Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}));});
   try {
-    await act(async()=>root.render(React.createElement(record.exports.PodcastUploadForm)));
-    assert.equal(document.querySelector('progress').value,0);assert.match(document.body.textContent,/هنوز شروع نشده/);assert.ok([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال پادکست').disabled);
+    await act(async()=>root.render(React.createElement(record.exports.PodcastUploadForm,{owner:false,onSubmitted:()=>{refreshed++}})));
+    assert.equal(document.querySelector('progress').value,0);assert.match(document.body.textContent,/هنوز شروع نشده/);assert.ok([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی').disabled);
     const files=document.querySelectorAll('input[type=file]');await file(files[0],{name:'audio.exe',size:10});assert.match(document.body.textContent,/فقط فایل MP3 یا M4A/);
     await file(files[0],{name:'audio.mp3',size:101*1024*1024});assert.match(document.body.textContent,/حداکثر ۱۰۰ مگابایت باشد/);
     await file(files[0],{name:'podcast.MP3',size:2048});assert.match(document.body.textContent,/podcast.MP3/);await file(files[1],{name:'cover.png',type:'image/png',size:512});assert.match(document.body.textContent,/cover.png/);
@@ -35,5 +36,8 @@ test('upload form supports local file selection and tag validation without claim
     await input(tag,'#برنامه_نویسی');await act(async()=>{tag.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});assert.equal(document.querySelectorAll('.podcast-tag').length,2);
     await act(async()=>document.querySelector('.podcast-tag').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})));assert.equal(document.querySelectorAll('.podcast-tag').length,1);
     await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
+    await file(files[1],{name:'cover.png',type:'image/png',size:512});await input(document.querySelector('input[placeholder="عنوان پادکست را بنویس"]'),'عنوان');
+    await click([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی'));await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
+    assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای برسی');assert.equal(uploads[0].title,'عنوان');assert.equal(refreshed,1);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

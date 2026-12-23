@@ -18,7 +18,7 @@ export async function validatePodcastAudio(path:string):Promise<'mp3'|'m4a'> {
   } catch(error) {if(error instanceof InvalidPodcastAudio)throw error;throw new InvalidPodcastAudio();}
   finally {if(source)await source.close();}
   try {
-    const {format}=await parseFile(path,{skipCovers:true,duration:true,signal:AbortSignal.timeout(15000)});
+    const {format}=await parseFile(path,{skipCovers:true,duration:true,maxMemoryAllocation:2*1024*1024,maxMetadataEntries:256,maxWarnings:50,signal:AbortSignal.timeout(15000)});
     if(!format.hasAudio||format.hasVideo||!format.duration||!Number.isFinite(format.duration)||format.duration<=0||!format.numberOfChannels||!format.sampleRate)throw new InvalidPodcastAudio();
     if(format.container==='MPEG'&&/^MPEG (?:1|2|2\.5) Layer 3$/.test(format.codec??''))return 'mp3';
     const brands=(format.container??'').split('/');

@@ -6,9 +6,10 @@ export type PodcastCreateInput={title:string;description:string;tags:string[];re
 /** Only trusted server-generated and validated files may be passed, never raw request values. */
 export type StoredPodcastMedia={audioKey:string;audioFormat:'mp3'|'m4a';audioBytes:number;coverKey:string};
 type Actor={userId:string;sessionId:string};
+export class PodcastCommitUncertain extends Error {}
 export class PodcastCreateError extends Error {constructor(public readonly code:'INVALID'|'FORBIDDEN'|'CONFIRMATION'|'RELATED_UNAVAILABLE'){super(code)}}
 
-/** Not mounted as an endpoint until secure media intake, compensation and playback exist. */
+/** Revalidates permissions, workflow and related publications inside the write transaction. */
 export function createPodcastWriter(pool:Pool) {
   return {
     async create(actor:Actor,rawInput:unknown,rawMedia:unknown) {
@@ -17,6 +18,7 @@ export function createPodcastWriter(pool:Pool) {
       const conn=await pool.getConnection();
       try {
         await conn.beginTransaction();
+        let committing=false;
         try {
           const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
           if(owners.length!==1)throw new PodcastCreateError('FORBIDDEN');
@@ -34,9 +36,10 @@ export function createPodcastWriter(pool:Pool) {
           const typed=input.value as PodcastCreateInput;
           if(typed.confirmation!==(owner?'تایید نهایی':'ارسال برای برسی'))throw new PodcastCreateError('CONFIRMATION');
           const result=await insertPodcast(conn,actor.userId,owner,typed,media.value as StoredPodcastMedia);
-          await conn.commit();return result;
+          committing=true;await conn.commit();return result;
         } catch(error) {
-          try {await conn.rollback()}catch{}
+          if(committing)throw new PodcastCommitUncertain();
+          try {await conn.rollback()}catch{throw new PodcastCommitUncertain()}
           if(error instanceof RelatedPodcastUnavailable)throw new PodcastCreateError('RELATED_UNAVAILABLE');
           throw error;
         }
