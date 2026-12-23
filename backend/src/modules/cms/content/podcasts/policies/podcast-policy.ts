@@ -10,7 +10,7 @@ export type PodcastActor = {
 };
 export type PodcastTarget = { authorId: string; state: 'draft' | 'pending' | 'changes_requested' | 'published' };
 
-// all:read and delete are proposals until they are registered and enforced end-to-end.
+// These catalog capabilities are not enforcement until called by an authorized service.
 export const PODCAST_GRANTS = {
   create: 'podcasts:update',
   review: 'podcasts:approve',
@@ -45,5 +45,5 @@ export function canPublishOwnPodcast(actor: PodcastActor, target: PodcastTarget)
 }
 /** Admins, even when granted deletion, cannot delete their own podcast. */
 export function canDeletePodcast(actor: PodcastActor, target: PodcastTarget): boolean {
-  return actor.role === 'owner' || (actor.role === 'admin' && actor.userId !== target.authorId && granted(actor, PODCAST_GRANTS.delete));
+  return target.state === 'published' && (actor.role === 'owner' || (actor.role === 'admin' && actor.userId !== target.authorId && granted(actor, PODCAST_GRANTS.delete)));
 }

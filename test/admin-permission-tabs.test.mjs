@@ -12,7 +12,7 @@ test('permission tabs follow backend defaults and retain independent edits acros
   const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost'}), originals={};
   for (const name of ['window','document','HTMLElement','MouseEvent','KeyboardEvent']) { originals[name]=globalThis[name];globalThis[name]=dom.window[name]; }
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  const saved=[];const catalog=['users:read','admins:read','access-audit:read','wallets:read','courses:approve','users:delete','future:read'];
+  const saved=[];const catalog=['users:read','admins:read','access-audit:read','wallets:read','courses:approve','users:delete','podcasts:all:read','podcasts:delete','future:read'];
   const mocks={
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
     'next/navigation':{useRouter:()=>({push(){}})},
@@ -33,9 +33,10 @@ test('permission tabs follow backend defaults and retain independent edits acros
     await click(tab('Admin & access'));assert.equal(switches().length,2);await click(switches()[0]);
     await click(tab('Finance'));assert.equal(switches().length,1);await click(switches()[0]);
     await click(tab('Review & approval'));assert.equal(switches().length,1);
+    await click(tab('Content'));assert.equal(switches().length,2);assert.match(document.querySelector('[role=tabpanel]').textContent,/not yet operational/);await click(switches()[0]);
     await click(tab('Other'));assert.match(document.querySelector('[role=tabpanel]').textContent,/future:read/);
     await click(tab('Admin & access'));assert.equal(switches()[0].checked,true);assert.equal(switches()[1].checked,false);
     await act(async()=>tab('Admin & access').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true})));assert.equal(document.activeElement,tab('Default'));
-    await click([...document.querySelectorAll('button')].find(el=>el.textContent==='Save changes'));assert.deepEqual(saved,[['users:read','admins:read','wallets:read']]);
+    await click([...document.querySelectorAll('button')].find(el=>el.textContent==='Save changes'));assert.deepEqual(saved,[['users:read','admins:read','wallets:read','podcasts:all:read']]);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const name of Object.keys(originals))globalThis[name]=originals[name];delete globalThis.IS_REACT_ACT_ENVIRONMENT;}
 });

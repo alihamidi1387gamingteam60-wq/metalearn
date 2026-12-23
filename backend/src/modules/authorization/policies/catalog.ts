@@ -7,7 +7,7 @@ export const ADMIN_PERMISSIONS = [
   'users:contacts:read', 'orders:read', 'payments:read', 'wallets:read',
   'users:update', 'users:suspend', 'users:sessions:revoke', 'users:delete',
   'teachers:review', 'courses:update', 'courses:approve',
-  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve',
+  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve', 'podcasts:all:read', 'podcasts:delete',
   'website:update', 'media:manage', 'tickets:reply', 'notifications:send',
   'teacher-content:delegate'
 ] as const;
