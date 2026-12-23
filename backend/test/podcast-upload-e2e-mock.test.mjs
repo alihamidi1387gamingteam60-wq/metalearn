@@ -49,9 +49,7 @@ test('multipart upload to published playback and private admin submission with m
     response=await fetch(`${base}/api/v1/podcasts/${created.id}/cover`);assert.equal(response.status,200);assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format,'webp');
     const rejectedStage=new FormData();rejectedStage.set('audio',new Blob([audio]),'input.mp3');assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers:{Cookie:'metalearn-access=ok'},body:rejectedStage})).status,403);
     const stageForm=new FormData();stageForm.set('audio',new Blob([audio]),'input.mp3');response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm});assert.equal(response.status,201);const staged=(await response.json()).data.id;
-    response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers:{...headers,Range:'bytes=0-10'}});assert.equal(response.status,206);assert.deepEqual(Buffer.from(await response.arrayBuffer()),audio.subarray(0,11));
-    response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers:{Cookie:'metalearn-access=other'}});assert.equal(response.status,404);
-    allow=false;assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,403);allow=true;
+    assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);
     const pendingForm=form('ارسال برای بررسی');pendingForm.delete('audio');pendingForm.set('stagedAudio',staged);
     owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:pendingForm});
 assert.equal(response.status,201);created=(await response.json()).data;assert.equal(created.status,'pending');assert.equal((await fetch(`${base}/api/v1/podcasts/${created.id}/audio`)).status,404);assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);

@@ -30,10 +30,6 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     }catch(error){if(error instanceof InvalidPodcastAudio)return res.sendStatus(400);return next(error)}
     finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(()=>{});active--}
   });
-  router.get('/audio/stage/:id',authorization.requireAuthenticated(),async(req,res,next)=>{
-    const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};
-    try {if(!await service.authorized(actor))return res.sendStatus(403);const found=await service.temporary.inspect(actor,String(req.params.id));if(!found)return res.sendStatus(404);res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Type':found.format==='mp3'?'audio/mpeg':'audio/mp4'});return res.sendFile(found.path,{acceptRanges:true},error=>{if(error&&!res.headersSent)next(error)})}catch(error){return next(error)}
-  });
   router.delete('/audio/stage/:id',authorization.requireAuthenticated(),async(req,res,next)=>{
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};try{if(!await service.authorized(actor))return res.sendStatus(403);await service.temporary.remove(actor,String(req.params.id));return res.sendStatus(204)}catch(error){return next(error)}
   });

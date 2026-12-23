@@ -4,7 +4,6 @@ import {useLocale} from '@/hooks/use-locale';
 import {useRouter} from 'next/navigation';
 import {showToast} from '@/components/ui/toast/toast';
 import {uploadPodcast,stagePodcastAudio,discardPodcastAudio} from './podcast-upload-api';
-import {AudioPlayer} from '@/components/ui/audio-player/AudioPlayer';
 import {PodcastSubmitDialog} from './PodcastSubmitDialog';
 import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker';
 
@@ -85,8 +84,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
         <p id="podcast-audio-hint" className="podcast-upload-hint">MP3, M4A · {fa?'حداکثر ۱۰۰ مگابایت':'Maximum 100 MiB'}</p>
         {audio&&<p className="podcast-file-name" dir="auto">{audio.name} <small>· {sizeText(audio.size,fa)}</small></p>}
         <p id="podcast-audio-error" className="podcast-input-error" role="alert">{audioError}</p>
-        {staged&&<AudioPlayer src={`/api/v1/admin/podcasts/audio/stage/${encodeURIComponent(staged)}`} label={fa?'پیش‌نمایش صوت آپلودشده':'Preview uploaded audio'} />}
-        <div ref={progressRef} className="podcast-progress"><div><span>{uploaded&&staging?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress')}</span><strong>{staging?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):outcome==='success'?(fa?'ارسال موفق':'Sent successfully'):outcome==='error'?(fa?'ارسال ناموفق یا نامشخص':'Failed or uncertain'):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={staging?(progress??undefined):outcome==='success'?100:outcome==='error'?(progress??0):0} aria-label={fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress'} /><p className="podcast-progress__hint">{fa?'فایل صوتی پس از انتخاب به‌صورت خصوصی ارسال می‌شود؛ پیش از ثبت می‌توانی آن را گوش کنی.':'Audio uploads privately after selection and can be previewed before submission.'}</p></div>
+        <div ref={progressRef} className="podcast-progress"><div><span>{uploaded&&staging?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress')}</span><strong>{staging?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):outcome==='success'?(fa?'ارسال موفق':'Sent successfully'):outcome==='error'?(fa?'ارسال ناموفق یا نامشخص':'Failed or uncertain'):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={staging?(progress??undefined):outcome==='success'?100:outcome==='error'?(progress??0):0} aria-label={fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress'} /></div>
       </section>
       <section className="podcast-upload-box podcast-upload-box--cover" aria-labelledby="podcast-cover-label">
         <div className="podcast-upload-box__heading"><span className="podcast-upload-icon podcast-upload-cover-preview" aria-hidden="true">{cover&&coverPreview?

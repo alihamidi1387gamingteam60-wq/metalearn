@@ -18,10 +18,9 @@ import { PodcastsPage } from './podcasts/PodcastsPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
 
-const links: { tab: 'users'|'admins'|'candidates'|'audit'; fa:string; en:string; icon:DashboardIconName }[] = [
+const links: { tab: 'users'|'admins'|'candidates'; fa:string; en:string; icon:DashboardIconName }[] = [
   { tab:'users', fa:'کاربران', en:'Users', icon:'user' },
-  { tab:'admins', fa:'ادمین‌ها', en:'Administrators', icon:'user' },
-  { tab:'audit', fa:'گزارش دسترسی', en:'Access audit', icon:'shield' }
+  { tab:'admins', fa:'ادمین‌ها', en:'Administrators', icon:'user' }
 ];
 const future: { fa:string; en:string; icon:DashboardIconName }[] = [
   {fa:'دوره‌ها',en:'Courses',icon:'book'}, {fa:'مدرسان',en:'Teachers',icon:'user'}, {fa:'مقالات',en:'Articles',icon:'orders'}, {fa:'سفارش‌ها',en:'Orders',icon:'orders'}, {fa:'مالی',en:'Finance',icon:'wallet'}, {fa:'تیکت‌ها',en:'Tickets',icon:'ticket'}, {fa:'گزارش‌ها',en:'Reports',icon:'clock'}, {fa:'تنظیمات',en:'Settings',icon:'shield'}
@@ -75,8 +74,9 @@ export function AdminWorkspace({ tab, userId, podcastId, podcastSection = 'all',
       <div className="dashboard-user"><span className="dashboard-user__avatar"><AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} loading="eager" /></span><div className="dashboard-user__identity"><strong>{profile.fullName || (fa ? 'مدیریت سایت' : 'Site management')}</strong><small><i />{fa ? 'فضای مدیریت' : 'Management workspace'}</small></div></div>
       <button className="dashboard-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="admin-menu" onClick={() => setMenuOpen(v => !v)}><span>{fa ? 'منوی مدیریت' : 'Management menu'}</span><span aria-hidden="true">{menuOpen ? '−' : '+'}</span></button>
       <div id="admin-menu" className="dashboard-menu"><nav className="dashboard-nav" aria-label={fa ? 'منوی مدیریت' : 'Administration navigation'}>
-        {links.filter(item=>!staff || (item.tab==='users' && canReadUsers) || (item.tab==='admins' && staffPermissions.includes('admins:read')) || (item.tab==='audit' && staffPermissions.includes('access-audit:read'))).map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
+        {links.filter(item=>!staff || (item.tab==='users' && canReadUsers) || (item.tab==='admins' && staffPermissions.includes('admins:read'))).map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
         {(!staff || ['podcasts:update','podcasts:approve','podcasts:all:read'].some(p=>staffPermissions.includes(p))) && <Link href={!staff || staffPermissions.includes('podcasts:all:read') ? '/admin/podcasts' : staffPermissions.includes('podcasts:update') ? '/admin/podcasts/mine' : '/admin/podcasts/queue'} onClick={()=>setMenuOpen(false)} className={`dashboard-nav__item${tab==='podcasts'?' is-active':''}`} aria-current={tab==='podcasts'?'page':undefined}><DashboardIcon name="podcast" /><span>{fa?'پادکست‌ها':'Podcasts'}</span>{tab==='podcasts'&&<i />}</Link>}
+        {(!staff || staffPermissions.includes('access-audit:read')) && <Link href="/admin/audit" onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab==='audit'?' is-active':''}`} aria-current={tab==='audit'?'page':undefined}><DashboardIcon name="shield" /><span>{fa?'گزارش دسترسی':'Access audit'}</span>{tab==='audit'&&<i />}</Link>}
         {!staff && future.map(item => <button key={item.en} type="button" className="dashboard-nav__item dashboard-nav__item--disabled" disabled><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span><small>{fa ? 'به‌زودی' : 'Soon'}</small></button>)}
         <Link href="/dashboard" className="dashboard-nav__item" onClick={() => setMenuOpen(false)}><DashboardIcon name="home" /><span>{fa?'پیشخوان':'Dashboard'}</span></Link>
       </nav></div>
