@@ -22,7 +22,7 @@ test('upload form supports local file selection and tag validation without claim
   const file=async (el,entry)=>act(async()=>{Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}));});
   try {
     await act(async()=>root.render(React.createElement(record.exports.PodcastUploadForm,{owner:false,onSubmitted:()=>{refreshed++}})));
-    assert.equal(document.querySelector('progress').value,0);assert.match(document.body.textContent,/هنوز شروع نشده/);assert.ok([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی').disabled);
+    assert.equal(document.querySelector('progress').value,0);assert.match(document.body.textContent,/هنوز شروع نشده/);assert.ok([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای برسی').disabled);
     const files=document.querySelectorAll('input[type=file]');await file(files[0],{name:'audio.exe',size:10});assert.match(document.body.textContent,/فقط فایل MP3 یا M4A/);
     await file(files[0],{name:'audio.mp3',size:101*1024*1024});assert.match(document.body.textContent,/حداکثر ۱۰۰ مگابایت باشد/);
     await file(files[0],{name:'renamed.mp3',size:2048});await act(async()=>rejectStage(new Error('INVALID_AUDIO')));assert.match(document.querySelector('#podcast-audio-error').textContent,/فرمت یا محتوای فایل صوتی قابل پشتیبانی نیست/);assert.match(document.querySelector('#podcast-audio-error').textContent,/تغییر پسوند به‌تنهایی کافی نیست/);
@@ -41,7 +41,7 @@ test('upload form supports local file selection and tag validation without claim
     await act(async()=>document.querySelector('.podcast-tag').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})));assert.equal(document.querySelectorAll('.podcast-tag').length,1);
     await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
     await file(files[1],{name:'cover.png',type:'image/png',size:512});await input(document.querySelector('input[placeholder="عنوان پادکست را بنویس"]'),'عنوان');
-    const submit=[...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی');assert.equal(submit.disabled,true);
+    const submit=[...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای برسی');assert.equal(submit.disabled,true);
     await input(document.querySelector('textarea'),'   ');assert.equal(submit.disabled,true);await input(document.querySelector('textarea'),'توضیح');assert.equal(submit.disabled,true);
     await input(tag,'#تست');await click(add);assert.equal(submit.disabled,false);await input(tag,'#ناتمام');assert.equal(submit.disabled,true);await input(tag,'');assert.equal(submit.disabled,false);
     await click(submit);await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
