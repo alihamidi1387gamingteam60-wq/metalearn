@@ -123,3 +123,11 @@ test('staff roster and audit transaction recheck grants, active session and priv
   grants.delete('access-audit:read');const before=dataQueries;await assert.rejects(access.audit(staff,7,null,true),{code:'UNAUTHORIZED'});await assert.rejects(access.auditDetail(staff,sessionId,true),{code:'UNAUTHORIZED'});assert.equal(dataQueries,before);
   validSession=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});validSession=true;ownerExists=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});
 });
+
+test('retired podcast grants do not grant new access or block an existing admin', async()=>{
+  const {createAccessManagement}=await import('../dist/modules/authorization/services/access-management.js');
+  const pool={async execute(){return [[{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'podcasts:update'}]]}};
+  assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),['podcasts:update']);
+  pool.execute=async()=>[[{permission:'unexpected:permission'}]];
+  await assert.rejects(createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}));
+});

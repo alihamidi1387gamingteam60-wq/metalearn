@@ -5,11 +5,12 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 const audio='11111111-1111-4111-8111-111111111111',cover='22222222-2222-4222-8222-222222222222',actor={userId:'owner',sessionId:'session'};
-function fixture({allowed=true,shared=false,uncertain=false}={}) {
+function fixture({allowed=true,admin=false,authorId='author',status='published',shared=false,uncertain=false}={}) {
   const events=[];const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit');if(uncertain)throw Error('lost')},async rollback(){events.push('rollback')},release(){events.push('release')},async execute(sql,args){events.push(sql);
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
-    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status:'published'}]];
+    if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
+    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId}]];
     if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
     if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
@@ -37,4 +38,17 @@ test('related podcast details use publication data and include the author withou
   const {ownerPodcastDetail}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-owner-repository.js');const queries=[];
   const conn={async execute(sql){queries.push(sql);if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'revision',title:'Title'}]];if(sql.startsWith('SELECT t.name'))return [[{name:'#tag'}]];if(sql.startsWith('SELECT p.id,r.title'))return [[{id:'related',title:'Related',authorName:'Author',coverKey:'private'}]];throw Error(sql)}};
   const result=await ownerPodcastDetail(conn,'id');assert.deepEqual(result.related,[{id:'related',title:'Related',authorName:'Author'}]);assert.ok(queries[2].includes('JOIN podcast_publications'));assert.ok(queries[2].includes('JOIN users u'));assert.equal('revisionId' in result,false);
+});
+
+test('admin deletion revalidates permission, publication and author inside the transaction',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'admin-podcast-delete-'));
+  try {
+    const adminActor={userId:'admin',sessionId:'session'};
+    for(const options of [{allowed:false,admin:false},{allowed:false,admin:true,authorId:'admin'},{allowed:false,admin:true,status:'pending'}]) {
+      const f=fixture(options);await assert.rejects(createPodcastOwnerService(f.pool,dir).remove(adminActor,'id','Title'),{code:'FORBIDDEN'});assert.ok(!f.events.some(q=>q.startsWith('DELETE')));
+    }
+    const f=fixture({allowed:false,admin:true});
+    assert.deepEqual(await createPodcastOwnerService(f.pool,dir).remove(adminActor,'id','Title'),{cleanupComplete:true});
+    assert.ok(f.events.some(q=>q.includes("g.permission='podcasts:delete'")));
+  } finally {await rm(dir,{recursive:true,force:true})}
 });

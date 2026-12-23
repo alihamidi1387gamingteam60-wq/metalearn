@@ -59,7 +59,7 @@ async function audit(conn: PoolConnection, actor: Actor, target: string, action:
 }
 async function readGrants(conn: PoolConnection, target: string): Promise<AdminPermission[]> {
   const [rows] = await conn.execute<Grant[]>('SELECT permission FROM admin_permission_grants WHERE user_id=? ORDER BY permission', [target]);
-  const normalized = normalizeAdminPermissions(rows.map(r => r.permission));
+  const normalized = normalizeAdminPermissions(rows.map(r => r.permission).filter(p => p !== 'podcasts:read' && p !== 'podcasts:all:read'));
   if (!normalized) throw new Error('Unknown persisted admin permission; access change blocked.');
   return normalized;
 }
@@ -67,7 +67,7 @@ export function createAccessManagement(pool: Pool): AccessManagement {
   return {
     async effective(actor) {
       const [rows] = await pool.execute<Grant[]>("SELECT g.permission FROM admin_permission_grants g JOIN user_role_assignments r ON r.user_id=g.user_id AND r.role_id='admin' JOIN users u ON u.id=g.user_id AND u.account_status='active' JOIN auth_sessions s ON s.user_id=u.id AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) WHERE g.user_id=? ORDER BY g.permission", [actor.sessionId, actor.userId]);
-      const permissions = normalizeAdminPermissions(rows.map(row => row.permission));
+      const permissions = normalizeAdminPermissions(rows.map(row => row.permission).filter(p => p !== 'podcasts:read' && p !== 'podcasts:all:read'));
       if (!permissions) throw new Error('Unknown persisted admin permission.');
       return permissions;
     },

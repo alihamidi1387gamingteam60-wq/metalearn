@@ -14,7 +14,7 @@ export type PodcastTarget = { authorId: string; state: 'draft' | 'pending' | 'ch
 export const PODCAST_GRANTS = {
   create: 'podcasts:update',
   review: 'podcasts:approve',
-  all: 'podcasts:all:read',
+  all: 'podcasts:update',
   delete: 'podcasts:delete'
 } as const;
 

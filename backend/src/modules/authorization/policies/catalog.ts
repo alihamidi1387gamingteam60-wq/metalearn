@@ -1,19 +1,19 @@
 /** Catalog entries are capabilities, not endpoints. Future domain services must enforce
  * their own object, privacy and workflow policies before using any granted capability. */
 export const ADMIN_PERMISSIONS = [
-  'users:read', 'teachers:read', 'courses:read', 'articles:read', 'podcasts:read',
+  'users:read', 'teachers:read', 'courses:read', 'articles:read',
   'website:read', 'media:read', 'tickets:read', 'roadmaps:read', 'reports:read',
   'admins:read', 'access-audit:read',
   'users:contacts:read', 'orders:read', 'payments:read', 'wallets:read',
   'users:update', 'users:suspend', 'users:sessions:revoke', 'users:delete',
   'teachers:review', 'courses:update', 'courses:approve',
-  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve', 'podcasts:all:read', 'podcasts:delete',
+  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve', 'podcasts:delete',
   'website:update', 'media:manage', 'tickets:reply', 'notifications:send',
   'teacher-content:delegate'
 ] as const;
 export type AdminPermission = typeof ADMIN_PERMISSIONS[number];
 export const DEFAULT_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
-  'users:read', 'teachers:read', 'courses:read', 'articles:read', 'podcasts:read',
+  'users:read', 'teachers:read', 'courses:read', 'articles:read',
   'website:read', 'media:read', 'tickets:read', 'roadmaps:read', 'reports:read'
 ];
 const known = new Set<string>(ADMIN_PERMISSIONS);

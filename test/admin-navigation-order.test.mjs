@@ -14,5 +14,5 @@ test('podcasts precede audit without changing independent menu permissions',()=>
  const owner=render(undefined);assert.ok(owner.indexOf('href="/admin/podcasts"')<owner.indexOf('href="/admin/audit"'));
  const both=render(['podcasts:approve','access-audit:read']);assert.ok(both.includes('href="/admin/podcasts/queue"'));assert.ok(both.indexOf('href="/admin/podcasts/queue"')<both.indexOf('href="/admin/audit"'));
  const audit=render(['access-audit:read']);assert.ok(audit.includes('href="/admin/audit"'));assert.ok(!audit.includes('href="/admin/podcasts'));
- const podcasts=render(['podcasts:update']);assert.ok(podcasts.includes('href="/admin/podcasts/mine"'));assert.ok(!podcasts.includes('href="/admin/audit"'));
+ const podcasts=render(['podcasts:update']);assert.ok(podcasts.includes('href="/admin/podcasts"'));assert.ok(!podcasts.includes('href="/admin/audit"'));
 });

@@ -12,6 +12,6 @@ export function createPodcastOwnerRoutes(authorization:Authorization,service:Pod
     const p=principalFrom(res);try{const media=await service.media({userId:p.user.id,sessionId:p.sessionId},id,req.query.working==='1');if(!media)return res.sendStatus(404);return sendPodcastMedia(req,res,next,media as PublishedMedia,kind)}catch(e){if(e instanceof OwnerPodcastError&&e.code==='FORBIDDEN')return res.sendStatus(403);return next(e)}
   });
   router.get('/detail/:id',authorization.requireOwner(),controller.detail);
-  router.delete('/detail/:id',authorization.requireOwner(),controller.remove);
+  router.delete('/detail/:id',authorization.requireAuthenticated(),controller.remove);
   return router;
 }

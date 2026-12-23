@@ -42,7 +42,7 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
   if (status !== 200) return <AdminGate status={status} />;
   if (staffPermissions && podcastDetail) return <AdminGate status={403} />;
   if (staffPermissions) {
-    const podcastGrant = section[1] === 'queue' ? 'podcasts:approve' : (section[1] === 'all' || !section[1]) ? 'podcasts:all:read' : 'podcasts:update';
+    const podcastGrant = section[1] === 'queue' ? 'podcasts:approve' : 'podcasts:update';
     const allowed = (tab === 'podcasts' && staffPermissions.includes(podcastGrant)) || tab === 'users' || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
     if (!allowed) return <AdminGate status={403} />;
   }

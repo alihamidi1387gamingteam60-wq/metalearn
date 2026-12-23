@@ -9,13 +9,13 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 test('podcast views show only permitted tabs and use the matching scoped endpoint',async()=>{
   const dom=new JSDOM('<div id="root"></div>'), originals={};for(const k of ['window','document','HTMLElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  const calls=[];
+  const calls=[];let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
   const mocks={
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
     '@/hooks/use-locale':{useLocale:()=>({language:'en'})},
     '@/components/ui/pagination/CursorPagination':{CursorPagination:()=>null},
     '@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},
-    '../admin-api':{adminGet:async path=>{calls.push(path);return {items:[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}],nextCursor:null,totalPublished:42}}},
+    '../admin-api':{adminGet:async path=>{calls.push(path);return {items,nextCursor:null,totalPublished:42}}},
     '../AccountRow':{AccountRow:({name,href,actions})=>React.createElement('article',null,React.createElement('a',{href},name),actions)},
     './PodcastDeleteDialog':{PodcastDeleteDialog:()=>null},
     '@/components/ui/toast/toast':{showToast:()=>{}},
@@ -32,6 +32,11 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'upload',section:'upload'}));await new Promise(r=>setTimeout(r,0))});
     assert.deepEqual([...document.querySelectorAll('nav a')].map(a=>a.getAttribute('href')),['/admin/podcasts','/admin/podcasts/mine','/admin/podcasts/upload','/admin/podcasts/queue']);assert.equal(calls.at(-1),'podcasts/mine');assert.doesNotMatch(document.body.textContent,/Your submissions|A podcast/);assert.equal(document.querySelectorAll('nav a').length,4);assert.match(document.body.textContent,/Upload form/);
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'all',section:'all'}));await new Promise(r=>setTimeout(r,0))});assert.equal(calls.at(-1),'podcasts/all');assert.equal(document.querySelector('nav a[aria-current=page]').getAttribute('href'),'/admin/podcasts');assert.match(document.querySelector('.users-list').textContent,/Delete permanently/);assert.equal(document.querySelector('.users-list a').getAttribute('href'),'/admin/podcasts/detail/one');assert.equal(document.querySelector('.podcast-card'),null);
+    items=[{id:'own',title:'Own',authorName:'Me',status:'published',feedback:null,isOwn:true},{id:'other',title:'Other',authorName:'Other',status:'published',feedback:null,isOwn:false}];
+    await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'staff-all',section:'all',staffPermissions:['podcasts:update','podcasts:delete']}));await new Promise(r=>setTimeout(r,0))});
+    const cards=[...document.querySelectorAll('.podcast-card')];assert.equal(cards.length,2);assert.equal(cards[0].querySelector('button'),null);assert.match(cards[1].querySelector('button').textContent,/Delete permanently/);
+    await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'staff-no-delete',section:'all',staffPermissions:['podcasts:update']}));await new Promise(r=>setTimeout(r,0))});assert.equal(document.querySelectorAll('.podcast-card button').length,0);
+    items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'staff-upload',section:'upload',staffPermissions:['podcasts:update']}));await new Promise(r=>setTimeout(r,0))});assert.equal(calls.at(-1),'podcasts/working');assert.match(document.body.textContent,/Your submissions/);assert.match(document.body.textContent,/A podcast/);assert.equal(document.querySelectorAll('.users-list button').length,0);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

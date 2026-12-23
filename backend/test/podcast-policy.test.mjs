@@ -9,10 +9,11 @@ const moderator={userId:'other',role:'admin',permissions:new Set(Object.values(P
 const limited={userId:'other',role:'admin',permissions:new Set()};
 const target=(state,authorId='author')=>({authorId,state});
 
-test('independent grants gate podcast production, moderation, global view and deletion',()=>{
+test('management combines podcast production and global view; review remains separate',()=>{
   const invalidRole={userId:'unknown',role:'teacher',permissions:new Set(Object.values(PODCAST_GRANTS))};assert.equal(canCreatePodcast(invalidRole),false);assert.equal(canDeletePodcast(invalidRole,target('published')),false);
   assert.ok(canCreatePodcast(owner));assert.ok(canCreatePodcast(author));assert.ok(canViewOwnPodcasts(author));assert.ok(!canCreatePodcast(limited));
   assert.ok(canViewAllPublishedPodcasts(moderator));assert.ok(!canViewAllPublishedPodcasts(limited));assert.ok(canViewReviewQueue(moderator));
+  assert.equal(PODCAST_GRANTS.all,PODCAST_GRANTS.create);
   for(const [grant,check] of [[PODCAST_GRANTS.create,canCreatePodcast],[PODCAST_GRANTS.all,canViewAllPublishedPodcasts],[PODCAST_GRANTS.review,canViewReviewQueue]]) {
     const actor={...limited,permissions:new Set([grant])};assert.equal(check(actor),true);
     for(const [other,checkOther] of [[PODCAST_GRANTS.create,canCreatePodcast],[PODCAST_GRANTS.all,canViewAllPublishedPodcasts],[PODCAST_GRANTS.review,canViewReviewQueue]])if(other!==grant)assert.equal(checkOther(actor),false);
@@ -31,7 +32,7 @@ test('review and deletion validators require exact confirmation or a reason and 
   for(const schema of [reviewFeedbackSchema,deletePodcastSchema]){assert.ok(!schema.validate({revisionId:id,reason:'اصلاح صدا'}).error);assert.ok(schema.validate({revisionId:id,reason:'   '}).error);assert.ok(schema.validate({revisionId:'bad',reason:'test'}).error)}
 });
 
-test('global view and delete grants are separately assignable and disabled by default',()=>{
+test('management and delete grants are separately assignable and disabled by default',()=>{
   for(const grant of [PODCAST_GRANTS.all,PODCAST_GRANTS.delete]) { assert.ok(ADMIN_PERMISSIONS.includes(grant)); assert.ok(!DEFAULT_ADMIN_PERMISSIONS.includes(grant)); assert.deepEqual(normalizeAdminPermissions([grant]),[grant]); }
   const deleteOnly={...limited,permissions:new Set([PODCAST_GRANTS.delete])};assert.ok(canDeletePodcast(deleteOnly,target('published')));assert.equal(canViewAllPublishedPodcasts(deleteOnly),false);assert.equal(canReviewPodcast(deleteOnly,target('pending')),false);
   const viewOnly={...limited,permissions:new Set([PODCAST_GRANTS.all])};assert.ok(canViewAllPublishedPodcasts(viewOnly));assert.equal(canDeletePodcast(viewOnly,target('published')),false);

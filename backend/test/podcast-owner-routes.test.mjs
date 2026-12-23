@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createApp} from '../dist/app.js';
 import {createAuthorization} from '../dist/modules/authorization/middleware/authorization.js';
 const id='11111111-1111-4111-8111-111111111111';
-test('podcast details, private media and delete are owner-only; delete needs CSRF',async()=>{
+test('podcast detail and private media remain owner-only; delete requires authentication and CSRF',async()=>{
   const calls=[];const auth=createAuthorization(async token=>token==='owner'||token==='admin'?{user:{id:token},sessionId:'session',roles:[token],expiresAt:new Date(Date.now()+30000)}:null,false);
   const service={async detail(actor,selected,working){calls.push(['detail',actor,selected,working]);return {title:'Title'}},async media(){calls.push(['media']);return null},async remove(actor,selected,title){calls.push(['remove',actor,selected,title]);return {cleanupComplete:true}}};
   const server=createApp(['http://localhost:3000'],{authorization:auth,podcastOwner:service}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
@@ -13,5 +13,6 @@ test('podcast details, private media and delete are owner-only; delete needs CSR
     const csrf=await fetch(`${root}/csrf`),token=(await csrf.json()).data.csrfToken,cookie=csrf.headers.get('set-cookie').split(';')[0];const body=JSON.stringify({confirmTitle:'Title'});
     assert.equal((await fetch(path,{method:'DELETE',headers:{Cookie:'metalearn-access=owner','Content-Type':'application/json'},body})).status,403);
     const headers={Cookie:`metalearn-access=owner; ${cookie}`,Origin:'http://localhost:3000','X-CSRF-Token':token,'Content-Type':'application/json'};const result=await fetch(path,{method:'DELETE',headers,body});assert.equal(result.status,200);assert.equal((await result.json()).data.cleanupComplete,true);assert.equal(calls.at(-1)[0],'remove');
+    const adminHeaders={...headers,Cookie:`metalearn-access=admin; ${cookie}`};assert.equal((await fetch(path,{method:'DELETE',headers:adminHeaders,body})).status,200);assert.equal(calls.at(-1)[1].userId,'admin');
   }finally{await new Promise(r=>server.close(r))}
 });
