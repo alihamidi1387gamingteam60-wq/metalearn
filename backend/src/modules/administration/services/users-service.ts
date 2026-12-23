@@ -9,12 +9,11 @@ interface UserRow extends RowDataPacket { id: string; displayName: string; statu
 interface ContactRow extends RowDataPacket { type: string; value: string; verifiedAt: Date | null; isPrimary: number }
 const USER_PAGE_SIZE = 7;
 const STAFF_USER_SCOPE = `NOT EXISTS (SELECT 1 FROM platform_owner target_owner WHERE target_owner.user_id=u.id)
+  AND NOT EXISTS (SELECT 1 FROM user_role_assignments target_admin WHERE target_admin.user_id=u.id AND target_admin.role_id='admin')
   AND EXISTS (SELECT 1 FROM users actor JOIN auth_sessions s ON s.user_id=actor.id
     JOIN user_role_assignments r ON r.user_id=actor.id AND r.role_id='admin'
     JOIN admin_permission_grants g ON g.user_id=actor.id AND g.permission='users:read'
-    WHERE actor.id=? AND u.id<>actor.id AND actor.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
-    AND (NOT EXISTS (SELECT 1 FROM user_role_assignments target_admin WHERE target_admin.user_id=u.id AND target_admin.role_id='admin')
-      OR EXISTS (SELECT 1 FROM admin_permission_grants admin_read WHERE admin_read.user_id=actor.id AND admin_read.permission='admins:read')))`;
+    WHERE actor.id=? AND actor.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3))`;
 
 const columns = `u.id, u.display_name AS displayName, u.account_status AS status,
   EXISTS(SELECT 1 FROM platform_owner p WHERE p.user_id=u.id) AS isOwner,
@@ -52,27 +51,25 @@ export function createAdministrationUsers(pool: Pool, photos?: Pick<AvatarPhotos
       const [cursorTime,cursorId]=after ? after.split('|') : [null,null];
       const [rows]=await pool.query<UserRow[]>(`SELECT u.id, u.display_name AS displayName, u.account_status AS status,
         EXISTS(SELECT 1 FROM user_role_assignments teacher WHERE teacher.user_id=u.id AND teacher.role_id='teacher') AS isTeacher,
-        EXISTS(SELECT 1 FROM user_role_assignments admin_role WHERE admin_role.user_id=u.id AND admin_role.role_id='admin') AS isAdmin,
         LEFT(DATE_FORMAT(u.created_at, '%Y-%m-%d %H:%i:%s.%f'),23) AS cursorCreatedAt
         FROM users u WHERE
         ${STAFF_USER_SCOPE}
         AND (? IS NULL OR u.created_at < ? OR (u.created_at = ? AND u.id < ?))
-        AND (? = '' OR u.display_name LIKE ? OR (EXISTS (SELECT 1 FROM admin_permission_grants contact_grant WHERE contact_grant.user_id=? AND contact_grant.permission='users:contacts:read') AND NOT EXISTS (SELECT 1 FROM user_role_assignments ar WHERE ar.user_id=u.id AND ar.role_id='admin') AND EXISTS (SELECT 1 FROM user_contacts c WHERE c.user_id=u.id AND c.type IN ('email','phone') AND c.normalized_value LIKE ?)))
+        AND (? = '' OR u.display_name LIKE ? OR (EXISTS (SELECT 1 FROM admin_permission_grants contact_grant WHERE contact_grant.user_id=? AND contact_grant.permission='users:contacts:read') AND EXISTS (SELECT 1 FROM user_contacts c WHERE c.user_id=u.id AND c.type IN ('email','phone') AND c.normalized_value LIKE ?)))
         ORDER BY u.created_at DESC, u.id DESC LIMIT ${USER_PAGE_SIZE + 1}`,
         [actor.userId,actor.sessionId,cursorTime,cursorTime,cursorTime,cursorId,query,prefix,actor.userId,Buffer.from(contactPrefix)]);
       const page=rows.slice(0,USER_PAGE_SIZE);
-      return {items:page.map(row=>({id:row.id,displayName:row.displayName,status:row.status,isAdmin:!!row.isAdmin,isTeacher:!!row.isTeacher})),
+      return {items:page.map(row=>({id:row.id,displayName:row.displayName,status:row.status,isTeacher:!!row.isTeacher})),
         nextCursor:rows.length>USER_PAGE_SIZE?`${page[USER_PAGE_SIZE-1].cursorCreatedAt}|${page[USER_PAGE_SIZE-1].id}`:null};
     },
     async staffDetail(actor:{userId:string;sessionId:string}, id:string) {
       const [rows]=await pool.execute<UserRow[]>(`SELECT u.id, u.display_name AS displayName, u.account_status AS status,
         EXISTS(SELECT 1 FROM user_role_assignments teacher WHERE teacher.user_id=u.id AND teacher.role_id='teacher') AS isTeacher,
-        EXISTS(SELECT 1 FROM user_role_assignments admin_role WHERE admin_role.user_id=u.id AND admin_role.role_id='admin') AS isAdmin,
         DATE_FORMAT(u.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt, u.avatar_id AS avatarId, u.avatar_photo_key AS avatarPhotoKey
         FROM users u WHERE u.id=?
         AND ${STAFF_USER_SCOPE}`,
         [id,actor.userId,actor.sessionId]);
-      const row=rows[0];return row?{id:row.id,displayName:row.displayName,status:row.status,createdAt:row.createdAt,isAdmin:!!row.isAdmin,isTeacher:!!row.isTeacher,avatarId:row.avatarId ?? null,hasPhoto:!!row.avatarPhotoKey}:null;
+      const row=rows[0];return row?{id:row.id,displayName:row.displayName,status:row.status,createdAt:row.createdAt,isTeacher:!!row.isTeacher,avatarId:row.avatarId ?? null,hasPhoto:!!row.avatarPhotoKey}:null;
     },
     async staffPhotoKey(actor:StaffActor,id:string) {
       const [rows]=await pool.execute<UserRow[]>(`SELECT u.avatar_photo_key AS avatarPhotoKey FROM users u WHERE u.id=?

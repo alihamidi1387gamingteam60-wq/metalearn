@@ -20,14 +20,13 @@ export function UserDetailPage({ userId, staff=false, staffPermissions=[] }: { u
   const [user,setUser]=useState<Detail|null>(null); const [userState,setUserState]=useState<'loading'|'ready'|'missing'|'error'>('loading');
   const [photoFailed,setPhotoFailed]=useState(false);
   const [staffContacts,setStaffContacts]=useState<Contact[]|null>(null); const [contactState,setContactState]=useState<'loading'|'ready'|'error'>('loading');
-  const canContacts=!staff||(!user?.isAdmin&&staffPermissions.includes('users:contacts:read')); const canWallet=!staff||(!user?.isAdmin&&staffPermissions.includes('wallets:read'));
+  const canContacts=!staff||staffPermissions.includes('users:contacts:read'); const canWallet=!staff||staffPermissions.includes('wallets:read');
   const [pages,setPages]=useState<WalletPage[]>([]); const [pageIndex,setPageIndex]=useState(0);
   const [walletState,setWalletState]=useState<'loading'|'ready'|'unavailable'|'error'>('loading'); const [busy,setBusy]=useState(false);
   const fetchUser=useCallback(async()=>{setUserState('loading');try {setUser(await adminGet<Detail>(`${staff?'staff/':''}users/${encodeURIComponent(userId)}`));setUserState('ready')} catch(e){setUserState(e instanceof AuthApiError && e.status===404?'missing':'error')}},[userId,staff]);
   const fetchWallet=useCallback(async()=>{setWalletState('loading');try{const page=await adminGet<WalletPage>(`${staff?'staff/':''}users/${encodeURIComponent(userId)}/wallet`);setPages([page]);setPageIndex(0);setWalletState('ready')}catch(e){setWalletState(e instanceof AuthApiError && e.status===503?'unavailable':'error')}},[userId,staff]);
   const fetchContacts=useCallback(async()=>{setContactState('loading');try{setStaffContacts(await adminGet<Contact[]>(`staff/users/${encodeURIComponent(userId)}/contacts`));setContactState('ready')}catch{setStaffContacts(null);setContactState('error')}},[userId]);
-  useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active)void fetchUser()});return()=>{active=false}},[fetchUser]);
-  useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active && userState==='ready'){if(canWallet)void fetchWallet();if(staff&&canContacts)void fetchContacts()}});return()=>{active=false}},[fetchWallet,fetchContacts,canWallet,canContacts,staff,userState]);
+  useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active){void fetchUser();if(canWallet)void fetchWallet();if(staff&&canContacts)void fetchContacts()}});return()=>{active=false}},[fetchUser,fetchWallet,fetchContacts,canWallet,canContacts,staff]);
   async function next() { const page=pages[pageIndex];if(!page?.nextCursor||busy)return;if(pages[pageIndex+1]){setPageIndex(i=>i+1);return}setBusy(true);try{const nextPage=await adminGet<WalletPage>(`${staff?'staff/':''}users/${encodeURIComponent(userId)}/wallet?before=${encodeURIComponent(page.nextCursor)}`);setPages(old=>[...old,nextPage]);setPageIndex(i=>i+1)}catch{setWalletState('error')}finally{setBusy(false)} }
   const current=pages[pageIndex]; const fmt=(n:number)=>new Intl.NumberFormat(fa?'fa-IR':'en-US').format(n); const money=(n:number)=>`${fmt(n)} ${fa?'تومان':'toman'}`;
   const roles=user && [user.isOwner && (fa?'مالک':'Owner'),user.isAdmin && (fa?'ادمین':'Admin'),user.isTeacher && (fa?'مدرس':'Teacher')].filter(Boolean).join(' · ') || (fa?'کاربر عادی':'User');

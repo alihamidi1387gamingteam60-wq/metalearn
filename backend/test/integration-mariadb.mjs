@@ -164,8 +164,10 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items.length,0);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).status,'unauthorized');
       assert.equal(await users.setStatus(actor,ordinary,'active','Scoped Ordinary',true),'unauthorized');
-      const changed=await access.update(ownerActor,staff,assignment.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete'],false,null);
+      const changed=await access.update(ownerActor,staff,assignment.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','admins:read'],false,null);
       assert.ok(changed);
+      assert.ok(!(await users.staffList(actor,'Scoped',null)).items.some(item=>item.id===otherAdmin));
+      assert.equal(await users.staffDetail(actor,otherAdmin),null);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'contacts')).data[0].value,'scoped@example.test');
       assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items[0].id,ordinary);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).data.balance,0);
@@ -182,29 +184,6 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       } else {
         assert.equal(appointRace.reason.code,'NOT_FOUND');assert.equal(deleteRace.status,'fulfilled');assert.equal(deleteRace.value,'ok');
       }
-
-      // Separate visibility and permanent-deletion grants; owner, self and other
-      // sensitive operations remain protected even when both are present.
-      const both=await access.update(ownerActor,staff,changed.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','admins:read'],false,null);
-      const directory=await users.staffList(actor,'Scoped',null);
-      assert.equal(directory.items.find(item=>item.id===otherAdmin)?.isAdmin,true);
-      assert.ok(!directory.items.some(item=>item.id===staff||item.id===owner.user_id));
-      assert.equal((await users.staffDetail(actor,otherAdmin)).isAdmin,true);
-      assert.equal(await users.staffDetail(actor,staff),null);assert.equal(await users.staffDetail(actor,owner.user_id),null);
-      assert.equal((await users.staffSensitiveRead(actor,otherAdmin,'contacts')).status,'not_found');
-      assert.equal((await users.staffSensitiveRead(actor,otherAdmin,'wallet')).status,'not_found');
-      assert.equal(await users.setStatus(actor,otherAdmin,'active','Scoped Other Admin',true),'not_found');
-      assert.equal(await users.deleteAccount(actor,owner.user_id,'Owner',true),'not_found');
-      assert.equal(await users.deleteAccount(actor,staff,'Scoped Admin',true),'not_found');
-      const noDelete=await access.update(ownerActor,staff,both.version,['users:read','admins:read'],false,null);
-      assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'unauthorized');
-      const noVisibility=await access.update(ownerActor,staff,noDelete.version,['users:read','users:delete'],false,null);
-      assert.equal(await users.staffDetail(actor,otherAdmin),null);
-      assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'not_found');
-      await access.update(ownerActor,staff,noVisibility.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','admins:read'],false,null);
-      assert.equal(await users.deleteAccount(actor,otherAdmin,'Wrong',true),'conflict');
-      assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'ok');
-      assert.equal(await users.staffDetail(actor,otherAdmin),null);
 
       assert.equal(await users.setStatus(actor,ordinary,'active','Scoped Ordinary',true),'ok');
       assert.equal(await users.setStatus(actor,ordinary,'suspended','Scoped Ordinary',true),'ok');

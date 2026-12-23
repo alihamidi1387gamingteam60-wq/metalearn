@@ -15,14 +15,8 @@ export async function lockStaffAction(conn:PoolConnection, actor:StaffActor, tar
     WHERE u.id=? AND u.account_status='active' FOR UPDATE`,[actor.sessionId,permission,actor.userId]);
   if (authorized.length!==1) return 'unauthorized';
   if (actor.userId===target) return 'not_found';
-  // Only permanent deletion can target another admin, and it additionally requires
-  // admins:read. Other sensitive reads and status changes retain their old scope.
-  const adminException = permission === 'users:delete'
-    ? " OR EXISTS (SELECT 1 FROM admin_permission_grants g WHERE g.user_id=? AND g.permission='admins:read')"
-    : '';
-  const args = permission === 'users:delete' ? [target, actor.userId] : [target];
   const [visible] = await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u WHERE u.id=?
     AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)
-    AND (NOT EXISTS (SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')${adminException}) FOR UPDATE`, args);
+    AND NOT EXISTS (SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') FOR UPDATE`,[target]);
   return visible.length===1 ? 'ok' : 'not_found';
 }
