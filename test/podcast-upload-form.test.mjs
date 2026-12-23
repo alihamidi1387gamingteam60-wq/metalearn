@@ -32,6 +32,8 @@ test('upload form supports local file selection and tag validation without claim
     assert.doesNotMatch(document.body.textContent,/دوبار روی تگ/);
     const tag=document.querySelector('[aria-label="تگ جدید"]'),add=[...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن');
     await input(tag,'برنامه نویسی');await click(add);assert.match(document.body.textContent,/تگ باید با # شروع شود/);
+    await input(tag,'#    ');assert.equal(tag.value,'#');await click(add);assert.match(document.body.textContent,/بعد از # نام تگ را بنویس/);
+    await input(tag,'#   سلام   دنیا   ');assert.equal(tag.value,'#سلام_دنیا_');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#سلام_دنیا_/);await click(document.querySelector('.podcast-tag button'));
     await input(tag,'#برنامه نویسی');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#برنامه_نویسی/);
     await input(tag,'#برنامه_نویسی');await click(add);assert.match(document.body.textContent,/این تگ قبلاً اضافه شده/);
     await input(tag,'#پادکست\u00a0جدید');await act(async()=>{tag.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});assert.equal(document.querySelectorAll('.podcast-tag').length,2);assert.match(document.body.textContent,/#پادکست_جدید/);

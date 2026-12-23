@@ -11,6 +11,7 @@ import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker'
 const AUDIO_LIMIT=100*1024*1024;
 const COVER_LIMIT=10*1024*1024;
 const extension=(name:string)=>name.split('.').pop()?.toLowerCase()??'';
+const normalizeTag=(value:string)=>value.normalize('NFKC').trimStart().replace(/^#\s+/u,'#').replace(/\s+/gu,'_');
 const sizeText=(bytes:number,fa:boolean)=>`${new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(bytes/1024/1024)} ${fa?'مگابایت':'MB'}`;
 
 export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted:()=>void}) {
@@ -51,7 +52,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
     setFile(file);if(kind==='audio'){const controller=new AbortController(),sequence=stageSequence.current;stageController.current=controller;setStaging(true);setProgress(0);setUploaded(false);void stagePodcastAudio(file,controller.signal,value=>{if(sequence===stageSequence.current)setProgress(value)},()=>{if(sequence===stageSequence.current)setUploaded(true)}).then(id=>{if(sequence!==stageSequence.current){void discardPodcastAudio(id);return}stagedRef.current=id;setStaged(id);setOutcome('success')}).catch(()=>{if(sequence===stageSequence.current){if(audioInput.current)audioInput.current.value='';setAudioError(fa?'آپلود صوت انجام نشد؛ دوباره فایل را انتخاب کن.':'Audio upload failed; select the file again.');setOutcome('error')}}).finally(()=>{if(sequence===stageSequence.current)setStaging(false)})}if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
   }
   function addTag() {
-    const tag=tagInput.trim().normalize('NFKC').replace(/\s+/gu,'_');
+    const tag=normalizeTag(tagInput);
     if(tags.length>=30){setTagError(fa?'حداکثر ۳۰ تگ می‌توانی اضافه کنی.':'You can add at most 30 tags.');return;}
     if(!tag.startsWith('#')){setTagError(fa?'تگ باید با # شروع شود.':'A tag must start with #.');return;}
     if(!tag.slice(1).trim()){setTagError(fa?'بعد از # نام تگ را بنویس.':'Enter a tag name after #.');return;}
@@ -102,8 +103,8 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
       <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={200} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /></label>
       <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /></label>
     </section>
-    <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ را با # شروع کن؛ فاصله‌ها به _ تبدیل می‌شوند.':'Start with #; spaces are converted to underscores.'}</p></div>
-      <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={81} onChange={event=>{setTagInput(event.target.value);setTagError('')}} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً #برنامه_نویسی':'For example #technology'} aria-label={fa?'تگ جدید':'New tag'} aria-invalid={!!tagError} aria-describedby="podcast-tag-error" /><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
+    <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ را با # شروع کن؛ فاصلهٔ بین کلمات به _ تبدیل می‌شود.':'Start with #; spaces between words become underscores.'}</p></div>
+      <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={81} onChange={event=>{setTagInput((event.nativeEvent as InputEvent).isComposing?event.target.value:normalizeTag(event.target.value));setTagError('')}} onCompositionEnd={event=>setTagInput(normalizeTag(event.currentTarget.value))} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً #برنامه_نویسی':'For example #technology'} aria-label={fa?'تگ جدید':'New tag'} aria-invalid={!!tagError} aria-describedby="podcast-tag-error" /><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
       <p id="podcast-tag-error" className="podcast-input-error" role="alert">{tagError}</p>
       {tags.length>0&&<div className="podcast-tag-list" aria-label={fa?'تگ‌های افزوده‌شده':'Added tags'}>{tags.map(tag=><span className="podcast-tag" key={tag} onDoubleClick={()=>removeTag(tag)}><bdi>{tag}</bdi><button type="button" aria-label={fa?`حذف تگ ${tag}`:`Remove tag ${tag}`} onClick={event=>{event.stopPropagation();removeTag(tag)}}>×</button></span>)}</div>}
     </section>
