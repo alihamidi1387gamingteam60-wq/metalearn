@@ -13,7 +13,7 @@ function fixture({allowed=true,admin=false,grants=[],authorId='author',status='p
     if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
     if(sql.startsWith('SELECT r.audio_key AS audioKey'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
     if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId,feedback:'private review'}]];
-    if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
+    if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5,coverKey:cover}]];
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
     if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
     if(sql.startsWith('SELECT p.id,r.title'))return [[]];
@@ -65,7 +65,10 @@ test('admin details recheck separate permissions and never expose other private 
  assert.equal((await access({grants:['podcasts:approve'],status:'pending'}).detail(adminActor,'id',true)).title,'Title');
  assert.equal((await access({grants:['podcasts:approve'],status:'pending'}).media(adminActor,'id',true)).audioKey,audio);
  assert.equal((await access({grants:['podcasts:update']}).media(adminActor,'id')).coverKey,cover);
- await assert.rejects(access({grants:['podcasts:update']}).media(adminActor,'id',true),{code:'FORBIDDEN'});
+ assert.equal(await access({grants:['podcasts:update'],status:'pending'}).media(adminActor,'id',true),null);
+ const own=access({grants:['podcasts:update'],status:'pending',authorId:'admin'});assert.equal((await own.detail(adminActor,'id',true)).reviewRevisionId,null);assert.equal((await own.media(adminActor,'id',true)).audioKey,audio);
+ assert.equal(await access({grants:['podcasts:update'],status:'draft',authorId:'admin'}).detail(adminActor,'id',true),null);
+ assert.equal((await access({grants:['podcasts:update','podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true)).reviewRevisionId,null);
  assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true),null);
  assert.equal(await access({grants:['podcasts:approve'],status:'draft'}).detail(adminActor,'id',true),null);
  assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).media(adminActor,'id',true),null);
@@ -80,9 +83,15 @@ test('approval rechecks grant, author, pending state and exact revision in the l
  for(const [opts,revision] of [[{allowed:false,grants:['podcasts:approve'],status:'published'},'rev'],[{allowed:false,grants:['podcasts:approve'],status:'pending'},'old']]){
   const f=fixture(opts);await assert.rejects(createPodcastOwnerService(f.pool).approve(adminActor,'id',revision),{code:'CONFLICT'});assert.ok(!f.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
  }
- const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool).approve(adminActor,'id','rev'),{status:'published'});
- assert.ok(f.events.findIndex(e=>e.startsWith('INSERT INTO podcast_publications'))<f.events.findIndex(e=>e.startsWith('DELETE FROM podcast_working_copies')));assert.ok(f.events.includes('commit'));
- const u=fixture({uncertain:true,status:'pending'});await assert.rejects(createPodcastOwnerService(u.pool).approve(actor,'id','rev'),{code:'UNCERTAIN'});
+ const dir=await mkdtemp(join(tmpdir(),'approve-podcast-'));try {
+  const missing=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});await assert.rejects(createPodcastOwnerService(missing.pool,dir).approve(adminActor,'id','rev'),{code:'MEDIA_UNAVAILABLE'});assert.ok(missing.events.includes('rollback'));assert.ok(!missing.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
+  await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),'x');
+  const wrongSize=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});await assert.rejects(createPodcastOwnerService(wrongSize.pool,dir).approve(adminActor,'id','rev'),{code:'MEDIA_UNAVAILABLE'});assert.ok(!wrongSize.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
+  await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
+  const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool,dir).approve(adminActor,'id','rev'),{status:'published'});
+  assert.ok(f.events.findIndex(e=>e.startsWith('INSERT INTO podcast_publications'))<f.events.findIndex(e=>e.startsWith('DELETE FROM podcast_working_copies')));assert.ok(f.events.includes('commit'));
+  const u=fixture({uncertain:true,status:'pending'});await assert.rejects(createPodcastOwnerService(u.pool,dir).approve(actor,'id','rev'),{code:'UNCERTAIN'});
+ }finally{await rm(dir,{recursive:true,force:true})}
 });
 
 test('rejection atomically stores targeted notification and deletes only pending revision when public exists',async()=>{

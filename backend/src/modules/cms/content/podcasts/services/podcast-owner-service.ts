@@ -4,9 +4,10 @@ import {join} from 'node:path';
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {deletePodcastRows,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
+import {inspectPodcastAudio} from './podcast-media-audit.js';
 
 type Actor={userId:string;sessionId:string};
-export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'){super(code)}}
+export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'|'MEDIA_UNAVAILABLE'){super(code)}}
 async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boolean) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
   if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
@@ -17,10 +18,25 @@ async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boole
   return false;
 }
 async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:boolean) {
-  const owner=await requireDetailAccess(conn,actor,working);
+  let owner:boolean,canReview=working;
+  try {owner=await requireDetailAccess(conn,actor,working)}
+  catch(error) {
+    if(!working||!(error instanceof OwnerPodcastError)||error.code!=='FORBIDDEN')throw error;
+    // An author with upload permission can see their own pending submission, not others'.
+    owner=await requireDetailAccess(conn,actor,false);canReview=false;
+  }
   const item=await ownerPodcast(conn,id,true,working);
   if(!item)return null;
-  if(!owner&&(working?(item.status!=='pending'||item.authorId===actor.userId):item.status!=='published'))return null;
+  if(!owner) {
+    if(!working&&item.status!=='published')return null;
+    if(working) {
+      if(item.status!=='pending')return null;
+      if(item.authorId!==actor.userId&&!canReview)return null;
+      if(item.authorId===actor.userId&&canReview) {
+        try {await requireDetailAccess(conn,actor,false)}catch(error){if(error instanceof OwnerPodcastError&&error.code==='FORBIDDEN')return null;throw error}
+      }
+    }
+  }
   return {item,owner};
 }
 async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
@@ -49,6 +65,7 @@ async function cleanupMedia(pool:Pool,directory:string,media:Awaited<ReturnType<
 }
 export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
   return {
+    mediaDirectory:directory,
     async detail(actor:Actor,id:string,working=false) {
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
@@ -63,6 +80,9 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         if(!item)throw new OwnerPodcastError('NOT_FOUND');
         if(item.authorId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
+        // Do not publish a dangling audio reference. This check does not make disk and DB atomic.
+        const [audio]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,audio_bytes AS audioBytes FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
+        if(audio.length!==1||await inspectPodcastAudio(join(directory,'audio'),audio[0] as {audioKey:string|null;audioFormat:string|null;audioBytes:number|null})!=='ok')throw new OwnerPodcastError('MEDIA_UNAVAILABLE');
         await conn.execute(`INSERT INTO podcast_publications (podcast_id,revision_id,published_by,published_at) VALUES (?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE revision_id=VALUES(revision_id),published_by=VALUES(published_by),published_at=VALUES(published_at)`,[id,revisionId,actor.userId]);
         await conn.execute("DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=? AND status='pending'",[id,revisionId]);
         committing=true;await conn.commit();return {status:'published' as const};

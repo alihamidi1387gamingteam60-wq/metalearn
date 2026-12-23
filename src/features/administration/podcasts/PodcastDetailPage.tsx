@@ -13,12 +13,12 @@ import {AccountRow} from '../AccountRow';
 import './podcasts.css';
 type Detail={id:string;title:string;description:string|null;authorId:string;authorName:string;publisherId:string|null;publisherName:string|null;publishedAt:string|null;audioFormat:string|null;audioBytes:number|null;status:string;feedback:string|null;reviewRevisionId?:string|null;tags:string[];related:{id:string;title:string;authorName:string}[]};
 export function PodcastDetailPage({id}:{id:string}) {
-  const {language}=useLocale(),fa=language==='fa';const working=useSearchParams().get('working')==='1';const [item,setItem]=useState<Detail|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading');
+  const {language}=useLocale(),fa=language==='fa';const params=useSearchParams(),working=params.get('working')==='1',fromUpload=working&&params.get('from')==='upload';const [item,setItem]=useState<Detail|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading');
   const router=useRouter(),submitLock=useRef(false);const [confirmReject,setConfirmReject]=useState(false);const [confirmApprove,setConfirmApprove]=useState(false),[approving,setApproving]=useState(false),[approveError,setApproveError]=useState('');
   async function approve(){
     if(!item?.reviewRevisionId||submitLock.current)return;submitLock.current=true;setApproving(true);setApproveError('');
     try{await adminPut(`podcasts/review/${encodeURIComponent(id)}/approve`,{revisionId:item.reviewRevisionId,confirmation:'تایید'});setConfirmApprove(false);showToast({fa:'پادکست تأیید و منتشر شد.',en:'Podcast approved and published.'},'success');router.push('/admin/podcasts/queue');router.refresh()}
-    catch{setConfirmApprove(false);setApproveError(fa?'تأیید انجام نشد یا نتیجه نامشخص است. پیش از تلاش دوباره وضعیت پادکست را در فهرست برسی کن.':'Approval failed or the result is uncertain. Check the podcast list before retrying.')}
+    catch(error){setConfirmApprove(false);setApproveError(error instanceof Error&&'status' in error&&error.status===422?(fa?'فایل صوتی این نسخه موجود نیست، قابل خواندن نیست یا اندازهٔ آن با اطلاعات ثبت‌شده تطابق ندارد؛ پادکست منتشر نشد. محل ذخیره‌سازی را برسی کن.':'The audio file is missing, unreadable, or does not match its recorded size; the podcast was not published. Check media storage.'):(fa?'تأیید انجام نشد یا نتیجه نامشخص است. پیش از تلاش دوباره وضعیت پادکست را در فهرست برسی کن.':'Approval failed or the result is uncertain. Check the podcast list before retrying.'))}
     finally{submitLock.current=false;setApproving(false)}
   }
   async function reject(reason:string){
@@ -32,7 +32,7 @@ export function PodcastDetailPage({id}:{id:string}) {
   const media=`/api/v1/admin/podcasts/detail/${encodeURIComponent(id)}/media`, query=working?'?working=1':'';
   const statuses:Record<string,string>=fa?{published:'منتشرشده',pending:'در انتظار برسی',draft:'پیش‌نویس',changes_requested:'نیازمند اصلاح'}:{published:'Published',pending:'Pending',draft:'Draft',changes_requested:'Changes requested'};
   return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail">
-    <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات پادکست':'Podcast details'}</span><Link className="admin-detail-back" href={working?'/admin/podcasts/queue':'/admin/podcasts'}>{working?(fa?'بازگشت به لیست انتظار':'Back to review queue'):(fa?'بازگشت به پادکست‌ها':'Back to podcasts')}</Link></div>
+    <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات پادکست':'Podcast details'}</span><Link className="admin-detail-back" href={fromUpload?'/admin/podcasts/upload':working?'/admin/podcasts/queue':'/admin/podcasts'}>{fromUpload?(fa?'بازگشت به آپلود پادکست':'Back to uploads'):working?(fa?'بازگشت به لیست انتظار':'Back to review queue'):(fa?'بازگشت به پادکست‌ها':'Back to podcasts')}</Link></div>
     {state==='loading'?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:state==='error'||!item?<p role="alert">{fa?'دریافت جزئیات ممکن نشد.':'Could not load podcast.'} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></p>:<>
       <div className="podcast-detail__hero">
         {/* eslint-disable-next-line @next/next/no-img-element */}

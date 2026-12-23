@@ -228,13 +228,19 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(list.countQueue(actor));
       const reviewer=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['podcasts:update','podcasts:approve'],false,null);
       assert.ok(Number.isSafeInteger(await list.countQueue(actor)));
-      const review=createPodcastOwnerService(pool);await assert.rejects(review.approve(actor,pending.id,pending.revisionId),{code:'FORBIDDEN'});
-      const ownerQueue=await list.list(ownerActor,'queue',null);assert.ok(ownerQueue.items.some(item=>item.id===pending.id));
-      await review.approve(ownerActor,pending.id,pending.revisionId);
-      assert.ok(!(await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
-      assert.ok((await list.list(actor,'mine',null)).items.some(item=>item.id===pending.id));
-      assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
-      await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
+      const reviewDir=await mkdtemp(join(tmpdir(),'podcast-approve-db-'));
+      try {
+        const review=createPodcastOwnerService(pool,reviewDir);await assert.rejects(review.approve(actor,pending.id,pending.revisionId),{code:'FORBIDDEN'});
+        assert.equal((await review.detail(actor,pending.id,true)).reviewRevisionId,null);
+        const ownerQueue=await list.list(ownerActor,'queue',null);assert.ok(ownerQueue.items.some(item=>item.id===pending.id));
+        await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'MEDIA_UNAVAILABLE'});
+        await mkdir(join(reviewDir,'audio'));await writeFile(join(reviewDir,'audio',`${media.audioKey}.mp3`),'0123456789');
+        await review.approve(ownerActor,pending.id,pending.revisionId);
+        assert.ok(!(await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
+        assert.ok((await list.list(actor,'mine',null)).items.some(item=>item.id===pending.id));
+        assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
+        await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
+      } finally {await rm(reviewDir,{recursive:true,force:true})}
 
       const rejectDir=await mkdtemp(join(tmpdir(),'podcast-reject-db-'));
       try {

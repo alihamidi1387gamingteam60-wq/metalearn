@@ -1,11 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createApp} from '../dist/app.js';
+import {OwnerPodcastError} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import {createAuthorization} from '../dist/modules/authorization/middleware/authorization.js';
 const id='11111111-1111-4111-8111-111111111111';
 test('podcast detail and media delegate authorization to service; delete requires CSRF',async()=>{
-  const calls=[];const auth=createAuthorization(async token=>token==='owner'||token==='admin'?{user:{id:token},sessionId:'session',roles:[token],expiresAt:new Date(Date.now()+30000)}:null,false);
-  const service={async detail(actor,selected,working){calls.push(['detail',actor,selected,working]);return {title:'Title'}},async media(){calls.push(['media']);return null},async remove(actor,selected,title){calls.push(['remove',actor,selected,title]);return {cleanupComplete:true}},async approve(actor,selected,revision){calls.push(['approve',actor,selected,revision]);return {status:'published'}}};
+  let mediaMissing=false;const calls=[];const auth=createAuthorization(async token=>token==='owner'||token==='admin'?{user:{id:token},sessionId:'session',roles:[token],expiresAt:new Date(Date.now()+30000)}:null,false);
+  const service={async detail(actor,selected,working){calls.push(['detail',actor,selected,working]);return {title:'Title'}},async media(){calls.push(['media']);return null},async remove(actor,selected,title){calls.push(['remove',actor,selected,title]);return {cleanupComplete:true}},async approve(actor,selected,revision){calls.push(['approve',actor,selected,revision]);if(mediaMissing)throw new OwnerPodcastError('MEDIA_UNAVAILABLE');return {status:'published'}}};
   const server=createApp(['http://localhost:3000'],{authorization:auth,podcastOwner:service}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
   try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin`,path=`${root}/podcasts/detail/${id}`;
     assert.equal((await fetch(path)).status,401);assert.equal((await fetch(path,{headers:{Cookie:'metalearn-access=admin'}})).status,200);assert.equal((await fetch(`${path}/media/audio`,{headers:{Cookie:'metalearn-access=admin'}})).status,404);assert.equal(calls[0][1].userId,'admin');
@@ -16,7 +17,7 @@ test('podcast detail and media delegate authorization to service; delete require
     const approvePath=`${root}/podcasts/review/${id}/approve`,approveBody=JSON.stringify({revisionId:id,confirmation:'تایید'});
     assert.equal((await fetch(approvePath,{method:'PUT',headers:{Cookie:'metalearn-access=admin','Content-Type':'application/json'},body:approveBody})).status,403);
     const reviewHeaders={...headers,Cookie:`metalearn-access=admin; ${cookie}`};assert.equal((await fetch(approvePath,{method:'PUT',headers:reviewHeaders,body:JSON.stringify({revisionId:id,confirmation:'wrong'})})).status,400);
-    const approved=await fetch(approvePath,{method:'PUT',headers:reviewHeaders,body:approveBody});assert.equal(approved.status,200);assert.equal(calls.at(-1)[0],'approve');assert.equal(calls.at(-1)[1].userId,'admin');
+    const approved=await fetch(approvePath,{method:'PUT',headers:reviewHeaders,body:approveBody});assert.equal(approved.status,200);assert.equal(calls.at(-1)[0],'approve');assert.equal(calls.at(-1)[1].userId,'admin');mediaMissing=true;const missing=await fetch(approvePath,{method:'PUT',headers:reviewHeaders,body:approveBody});assert.equal(missing.status,422);assert.equal((await missing.json()).error.code,'MEDIA_UNAVAILABLE');
     const adminHeaders={...headers,Cookie:`metalearn-access=admin; ${cookie}`};assert.equal((await fetch(path,{method:'DELETE',headers:adminHeaders,body})).status,200);assert.equal(calls.at(-1)[1].userId,'admin');
   }finally{await new Promise(r=>server.close(r))}
 });

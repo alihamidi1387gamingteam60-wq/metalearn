@@ -8,7 +8,7 @@ import {principalFrom} from '../../../../authorization/middleware/authorization.
 import {InvalidPhotoError} from '../../../../auth/services/avatar-photo.js';
 import {InvalidPodcastAudio} from '../services/podcast-audio-validation.js';
 import {PodcastCreateError} from '../services/podcast-create-service.js';
-import {DEFAULT_PODCAST_MEDIA_DIR,InvalidPodcastMedia} from '../services/podcast-media-storage.js';
+import {InvalidPodcastMedia} from '../services/podcast-media-storage.js';
 import type {PodcastUploadService} from '../services/podcast-upload-service.js';
 import {sendPodcastMedia,type PublishedMedia} from './podcast-public-media-routes.js';
 import {privateUploadStorage} from './podcast-upload-storage.js';
@@ -22,7 +22,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     if(allowed!=='ok')return res.sendStatus(allowed==='limited'?429:403);
     if(active>=2)return res.sendStatus(503);active++;let temp:string|undefined;
     try {
-      const base=join(DEFAULT_PODCAST_MEDIA_DIR,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
+      const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
       const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:1,fields:0,parts:1}}).single('audio');
       const error=await new Promise<unknown>(resolve=>{let done=false;const finish=(e:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(e)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
       if(error||!req.file){const tooLarge=error instanceof multer.MulterError&&error.code==='LIMIT_FILE_SIZE';return res.status(tooLarge?413:400).json({error:{code:tooLarge?'AUDIO_TOO_LARGE':'INVALID_UPLOAD',message:'Invalid upload.'}})}
@@ -46,7 +46,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     active++;
     let temp:string|undefined;
     try {
-      const base=join(DEFAULT_PODCAST_MEDIA_DIR,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
+      const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
       const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:2,fields:2,fieldSize:16384,parts:4}}).fields([{name:'audio',maxCount:1},{name:'cover',maxCount:1}]);
       const parsed=await new Promise<unknown>(resolve=>{
         let settled=false;

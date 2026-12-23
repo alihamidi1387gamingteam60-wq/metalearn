@@ -12,29 +12,37 @@ import {createCsrfRouter} from '../dist/modules/security/csrf.js';
 import {createPodcastUploadService} from '../dist/modules/cms/content/podcasts/services/podcast-upload-service.js';
 import {createPodcastUploadRoutes} from '../dist/modules/cms/content/podcasts/routes/podcast-upload-routes.js';
 import {createPodcastPublicMediaRoutes} from '../dist/modules/cms/content/podcasts/routes/podcast-public-media-routes.js';
+import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 
 test('multipart upload to published playback and private admin submission with mocked DB',async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'podcast-e2e-'));let owner=true,allow=true;const revisions=new Map(),published=new Map();
+  const dir=await mkdtemp(join(tmpdir(),'podcast-e2e-'));let owner=true,allow=true;const revisions=new Map(),published=new Map(),working=new Map(),authors=new Map();
   const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
     if(sql.startsWith('INSERT INTO auth_rate_limits'))return [{affectedRows:1}];
     if(sql.startsWith('SELECT attempts, expires_at'))return [[{attempts:1,expires_at:new Date(Date.now()+3600000)}]];
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'user'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [owner&&allow?[{user_id:'user'}]:[]];
     if(sql.startsWith('SELECT u.id FROM users u JOIN auth_sessions'))return [!owner&&allow?[{id:'user'}]:[]];
-    if(sql.startsWith('INSERT INTO podcast_revisions')){revisions.set(args[0],{audioKey:args[5],audioFormat:args[6],coverKey:args[4]});return [{affectedRows:1}]}
+    if(sql.startsWith('SELECT audio_key AS audioKey'))return [revisions.has(args[0])?[revisions.get(args[0])]:[]];
+    if(sql.startsWith('INSERT INTO podcasts ')){authors.set(args[0],args[1]);return [{affectedRows:1}]}
+    if(sql.startsWith('INSERT INTO podcast_working_copies')){working.set(args[0],args[1]);return [{affectedRows:1}]}
+    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications')){const revisionId=working.get(args[0]);return [revisionId?[{id:args[0],revisionId,title:'Podcast',authorId:authors.get(args[0]),status:'pending'}]:[]]}
+    if(sql.startsWith('DELETE FROM podcast_working_copies')){working.delete(args[0]);return [{affectedRows:1}]}
+    if(sql.startsWith('INSERT INTO podcast_revisions')){revisions.set(args[0],{audioKey:args[5],audioFormat:args[6],audioBytes:args[7],coverKey:args[4]});return [{affectedRows:1}]}
     if(sql.startsWith('INSERT INTO podcast_publications')){published.set(args[0],args[1]);return [{affectedRows:1}]}
     if(sql.startsWith('SELECT id FROM podcast_tags'))return [[]];
     if(sql.startsWith('INSERT INTO'))return [{affectedRows:1}];
     throw Error(`unexpected ${sql}`);
   }};
   const pool={async getConnection(){return conn},async execute(sql,args){
+    if(sql.includes('FROM podcasts p JOIN podcast_working_copies w'))return [allow&&args[0]!=='user'&&working.has(args[2])?[revisions.get(working.get(args[2]))]:[]];
     if(sql.includes('FROM podcast_publications p JOIN podcast_revisions'))return [published.has(args[0])?[revisions.get(published.get(args[0]))]:[]];
     if(sql.startsWith('SELECT u.id FROM users u JOIN auth_sessions'))return [allow?[{id:'user'}]:[]];
     throw Error(`unexpected ${sql}`);
   }};
   const auth=createAuthorization(async token=>['ok','other'].includes(token)?{user:{id:token==='ok'?'user':'other'},sessionId:token==='ok'?'session':'other-session',roles:['user'],expiresAt:new Date(Date.now()+30000)}:null,false);
   const app=express();app.use(express.json({limit:'16kb'}));app.use(cookieParser());app.use('/api/v1/admin',createCsrfRouter(['http://localhost:3000'],false));
-  app.use('/api/v1/admin/podcasts',createPodcastUploadRoutes(auth,createPodcastUploadService(pool,Buffer.alloc(32,1),dir)));
+  const uploadService=createPodcastUploadService(pool,Buffer.alloc(32,1),dir);
+  app.use('/api/v1/admin/podcasts',createPodcastUploadRoutes(auth,uploadService));
   app.use('/api/v1/podcasts',createPodcastPublicMediaRoutes(pool,dir));
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   try {
@@ -57,6 +65,13 @@ test('multipart upload to published playback and private admin submission with m
     const pendingForm=form('ارسال برای بررسی');pendingForm.delete('audio');pendingForm.set('stagedAudio',staged);
     owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:pendingForm});
 assert.equal(response.status,201);created=(await response.json()).data;assert.equal(created.status,'pending');assert.equal((await fetch(`${base}/api/v1/podcasts/${created.id}/audio`)).status,404);assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);
+    const pendingMedia=revisions.get(created.revisionId);const permanent=join(dir,'audio',`${pendingMedia.audioKey}.${pendingMedia.audioFormat}`);
+    assert.deepEqual(await readFile(permanent),audio);await uploadService.temporary.clean();assert.deepEqual(await readFile(permanent),audio);
+    const reviewHeaders={...headers,Cookie:headers.Cookie.replace('metalearn-access=ok','metalearn-access=other')};
+    response=await fetch(`${base}/api/v1/admin/podcasts/review/${created.id}/audio`,{headers:reviewHeaders});assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),audio);
+    owner=true;await createPodcastOwnerService(pool,dir).approve({userId:'other',sessionId:'other-session'},created.id,created.revisionId);
+    response=await fetch(`${base}/api/v1/podcasts/${created.id}/audio`);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),audio);assert.deepEqual(await readFile(permanent),audio);
+
     allow=false;assert.equal((await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('ارسال برای بررسی')})).status,403);
   } finally {await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
 });
