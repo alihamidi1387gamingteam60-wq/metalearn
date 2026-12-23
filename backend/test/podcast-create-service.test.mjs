@@ -4,7 +4,7 @@ import {createPodcastWriter} from '../dist/modules/cms/content/podcasts/services
 import {createPodcastSchema,storedPodcastMediaSchema} from '../dist/modules/cms/content/podcasts/validators/podcast-create-validators.js';
 
 const actor={userId:'user',sessionId:'session'},a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',c='33333333-3333-4333-8333-333333333333';
-const input={title:' پادکست ',description:'توضیح',tags:['#برنامه نویسی','#برنامه_نویسی'],related:[c],confirmation:'تایید نهایی'};
+const input={title:' پادکست ',description:'توضیح',tags:['#برنامه_نویسی','#پادکست'],related:[c],confirmation:'تایید نهایی'};
 const media={audioKey:a,coverKey:b,audioFormat:'mp3',audioBytes:100};
 function fixture({owner=false,admin=false,publicRelated=true,failInsert=false}={}) {
   const events=[];let active=true;
@@ -24,7 +24,7 @@ function fixture({owner=false,admin=false,publicRelated=true,failInsert=false}={
 test('create validators reject invalid formats, duplicate or private metadata inputs',()=>{
   assert.equal(createPodcastSchema.validate(input).error,undefined);
   assert.equal(createPodcastSchema.validate({...input,related:[]}).error,undefined);
-  for(const bad of [{...input,title:'   '},{...input,description:'   '},{...input,description:''},{...input,tags:[]},{...input,tags:['missing-hash']},{...input,tags:['#A','#a']},{...input,tags:['#\u0000']},{...input,related:[c,c.toUpperCase()]},{...input,related:[a,b,c,'44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555']},{...input,coverKey:a},{...input,confirmation:'yes'}])assert.ok(createPodcastSchema.validate(bad).error);
+  for(const bad of [{...input,title:'   '},{...input,description:'   '},{...input,description:''},{...input,tags:[]},{...input,tags:['missing-hash']},{...input,tags:['#برنامه نویسی']},{...input,tags:['#برنامه\u00a0نویسی']},{...input,tags:['#برنامه\tنویسی']},{...input,tags:['#A','#a']},{...input,tags:['#\u0000']},{...input,related:[c,c.toUpperCase()]},{...input,related:[a,b,c,'44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555']},{...input,coverKey:a},{...input,confirmation:'yes'}])assert.ok(createPodcastSchema.validate(bad).error);
   for(const bad of [{...media,audioBytes:0},{...media,audioBytes:104857601},{...media,audioBytes:'5'},{...media,coverKey:a},{...media,audioFormat:'wav'},{...media,audioKey:'../bad'}])assert.ok(storedPodcastMediaSchema.validate(bad,{convert:false}).error);
 });
 test('owner publishes only their own valid revision and validates public related content',async()=>{
