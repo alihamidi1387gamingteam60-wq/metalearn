@@ -19,7 +19,7 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     '../AccountRow':{AccountRow:({name,href,actions})=>React.createElement('article',null,React.createElement('a',{href},name),actions)},
     './PodcastDeleteDialog':{PodcastDeleteDialog:()=>null},
     '@/components/ui/toast/toast':{showToast:()=>{}},
-    './PodcastAudio':{PodcastAudio:props=>React.createElement('audio',props)},
+    '@/components/ui/audio-player/AudioPlayer':{AudioPlayer:()=>null},
     './PodcastUploadForm':{PodcastUploadForm:()=>React.createElement('div',null,'Upload form')},
     './podcasts.css':{}
   };

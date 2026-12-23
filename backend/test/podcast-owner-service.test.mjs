@@ -32,3 +32,9 @@ test('owner identity and title are rechecked and uncertain commits never remove 
 test('cleanup failure is reported after deletion rather than claiming complete removal',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'owner-podcast-fail-'));try{await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await mkdir(join(dir,'audio',`${audio}.mp3`));const f=fixture();assert.deepEqual(await createPodcastOwnerService(f.pool,dir).remove(actor,'id','Title'),{cleanupComplete:false})}finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('related podcast details use publication data and include the author without private storage keys',async()=>{
+  const {ownerPodcastDetail}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-owner-repository.js');const queries=[];
+  const conn={async execute(sql){queries.push(sql);if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'revision',title:'Title'}]];if(sql.startsWith('SELECT t.name'))return [[{name:'#tag'}]];if(sql.startsWith('SELECT p.id,r.title'))return [[{id:'related',title:'Related',authorName:'Author',coverKey:'private'}]];throw Error(sql)}};
+  const result=await ownerPodcastDetail(conn,'id');assert.deepEqual(result.related,[{id:'related',title:'Related',authorName:'Author'}]);assert.ok(queries[2].includes('JOIN podcast_publications'));assert.ok(queries[2].includes('JOIN users u'));assert.equal('revisionId' in result,false);
+});

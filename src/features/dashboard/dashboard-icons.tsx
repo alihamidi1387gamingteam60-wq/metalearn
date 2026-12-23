@@ -10,6 +10,7 @@ export type DashboardIconName =
   | 'shield'
   | 'arrow'
   | 'spark'
+  | 'podcast'
   | 'clock'
   | 'check'
   | 'plus'
@@ -72,6 +73,13 @@ const icons: Record<DashboardIconName, ReactNode> = {
   spark: (
     <>
       <path d="m12 2 1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+    </>
+  ),
+  podcast: (
+    <>
+      <rect x="9" y="3" width="6" height="12" rx="3" />
+      <path d="M6 11a6 6 0 0 0 12 0M12 17v4m-3 0h6" />
+      <path d="M4 7a11 11 0 0 0 0 9M20 7a11 11 0 0 1 0 9" />
     </>
   ),
   clock: (

@@ -15,8 +15,8 @@ export async function ownerPodcast(conn:PoolConnection,id:string,lock=false,work
 export async function ownerPodcastDetail(conn:PoolConnection,id:string,working=false) {
   const item=await ownerPodcast(conn,id,false,working);if(!item)return null;
   const [tags]=await conn.execute<RowDataPacket[]>('SELECT t.name FROM podcast_revision_tags rt JOIN podcast_tags t ON t.id=rt.tag_id WHERE rt.revision_id=? ORDER BY t.name',[item.revisionId]);
-  const [related]=await conn.execute<RowDataPacket[]>(`SELECT p.id,r.title FROM podcast_related rel JOIN podcast_publications pub ON pub.podcast_id=rel.related_podcast_id JOIN podcasts p ON p.id=pub.podcast_id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id WHERE rel.revision_id=? ORDER BY rel.position`,[item.revisionId]);
-  const {revisionId:_,...safe}=item;return {...safe,tags:tags.map(t=>t.name),related:related.map(({id,title})=>({id,title}))};
+  const [related]=await conn.execute<RowDataPacket[]>(`SELECT p.id,r.title,u.display_name AS authorName FROM podcast_related rel JOIN podcast_publications pub ON pub.podcast_id=rel.related_podcast_id JOIN podcasts p ON p.id=pub.podcast_id JOIN users u ON u.id=p.author_id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id WHERE rel.revision_id=? ORDER BY rel.position`,[item.revisionId]);
+  const {revisionId:_,...safe}=item;return {...safe,tags:tags.map(t=>t.name),related:related.map(({id,title,authorName})=>({id,title,authorName}))};
 }
 export interface MediaRow extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
 export async function deletePodcastRows(conn:PoolConnection,id:string) {
