@@ -20,6 +20,7 @@ test('podcast list rechecks active session and independent grants and limits rev
   await service.list(actor,'working',null);assert.match(sql,/w.feedback/);assert.match(sql,/p.author_id=\?/);await assert.rejects(service.list(actor,'queue',null));
   grants.clear();grants.add('podcasts:approve');await service.list(actor,'queue',null);assert.match(sql,/p.author_id<>\?/);assert.match(sql,/w.status='pending'/);assert.match(sql,/NULL AS feedback/);await assert.rejects(service.list(actor,'all',null));
   grants.clear();grants.add('podcasts:all:read');await service.list(actor,'all',null);assert.match(sql,/JOIN podcast_publications/);assert.doesNotMatch(sql,/JOIN podcast_working_copies/);assert.deepEqual(args,[null,null,8]);
+  await service.list(actor,'all',null,'50%_x=');assert.match(sql,/r.title LIKE/);assert.match(sql,/r.description LIKE/);assert.deepEqual(args,['%50=%=_x==%','%50=%=_x==%',null,null,8]);
   active=false;await assert.rejects(service.list(actor,'all',null));active=true;owner=true;grants.clear();for(const view of ['mine','working','queue','all','related'])await service.list(actor,view,null);
 });
 test('podcast endpoints require a live principal, validate inputs and do not cache',async()=>{
@@ -29,8 +30,8 @@ test('podcast endpoints require a live principal, validate inputs and do not cac
   const server=createApp([],{authorization,podcastList}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   try {
     const get=path=>fetch(`http://127.0.0.1:${server.address().port}/api/v1/admin/podcasts/${path}`,{headers:{Cookie:'metalearn-access=ok'}});
-    let response=await get('queue');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');assert.deepEqual(calls[0],[actor,'queue',null]);
-    assert.equal((await get('other')).status,400);assert.equal((await get('queue?after=bad')).status,400);assert.equal((await get('queue?extra=1')).status,400);assert.equal(calls.length,1);
+    let response=await get('queue');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');assert.deepEqual(calls[0],[actor,'queue',null,'']);
+    assert.equal((await get('other')).status,400);assert.equal((await get('queue?after=bad')).status,400);assert.equal((await get('queue?extra=1')).status,400);assert.equal(calls.length,1);assert.equal((await get('all?q='+encodeURIComponent('x'.repeat(101)))).status,400);await get('all?q=hello');assert.deepEqual(calls[1],[actor,'all',null,'hello']);
     valid=false;assert.equal((await get('queue')).status,401);
   } finally {await new Promise(resolve=>server.close(resolve));}
 });

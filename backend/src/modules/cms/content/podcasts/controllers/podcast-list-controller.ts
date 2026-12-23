@@ -9,7 +9,7 @@ export function podcastListController(service:PodcastListService) {
     const params=podcastListParams.validate(req.params), query=podcastListQuery.validate(req.query);
     if(params.error||query.error)return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
     const principal=principalFrom(res);
-    try {return res.json({data:await service.list({userId:principal.user.id,sessionId:principal.sessionId},params.value.view as PodcastView,query.value.after??null)});}
+    try {return res.json({data:await service.list({userId:principal.user.id,sessionId:principal.sessionId},params.value.view as PodcastView,query.value.after??null,query.value.q??'')});}
     catch(error) {if(error instanceof PodcastAccessError)return res.status(403).json({error:{code:'FORBIDDEN',message:'Forbidden.'}});throw error;}
   };
 }

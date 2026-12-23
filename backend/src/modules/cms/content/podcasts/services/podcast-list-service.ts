@@ -8,7 +8,7 @@ const required:Record<PodcastView,string>={mine:PODCAST_GRANTS.create,working:PO
 /** Revalidate membership, active session and current grant in the same transaction as the read. */
 export function createPodcastListService(pool:Pool) {
   return {
-    async list(actor:Actor,view:PodcastView,after:string|null) {
+    async list(actor:Actor,view:PodcastView,after:string|null,query='') {
       const conn=await pool.getConnection();
       try {
         await conn.beginTransaction();
@@ -27,7 +27,7 @@ export function createPodcastListService(pool:Pool) {
               AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[required[view],actor.userId,actor.sessionId]);
             if(!admin.length)throw new PodcastAccessError();
           }
-          const result=await listPodcastMetadata(conn,view,actor.userId,after);
+          const result=await listPodcastMetadata(conn,view,actor.userId,after,query);
           const totalPublished=await countPublicPodcasts(conn);
           await conn.commit();return {...result,totalPublished};
         } catch(error) {await conn.rollback();throw error;}
