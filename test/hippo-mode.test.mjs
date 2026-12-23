@@ -18,7 +18,7 @@ test('mode changes drawing without resetting or pausing play and works while pau
  const record={exports:{}};new Function('require','module','exports',compile('src/features/error-game/HippoRunner.tsx'))(name=>name in mocks?mocks[name]:require(name),record,record.exports);
  const root=createRoot(document.getElementById('root'));
  try{
-  await act(async()=>root.render(React.createElement(record.exports.default)));const mode=document.querySelector('.hippo-runner__mode button');assert.equal(mode.getAttribute('aria-pressed'),'false');assert.match(document.querySelector('.hippo-runner__challenge').textContent,/۱۱۹/);
+  await act(async()=>root.render(React.createElement(record.exports.default)));const mode=document.querySelector('.hippo-runner__mode button');assert.equal(mode.getAttribute('aria-pressed'),'false');assert.match(document.querySelector('.hippo-runner__challenge').textContent,/رسیدن به مرحله ۲۱۹ غیر ممکنه!/);
   const original=rectangles.join('|');rectangles=[];await act(async()=>mode.click());assert.equal(mode.getAttribute('aria-pressed'),'true');assert.notEqual(rectangles.join('|'),original);
   await act(async()=>document.querySelector('.hippo-runner__overlay button').click());assert.equal(document.querySelector('.hippo-runner__overlay'),null);const score=document.querySelector('.hippo-runner__info div').textContent;
   await act(async()=>mode.click());assert.equal(mode.getAttribute('aria-pressed'),'false');assert.equal(document.querySelector('.hippo-runner__overlay'),null);assert.equal(document.querySelector('.hippo-runner__info div').textContent,score);

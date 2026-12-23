@@ -64,3 +64,9 @@ test('offline chooser offers hippo alongside both existing games', async () => {
   await act(async()=>document.querySelectorAll('.full-screen-error__choice')[2].click());assert.equal(document.querySelector('[data-kind]').dataset.kind,'hippo');assert.equal(document.querySelector('select'),null);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(original))globalThis[key]=original[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
+
+test('404 invitation uses the game room wording in both languages', () => {
+ const source=readFileSync('src/app/not-found.tsx','utf8');
+ assert.match(source,/بریم گیم نت؟/);
+ assert.match(source,/Ready for the game room\?/);
+});

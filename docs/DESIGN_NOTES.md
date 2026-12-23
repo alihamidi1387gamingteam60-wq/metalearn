@@ -44,3 +44,5 @@ The dashboard and administration workspaces use the same sticky sidebar on viewp
 The shared error/offline game chooser also offers an original lightweight pixel-art hippo runner: a hippo and rider jump together over obstacles. Its Canvas drawing and game logic are local and do not copy third-party code or assets. Keyboard, touch, pause, best-score storage and visibility pausing are supported; storage is optional. The versioned offline bundle includes the game and recovery remains automatic. No account data or private page is cached for this feature.
 
 The hippo runner's mode button changes only the pixel drawing between the rider and the person carrying the hippo. It works while playing or paused without resetting the game, and the score challenge is displayed beside the game stats; neither mode changes collision or difficulty.
+
+The 404 introduction invites visitors to the game room; the hippo runner challenge text refers to stage 219. This is display text only and does not add stages or change scoring.
