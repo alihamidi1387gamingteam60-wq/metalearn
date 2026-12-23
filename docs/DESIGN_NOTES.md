@@ -36,3 +36,6 @@
 - عنوان تایپ‌شوندهٔ بالای صفحه یک‌رنگ است (رنگ اصلی تم)، بدون گرادیان.
 - بالای صفحه فشرده و مینیمال است: آمار (دوره، دانشجو، ساعت) در دسکتاپ یک ردیف افقیِ آیکون + عدد + برچسب است، نه سه ستون بلند؛ عنوان، خط ثابت و کادر جست‌وجو کمی کوچک‌ترند (`features/hero/hero-copy.css`). در موبایل آمار همان چیدمان ستونی قبلی را دارد.
 - کارت دوره مینیمال است (شبیه کارت‌های سبزلرن): سطح تخت بدون گرادیان و سایهٔ سنگین، گوشهٔ ۱۴ پیکسل، متن و آیکون‌های کوچک‌تر؛ ساختار همان است. همهٔ اندازه‌ها و رنگ‌ها توکن‌های `--course-card-*` بالای `course-card.css` هستند و هر باکس دوره در هر جای سایت فقط از `CourseCard` ساخته می‌شود تا استایل همه یکی بماند. در دسکتاپ چهار کارت در یک ردیف، لپ‌تاپ کوچک سه، تبلت دو، موبایل یکی.
+
+### Workspace side navigation
+The dashboard and administration workspaces use the same sticky sidebar on viewports at least 761px wide. Its height is limited to the viewport with internal scrolling; narrower layouts retain the collapsible, in-flow menu. This is presentation only and does not change authorization.
