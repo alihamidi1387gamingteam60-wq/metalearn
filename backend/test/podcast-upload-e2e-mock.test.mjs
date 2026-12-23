@@ -23,6 +23,7 @@ test('multipart upload to published playback and private admin submission with m
     if(sql.startsWith('SELECT u.id FROM users u JOIN auth_sessions'))return [!owner&&allow?[{id:'user'}]:[]];
     if(sql.startsWith('INSERT INTO podcast_revisions')){revisions.set(args[0],{audioKey:args[5],audioFormat:args[6],coverKey:args[4]});return [{affectedRows:1}]}
     if(sql.startsWith('INSERT INTO podcast_publications')){published.set(args[0],args[1]);return [{affectedRows:1}]}
+    if(sql.startsWith('SELECT id FROM podcast_tags'))return [[]];
     if(sql.startsWith('INSERT INTO'))return [{affectedRows:1}];
     throw Error(`unexpected ${sql}`);
   }};
@@ -41,7 +42,8 @@ test('multipart upload to published playback and private admin submission with m
     const headers={Cookie:`metalearn-access=ok; ${csrf.headers.get('set-cookie').split(';')[0]}`,Origin:'http://localhost:3000','X-CSRF-Token':token};
     const audio=await readFile(join(dirname(fileURLToPath(import.meta.url)),'fixtures/podcast-audio/valid.mp3'));
     const image=await sharp({create:{width:8,height:8,channels:3,background:'#0aa'}}).png().toBuffer();
-    const form=phrase=>{const f=new FormData();f.set('metadata',JSON.stringify({title:'Podcast',description:'Description',tags:[],related:[],confirmation:phrase}));f.set('audio',new Blob([audio]),'spoofed-name.bin');f.set('cover',new Blob([image]),'anything.bin');return f};
+    const form=(phrase,overrides={})=>{const f=new FormData();f.set('metadata',JSON.stringify({title:'Podcast',description:'Description',tags:['#test'],related:[],confirmation:phrase,...overrides}));f.set('audio',new Blob([audio]),'spoofed-name.bin');f.set('cover',new Blob([image]),'anything.bin');return f};
+    for(const invalid of [{title:' '},{description:' '},{tags:[]}]) {const rejected=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('تایید نهایی',invalid)});assert.equal(rejected.status,400);assert.equal(revisions.size,0);}
     let response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('تایید نهایی')});assert.equal(response.status,201);let created=(await response.json()).data;assert.equal(created.status,'published');
     response=await fetch(`${base}/api/v1/podcasts/${created.id}/audio`);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),audio);
     response=await fetch(`${base}/api/v1/podcasts/${created.id}/cover`);assert.equal(response.status,200);assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format,'webp');

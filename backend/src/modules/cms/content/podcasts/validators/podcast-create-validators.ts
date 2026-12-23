@@ -10,8 +10,8 @@ const tag=Joi.string().trim().max(80).custom((value:string,helpers)=>{
 /** These fields come from the request; media identifiers must never come from the client. */
 export const createPodcastSchema=Joi.object({
   title:Joi.string().trim().min(1).max(200).required(),
-  description:Joi.string().trim().max(10000).allow('').required(),
-  tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
+  description:Joi.string().trim().min(1).max(10000).required(),
+  tags:Joi.array().items(tag).min(1).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
   related:Joi.array().items(uuid).max(4).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
   confirmation:Joi.string().valid('تایید نهایی','ارسال برای بررسی').required()
 }).unknown(false);

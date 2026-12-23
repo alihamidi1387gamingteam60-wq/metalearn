@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 
 test('upload form supports local file selection and tag validation without claiming an upload',async()=>{
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}),originals={};
-  for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','KeyboardEvent','Event']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}
+  for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','KeyboardEvent','Event','HTMLTextAreaElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const {createRoot}=await import('react-dom/client');
   const uploads=[];let refreshed=0;
@@ -18,7 +18,7 @@ test('upload form supports local file selection and tag validation without claim
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
   const click=async el=>act(async()=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
-  const input=async (el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+  const input=async (el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(el instanceof dom.window.HTMLTextAreaElement?dom.window.HTMLTextAreaElement.prototype:dom.window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
   const file=async (el,entry)=>act(async()=>{Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}));});
   try {
     await act(async()=>root.render(React.createElement(record.exports.PodcastUploadForm,{owner:false,onSubmitted:()=>{refreshed++}})));
@@ -38,7 +38,10 @@ test('upload form supports local file selection and tag validation without claim
     await act(async()=>document.querySelector('.podcast-tag').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})));assert.equal(document.querySelectorAll('.podcast-tag').length,1);
     await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
     await file(files[1],{name:'cover.png',type:'image/png',size:512});await input(document.querySelector('input[placeholder="عنوان پادکست را بنویس"]'),'عنوان');
-    await click([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی'));await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
-    assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای بررسی');assert.equal(uploads[0].title,'عنوان');assert.equal(refreshed,1);
+    const submit=[...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی');assert.equal(submit.disabled,true);
+    await input(document.querySelector('textarea'),'   ');assert.equal(submit.disabled,true);await input(document.querySelector('textarea'),'توضیح');assert.equal(submit.disabled,true);
+    await input(tag,'#تست');await click(add);assert.equal(submit.disabled,false);await input(tag,'#ناتمام');assert.equal(submit.disabled,true);await input(tag,'');assert.equal(submit.disabled,false);
+    await click(submit);await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
+    assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای بررسی');assert.equal(uploads[0].title,'عنوان');assert.equal(uploads[0].description,'توضیح');assert.deepEqual(uploads[0].tags,['#تست']);assert.deepEqual(uploads[0].related,[]);assert.equal(refreshed,1);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

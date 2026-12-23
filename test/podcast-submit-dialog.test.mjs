@@ -15,10 +15,12 @@ test('owner and staff must enter their distinct exact confirmation and cannot ca
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));const click=async element=>act(async()=>element.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   const type=async value=>act(async()=>{const el=document.querySelector('input');Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}))});
-  const render=async (owner,busy=false)=>act(async()=>root.render(React.createElement(record.exports.PodcastSubmitDialog,{key:String(owner),owner,busy,progress:37,onCancel:()=>cancelled++,onConfirm:()=>confirmed++})));
+  const render=async (owner,busy=false,progress=37,uploaded=false)=>act(async()=>root.render(React.createElement(record.exports.PodcastSubmitDialog,{key:String(owner),owner,busy,progress,uploaded,onCancel:()=>cancelled++,onConfirm:()=>confirmed++})));
   try {
     await render(true);let action=[...document.querySelectorAll('button')].find(b=>b.textContent==='انتشار');assert.equal(action.disabled,true);await type('تایید');assert.equal(action.disabled,true);await type('تایید نهایی');assert.equal(action.disabled,false);await click(action);assert.equal(confirmed,1);
     await render(true,true);assert.equal(action.disabled,true);assert.equal(document.querySelector('progress').value,37);assert.equal([...document.querySelectorAll('button')].find(b=>b.textContent==='انصراف').disabled,true);
+    await render(true,true,null);assert.equal(document.querySelector('progress').hasAttribute('value'),false);
+    await render(true,true,100,true);assert.match(document.body.textContent,/در حال پردازش سرور/);assert.equal(document.querySelector('progress').value,100);
     await render(false);action=[...document.querySelectorAll('button')].find(b=>b.textContent==='ارسال');await type('تایید نهایی');assert.equal(action.disabled,true);await type('ارسال برای بررسی');assert.equal(action.disabled,false);await click(action);assert.equal(confirmed,2);await click([...document.querySelectorAll('button')].find(b=>b.textContent==='انصراف'));assert.equal(cancelled,1);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {useBackdropDismiss} from '@/hooks/use-backdrop-dismiss';
 import {useLocale} from '@/hooks/use-locale';
-export function PodcastSubmitDialog({owner,busy,progress,onCancel,onConfirm}:{owner:boolean;busy:boolean;progress:number;onCancel:()=>void;onConfirm:()=>void}) {
+export function PodcastSubmitDialog({owner,busy,progress,uploaded,onCancel,onConfirm}:{owner:boolean;busy:boolean;progress:number|null;uploaded:boolean;onCancel:()=>void;onConfirm:()=>void}) {
   const {language}=useLocale(),fa=language==='fa';const [value,setValue]=useState('');const ref=useRef<HTMLDialogElement>(null);const input=useRef<HTMLInputElement>(null);
   const backdrop=useBackdropDismiss<HTMLDialogElement>(onCancel,busy);
   const phrase=owner?'تایید نهایی':'ارسال برای بررسی';
@@ -13,7 +13,7 @@ export function PodcastSubmitDialog({owner,busy,progress,onCancel,onConfirm}:{ow
     {!owner&&<p>{fa?'عملیات بررسی هنوز فعال نیست؛ تا زمان فعال‌شدن، پادکست در انتظار می‌ماند.':'Review actions are not available yet; your podcast will remain pending.'}</p>}
     <p>{fa?'برای ادامه دقیقاً بنویس:':'Type exactly to continue:'} <strong>{phrase}</strong></p>
     <input ref={input} value={value} disabled={busy} onChange={event=>setValue(event.target.value)} aria-label={fa?'عبارت تأیید':'Confirmation phrase'} />
-    {busy&&<div className="podcast-progress"><div><span>{fa?'در حال ارسال':'Uploading'}</span><strong>{progress}%</strong></div><progress max={100} value={progress} aria-label={fa?'پیشرفت آپلود':'Upload progress'} /></div>}
+    {busy&&<div className="podcast-progress"><div><span>{uploaded?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'در حال ارسال':'Uploading')}</span><strong>{progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`}</strong></div><progress max={100} value={progress??undefined} aria-label={fa?'پیشرفت ارسال':'Upload progress'} /></div>}
     <div><button type="button" disabled={busy} onClick={onCancel}>{fa?'انصراف':'Cancel'}</button><button type="button" disabled={busy||value!==phrase} onClick={onConfirm}>{owner?(fa?'انتشار':'Publish'):(fa?'ارسال':'Submit')}</button></div>
   </dialog>;
 }

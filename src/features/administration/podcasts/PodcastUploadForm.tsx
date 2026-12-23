@@ -15,7 +15,7 @@ const sizeText=(bytes:number,fa:boolean)=>`${new Intl.NumberFormat(fa?'fa-IR':'e
 export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted:()=>void}) {
   const {language}=useLocale(),fa=language==='fa';const router=useRouter();
   const [fileRevision,setFileRevision]=useState(0);
-  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[submitError,setSubmitError]=useState('');
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState<number|null>(null),[uploaded,setUploaded]=useState(false),[submitError,setSubmitError]=useState('');
   const [audio,setAudio]=useState<File|null>(null),[cover,setCover]=useState<File|null>(null);
   const [audioError,setAudioError]=useState(''),[coverError,setCoverError]=useState('');
   const [title,setTitle]=useState(''),[description,setDescription]=useState('');
@@ -51,11 +51,12 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
     if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();addTag();}
   }
   function removeTag(tag:string){setTags(previous=>previous.filter(item=>item!==tag));}
+  const valid=!!audio&&!!cover&&!!title.trim()&&!!description.trim()&&tags.length>0&&!tagInput.trim();
   async function submit() {
-    if(!audio||!cover||busy)return;
-    setBusy(true);setProgress(0);setSubmitError('');
+    if(!valid||!audio||!cover||busy)return;
+    setBusy(true);setProgress(null);setUploaded(false);setSubmitError('');
     try {
-      const result=await uploadPodcast({audio,cover,title:title.trim(),description,tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی'},setProgress);
+      const result=await uploadPodcast({audio,cover,title:title.trim(),description:description.trim(),tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی'},setProgress,()=>setUploaded(true));
       setConfirm(false);showToast(result.status==='published'?{fa:'پادکست منتشر شد.',en:'Podcast published.'}:{fa:'پادکست برای بررسی ارسال شد.',en:'Podcast submitted for review.'},'success');
       if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
     } catch {setConfirm(false);setSubmitError(fa?'ارسال ناموفق بود یا پاسخ سرور دریافت نشد. پیش از تلاش دوباره فهرست پادکست‌ها را بررسی کن.':'Upload failed or the server response was lost. Check the podcast list before retrying.');}
@@ -69,7 +70,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
         <p id="podcast-audio-hint" className="podcast-upload-hint">MP3, M4A · {fa?'حداکثر ۱۰۰ مگابایت':'Maximum 100 MiB'}</p>
         {audio&&<p className="podcast-file-name" dir="auto">{audio.name} <small>· {sizeText(audio.size,fa)}</small></p>}
         <p id="podcast-audio-error" className="podcast-input-error" role="alert">{audioError}</p>
-        <div className="podcast-progress"><div><span>{fa?'پیشرفت آپلود':'Upload progress'}</span><strong>{busy?`${progress}%`:(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={busy?progress:0} aria-label={fa?'پیشرفت آپلود':'Upload progress'} /></div>
+        <div className="podcast-progress"><div><span>{uploaded&&busy?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال':'Upload progress')}</span><strong>{busy?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={busy?(progress??undefined):0} aria-label={fa?'پیشرفت ارسال':'Upload progress'} /></div>
       </section>
       <section className="podcast-upload-box" aria-labelledby="podcast-cover-label">
         <div className="podcast-upload-box__heading"><span className="podcast-upload-icon" aria-hidden="true">▧</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.'}</p></div></div>
@@ -80,8 +81,8 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
       </section>
     </div>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'اطلاعات پادکست':'Podcast details'}</h3><p>{fa?'عنوان و توضیحاتی بنویس که به شنونده در شناخت پادکست کمک کند.':'Add a title and description for listeners.'}</p></div>
-      <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" maxLength={200} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /></label>
-      <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /></label>
+      <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={200} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /></label>
+      <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /></label>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ را با # شروع کن و اینتر بزن.':'Start each tag with # and press Enter.'}</p></div>
       <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={81} onChange={event=>{setTagInput(event.target.value);setTagError('')}} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً #برنامه نویسی':'For example #technology'} aria-label={fa?'تگ جدید':'New tag'} aria-invalid={!!tagError} aria-describedby="podcast-tag-error" /><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
@@ -95,7 +96,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
     {pickerOpen&&<RelatedPodcastPicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{setRelated(items);setPickerOpen(false)}} />}
     {!owner&&<div className="podcast-notice" role="status">{fa?'عملیات بررسی هنوز فعال نیست؛ پادکست ارسالی تا فعال‌شدن آن در انتظار می‌ماند.':'Review actions are not available yet; submissions will remain pending.'}</div>}
     {submitError&&<p className="podcast-input-error" role="alert">{submitError}</p>}
-    <div className="podcast-form-footer"><p>{tagInput.trim()?(fa?'تگ نوشته‌شده را اضافه یا پاک کن.':'Add or clear the unfinished tag.'):(fa?'برای ادامه، فایل صوتی، کاور و عنوان را انتخاب کن.':'Choose an audio file, cover and title to continue.')}</p><button type="button" disabled={busy||!audio||!cover||!title.trim()||!!tagInput.trim()} onClick={()=>setConfirm(true)}>{owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
-    {confirm&&<PodcastSubmitDialog owner={owner} busy={busy} progress={progress} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()} />}
+    <div className="podcast-form-footer"><p>{tagInput.trim()?(fa?'تگ نوشته‌شده را اضافه یا پاک کن.':'Add or clear the unfinished tag.'):(fa?'فایل صوتی، کاور، عنوان، توضیحات و حداقل یک تگ الزامی است؛ پادکست‌های مرتبط اختیاری‌اند.':'Audio, cover, title, description and at least one tag are required; related podcasts are optional.')}</p><button type="button" disabled={busy||!valid} onClick={()=>{if(valid)setConfirm(true)}}>{owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
+    {confirm&&<PodcastSubmitDialog owner={owner} busy={busy} progress={progress} uploaded={uploaded} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()} />}
   </div>;
 }

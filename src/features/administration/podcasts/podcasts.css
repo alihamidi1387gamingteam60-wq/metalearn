@@ -13,7 +13,7 @@
 .podcast-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr)); gap:14px; }.podcast-card { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:color-mix(in srgb,var(--page-bg) 96%,var(--text)); }.podcast-art { height:100px; display:grid; place-items:center; color:var(--accent); background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 21%,var(--page-bg)),color-mix(in srgb,var(--accent) 4%,var(--page-bg))); }.podcast-art svg { width:34px; height:34px; }.podcast-card__body { padding:16px; }.podcast-card h3 { margin:12px 0 6px; font-size:14px; overflow-wrap:anywhere; }.podcast-card p { color:var(--muted); font-size:11px; line-height:1.9; margin:0; }.podcast-status { display:inline-block; padding:4px 9px; border-radius:99px; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); font-size:10px; }.podcast-feedback { margin-top:12px; padding:10px; border:1px solid var(--line); border-radius:10px; font-size:11px; overflow-wrap:anywhere; }
 .podcast-empty { display:grid; justify-items:center; gap:9px; padding:40px 16px; text-align:center; color:var(--muted); font-size:12px; line-height:1.9; }.podcast-empty strong { color:var(--text); }.podcast-empty p { margin:0; }.podcast-empty__icon { width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent); }.podcast-empty__icon svg { width:24px; }.podcast-empty button { color:var(--accent); background:transparent; border:0; cursor:pointer; }
 
-/* Upload form: local selection only until the secure upload service is available. */
+/* Podcast upload form. */
 .podcast-upload-form { display:grid; gap:18px; }
 .podcast-upload-files { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .podcast-upload-box,.podcast-form-section { min-width:0; padding:20px; border:1px solid var(--line); border-radius:16px; background:color-mix(in srgb,var(--page-bg) 96%,var(--text)); }
@@ -42,3 +42,6 @@
 
 .podcast-picker__list--empty { justify-content:center; align-items:center; }
 .podcast-picker__list--empty .podcast-picker__state { margin:0; }
+
+.users-confirm .podcast-progress { display:block; width:100%; }
+.users-confirm .podcast-progress div { display:flex; justify-content:space-between; gap:8px; }
