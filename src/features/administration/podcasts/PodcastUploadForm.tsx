@@ -1,5 +1,5 @@
 'use client';
-import {useRef,useState, type ChangeEvent, type KeyboardEvent} from 'react';
+import {useEffect,useRef,useState, type ChangeEvent, type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {useRouter} from 'next/navigation';
 import {showToast} from '@/components/ui/toast/toast';
@@ -19,6 +19,10 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
   const [outcome,setOutcome]=useState<'idle'|'success'|'error'>('idle');
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState<number|null>(null),[uploaded,setUploaded]=useState(false),[submitError,setSubmitError]=useState('');
   const [audio,setAudio]=useState<File|null>(null),[cover,setCover]=useState<File|null>(null);
+  const [coverPreview,setCoverPreview]=useState<string|null>(null);
+  const previewRef=useRef<string|null>(null);
+  useEffect(()=>()=>{if(previewRef.current)URL.revokeObjectURL(previewRef.current)},[]);
+  function clearCoverPreview(){if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=null;setCoverPreview(null)}
   const [audioError,setAudioError]=useState(''),[coverError,setCoverError]=useState('');
   const [title,setTitle]=useState(''),[description,setDescription]=useState('');
   const [related,setRelated]=useState<RelatedPodcast[]>([]);
@@ -27,6 +31,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
   function selectFile(event:ChangeEvent<HTMLInputElement>,kind:'audio'|'cover') {
     const file=event.target.files?.[0]??null;
     const setFile=kind==='audio'?setAudio:setCover, setError=kind==='audio'?setAudioError:setCoverError;
+    if(kind==='cover')clearCoverPreview();
     setFile(null);setError('');setOutcome('idle');setProgress(null);setUploaded(false);
     if(!file)return;
     const valid=kind==='audio'?['mp3','m4a']:['jpg','jpeg','png','webp'];
@@ -38,7 +43,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
       setError(kind==='audio'?(fa?'حجم فایل صوتی باید بیشتر از صفر و حداکثر ۱۰۰ مگابایت باشد.':'Audio must be non-empty and at most 100 MiB.'):(fa?'حجم تصویر باید بیشتر از صفر و حداکثر ۱۰ مگابایت باشد.':'Cover must be non-empty and at most 10 MiB.'));
       event.target.value='';return;
     }
-    setFile(file);
+    setFile(file);if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
   }
   function addTag() {
     const tag=tagInput.trim().normalize('NFKC');
@@ -61,7 +66,7 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
     try {
       const result=await uploadPodcast({audio,cover,title:title.trim(),description:description.trim(),tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی'},setProgress,()=>setUploaded(true));
       setOutcome('success');showToast(result.status==='published'?{fa:'پادکست منتشر شد.',en:'Podcast published.'}:{fa:'پادکست برای بررسی ارسال شد.',en:'Podcast submitted for review.'},'success');
-      if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
+      if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);clearCoverPreview();setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
     } catch {setOutcome('error');setSubmitError(fa?'ارسال ناموفق بود یا پاسخ سرور دریافت نشد. پیش از تلاش دوباره فهرست پادکست‌ها را بررسی کن.':'Upload failed or the server response was lost. Check the podcast list before retrying.');}
     finally {uploadLock.current=false;setBusy(false)}
   }
@@ -76,8 +81,11 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
         <p id="podcast-audio-error" className="podcast-input-error" role="alert">{audioError}</p>
         <div ref={progressRef} className="podcast-progress"><div><span>{uploaded&&busy?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال فایل‌ها':'File upload progress')}</span><strong>{busy?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):outcome==='success'?(fa?'ارسال موفق':'Sent successfully'):outcome==='error'?(fa?'ارسال ناموفق یا نامشخص':'Failed or uncertain'):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={busy?(progress??undefined):outcome==='success'?100:outcome==='error'?(progress??0):0} aria-label={fa?'پیشرفت ارسال فایل‌ها':'File upload progress'} /><p className="podcast-progress__hint">{fa?'ارسال فایل‌ها پس از تأیید نهایی آغاز می‌شود.':'Files start uploading after final confirmation.'}</p></div>
       </section>
-      <section className="podcast-upload-box" aria-labelledby="podcast-cover-label">
-        <div className="podcast-upload-box__heading"><span className="podcast-upload-icon" aria-hidden="true">▧</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.'}</p></div></div>
+      <section className="podcast-upload-box podcast-upload-box--cover" aria-labelledby="podcast-cover-label">
+        <div className="podcast-upload-box__heading"><span className="podcast-upload-icon podcast-upload-cover-preview" aria-hidden="true">{cover&&coverPreview?
+          // Blob URLs are local previews, not optimizable network images.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={coverPreview} alt="" />:'▧'}</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.'}</p></div></div>
         <label className="podcast-file-picker"><input key={`cover-${fileRevision}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>selectFile(event,'cover')} aria-describedby="podcast-cover-hint podcast-cover-error" /><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
         <p id="podcast-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت':'Maximum 10 MiB'}</p>
         {cover&&<p className="podcast-file-name" dir="auto">{cover.name} <small>· {sizeText(cover.size,fa)}</small></p>}

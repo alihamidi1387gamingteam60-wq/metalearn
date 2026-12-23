@@ -65,3 +65,7 @@
 .podcast-search label { font-weight:600; }
 .podcast-search input { width:100%; min-width:0; padding:12px 14px; border:1px solid var(--border, #48442b); border-radius:12px; background:transparent; color:inherit; font:inherit; }
 .podcast-search input:focus-visible { outline:2px solid #d9c321; outline-offset:2px; }
+
+.podcast-upload-cover-preview { width:88px; height:88px; overflow:hidden; border-radius:15px; font-size:28px; }
+.podcast-upload-cover-preview img { display:block; width:100%; height:100%; object-fit:cover; }
+.podcast-upload-box--cover .podcast-upload-box__heading { align-items:flex-start; margin-bottom:28px; }
