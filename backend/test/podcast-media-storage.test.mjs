@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile,stat,readdir,rm,open,symlink} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import sharp from 'sharp';
+import {createPodcastMediaStorage,DEFAULT_PODCAST_MEDIA_DIR,MAX_PODCAST_AUDIO_BYTES,InvalidPodcastMedia} from '../dist/modules/cms/content/podcasts/services/podcast-media-storage.js';
+
+const image=()=>sharp({create:{width:10,height:12,channels:3,background:'#1188aa'}}).png().toBuffer();
+test('media storage creates private UUID-keyed files and strips cover metadata',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'podcast-storage-'));
+  try {
+    const source=join(root,'input');const bytes=Buffer.from('already validated audio bytes');await writeFile(source,bytes);
+    const directory=join(root,'private');const storage=createPodcastMediaStorage(directory);const result=await storage.stageValidatedMedia(source,'mp3',await image());
+    assert.match(result.audioKey,/^[0-9a-f-]{36}$/);assert.match(result.coverKey,/^[0-9a-f-]{36}$/);assert.notEqual(result.audioKey,result.coverKey);assert.equal(result.audioBytes,bytes.length);
+    const audio=join(directory,'audio',`${result.audioKey}.mp3`),cover=join(directory,'covers',`${result.coverKey}.webp`);
+    assert.deepEqual(await readFile(audio),bytes);assert.equal((await sharp(await readFile(cover)).metadata()).format,'webp');
+    assert.equal((await stat(audio)).mode&0o777,0o600);assert.equal((await stat(cover)).mode&0o777,0o600);assert.equal((await stat(join(directory,'audio'))).mode&0o777,0o700);
+    assert.equal(DEFAULT_PODCAST_MEDIA_DIR,resolve(dirname(fileURLToPath(import.meta.url)),'../uploads/podcasts'));
+  } finally {await rm(root,{recursive:true,force:true})}
+});
+test('media storage rejects malformed cover, symlink, empty and oversized source without leaving files',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'podcast-storage-'));
+  try {
+    const dir=join(root,'private'),source=join(root,'input');await writeFile(source,'audio');const storage=createPodcastMediaStorage(dir);
+    await assert.rejects(storage.stageValidatedMedia(source,'mp3',Buffer.from('<svg/>')));
+    const link=join(root,'link');await symlink(source,link);await assert.rejects(storage.stageValidatedMedia(link,'mp3',await image()));
+    await writeFile(source,'');await assert.rejects(storage.stageValidatedMedia(source,'mp3',await image()),InvalidPodcastMedia);
+    const h=await open(source,'w');try{await h.truncate(MAX_PODCAST_AUDIO_BYTES+1)}finally{await h.close()}
+    await assert.rejects(storage.stageValidatedMedia(source,'m4a',await image()),InvalidPodcastMedia);
+    assert.deepEqual((await readdir(root)).sort(),['input','link']);
+  } finally {await rm(root,{recursive:true,force:true})}
+});
