@@ -88,7 +88,7 @@ export function FullScreenError({ code, title, description, action, intro }: {
                 <ellipse cx="51" cy="50" rx="17" ry="21" fill="#d7aa64" />
                 <path d="M49 45H52V49H49ZM58 45H61V49H58ZM53 56H59V58H53Z" fill="#503d35" />
               </svg>
-              <span>{language === 'fa' ? 'پرواز فانتزی' : 'Fantasy flight'}</span>
+              <span>{language === 'fa' ? 'پرواز یک قهرمان' : 'A hero’s flight'}</span>
             </button>
           </div>
           {!intro.chooseDirect && <button type="button" className="full-screen-error__back" onClick={() => setDialogStep('intro')}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>}

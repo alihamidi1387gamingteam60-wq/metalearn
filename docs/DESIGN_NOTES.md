@@ -47,5 +47,7 @@ The hippo runner's mode button changes only the pixel drawing between the rider 
 
 The 404 introduction invites visitors to the game room; the hippo runner challenge text refers to stage 219. This is display text only and does not add stages or change scoring.
 
-### Fantasy flight on error and offline screens
+### A hero’s flight on error and offline screens
 The fourth game is a lightweight original Canvas flying game inspired by a side-scrolling flap mechanic, without third-party sprites or libraries. A caped potato and a flying zebra share the same physics and hitbox; switching mode only redraws the character and does not reset play, score or pause state. Keyboard, touch, pause, restart and optional local best-score storage are supported. The generated versioned offline shell includes the new game; it requires an earlier successful online cache installation and retains automatic navigation recovery.
+
+The flying game is named “A hero’s flight” and displays the stage 198 challenge beside the score. The challenge is display text only; the game remains score-based.
