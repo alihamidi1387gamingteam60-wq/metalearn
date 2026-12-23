@@ -122,10 +122,11 @@ test('scoped admin directory binds name search and rechecks role, grant, session
     async execute(sql,args){queries.push({sql,args});return [[{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:0,email:'secret'}]]}};
   const users=createAdministrationUsers(pool),actor={userId:id,sessionId:id};
   const page=await users.staffList(actor,'a%_',null);
-  assert.deepEqual(page.items,[{id,displayName:'Visible',status:'active',isTeacher:true}]);
+  assert.deepEqual(page.items,[{id,displayName:'Visible',status:'active',isAdmin:false,isTeacher:true}]);
   assert.equal(queries[0].args[7],'a\\%\\_%');assert.equal(queries[0].args.at(-1).toString(),'a\\%\\_%');
   for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/target_admin/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.match(sql,/contact_grant.permission='users:contacts:read'/);assert.doesNotMatch(sql,/avatar_photo_key|demo_wallet_entries/)}
-  const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:false,avatarId:null,hasPhoto:false});
+  const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isAdmin:false,isTeacher:false,avatarId:null,hasPhoto:false});
+  assert.match(queries[0].sql,/admin_read.permission='admins:read'/);assert.match(queries[0].sql,/u.id<>actor.id/);
   assert.match(queries[1].sql,/target_owner/);assert.match(queries[1].sql,/target_admin/);assert.match(queries[1].sql,/g\.permission='users:read'/);assert.doesNotMatch(queries[1].sql,/user_contacts|demo_wallet_entries/);
   assert.deepEqual(queries[1].args,[id,id,id]);
 });
@@ -217,4 +218,31 @@ test('staff photo lookup applies the same scoped read policy without exposing th
   const users=createAdministrationUsers({async execute(sql,args){query=sql;assert.deepEqual(args,[target,id,id]);return [[{avatarPhotoKey:'private-key'}]]}});
   assert.equal(await users.staffPhotoKey(actor,target),'private-key');
   assert.match(query,/target_owner/);assert.match(query,/target_admin/);assert.match(query,/g\.permission='users:read'/);assert.match(query,/s\.status='active'/);
+});
+
+
+test('deleting another admin requires both grants under the owner lock and never permits owner or self', async () => {
+  const target='22222222-2222-4222-8222-222222222222',ownerId='33333333-3333-4333-8333-333333333333';
+  let grants=new Set(),active=true,role=true;const calls=[];
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){calls.push([sql,args]);
+    if(sql.startsWith('SELECT user_id FROM platform_owner'))return [[{user_id:ownerId}]];
+    if(sql.startsWith('SELECT u.id FROM users u\n    JOIN auth_sessions'))return [active&&role&&grants.has(args[1])?[{id}]:[]];
+    if(sql.startsWith('SELECT u.id FROM users u WHERE')) {
+      assert.match(sql,/platform_owner/);assert.match(sql,/FOR UPDATE/);
+      const permitted=args[0]!==ownerId && (args[0]!==target || (sql.includes("g.permission='admins:read'") && grants.has('admins:read')));
+      return [permitted?[{id:args[0]}]:[]];
+    }
+    if(sql.startsWith('SELECT display_name, avatar_photo_key'))return [[{display_name:'Admin',avatar_photo_key:null}]];
+    return [{}];
+  }};
+  const users=createAdministrationUsers({async getConnection(){return conn}}),actor={userId:id,sessionId:id};
+  assert.equal(await users.deleteAccount(actor,target,'Admin',true),'unauthorized');
+  grants.add('admins:read');assert.equal(await users.deleteAccount(actor,target,'Admin',true),'unauthorized');
+  grants.delete('admins:read');grants.add('users:delete');assert.equal(await users.deleteAccount(actor,target,'Admin',true),'not_found');
+  grants.add('admins:read');assert.equal(await users.deleteAccount(actor,ownerId,'Admin',true),'not_found');assert.equal(await users.deleteAccount(actor,id,'Admin',true),'not_found');
+  assert.equal(await users.setStatus(actor,target,'active','Admin',true),'unauthorized');
+  grants.add('users:suspend');assert.equal(await users.setStatus(actor,target,'active','Admin',true),'not_found');
+  active=false;assert.equal(await users.deleteAccount(actor,target,'Admin',true),'unauthorized');active=true;role=false;assert.equal(await users.deleteAccount(actor,target,'Admin',true),'unauthorized');role=true;
+  assert.equal(await users.deleteAccount(actor,target,'wrong',true),'conflict');assert.equal(await users.deleteAccount(actor,target,'Admin',true),'ok');
+  assert.ok(calls.some(([sql,args])=>sql.includes("g.permission='admins:read'") && args[1]===actor.userId));
 });
