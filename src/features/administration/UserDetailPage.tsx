@@ -1,6 +1,7 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
+import { UserSessions } from './UserSessions';
 import { useCallback, useEffect, useState } from 'react';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
@@ -51,6 +52,7 @@ export function UserDetailPage({ userId, staff=false, staffPermissions=[] }: { u
           </div>;
         })}
       </div></section>
+      {(!staff || staffPermissions.includes('users:sessions:revoke')) && <UserSessions userId={userId} userName={user.displayName} staff={staff} />}
       {!staff && <section className="administration-card admin-detail-section"><div className="admin-detail-heading"><span><DashboardIcon name="book" /></span><div><h2>{fa?'دوره‌های کاربر':'Courses'}</h2><p>{fa?'دوره‌های ثبت‌نام‌شده و خریداری‌شده':'Enrolled and purchased courses'}</p></div></div><p className="admin-detail-empty">{fa?'بخش دوره‌ها هنوز پیاده‌سازی نشده است.':'Courses are not implemented yet.'}</p></section>}
       {!staff && <section className="administration-card admin-detail-section"><div className="admin-detail-heading"><span><DashboardIcon name="orders" /></span><div><h2>{fa?'سفارش‌های کاربر':'Orders'}</h2><p>{fa?'تاریخچه سفارش‌های این حساب':'This account’s order history'}</p></div></div><p className="admin-detail-empty">{fa?'بخش سفارش‌ها هنوز پیاده‌سازی نشده است.':'Orders are not implemented yet.'}</p></section>}
       {canWallet && <section className="administration-card admin-detail-section"><div className="admin-wallet-heading"><div className="admin-detail-heading"><span><DashboardIcon name="wallet" /></span><div><h2>{fa?'شارژهای کیف پول':'Wallet top-ups'}</h2><p>{fa?'تاریخچه شارژهای ثبت‌شده؛ پرداخت واقعی نیست':'Recorded credits; not real payments'}</p></div></div>{walletState==='ready' && pages.length>0 && <div className="admin-wallet-balance"><span>{fa?'موجودی فعلی کاربر':'User balance'}</span><strong dir="auto">{money(pages[pages.length-1].balance)}</strong></div>}</div>

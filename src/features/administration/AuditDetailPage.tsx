@@ -10,6 +10,7 @@ import { auditDate, auditTitle, type AuditDetail } from './audit-format';
 function Changes({changes, fa}:{changes:unknown;fa:boolean}) {
   if (!changes || typeof changes!=='object' || Array.isArray(changes)) return <pre dir="ltr">{JSON.stringify(changes,null,2)}</pre>;
   const data=changes as Record<string,unknown>;
+  if (!Object.keys(data).length) return <p className="administration-muted">{fa?'جزئیات بیشتری ثبت نشده است.':'No additional details recorded.'}</p>;
   const permissionList=(value:unknown):value is string[] => Array.isArray(value) && value.every(item=>typeof item==='string');
   const known = Object.keys(data).every(key=>['before','after','permissions','from','to'].includes(key));
   if (!known || Object.entries(data).some(([key,value])=>['before','after','permissions'].includes(key)?!permissionList(value):typeof value!=='string') || ('before' in data)!==('after' in data)) return <pre dir="ltr">{JSON.stringify(changes,null,2)}</pre>;

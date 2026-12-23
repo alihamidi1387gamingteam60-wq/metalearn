@@ -7,7 +7,8 @@ const titles:Record<string,[string,string]> = {
   admin_removed:['حذف نقش ادمین','Administrator role removed'],
   admin_permissions_changed:['تغییر مجوزها','Permissions changed'],
   account_activated:['فعال‌سازی حساب','Account activated'],
-  account_suspended:['غیرفعال‌سازی حساب','Account suspended']
+  account_suspended:['غیرفعال‌سازی حساب','Account suspended'],
+  session_revoked:['بستن نشست کاربر','User session signed out']
 };
 export function auditTitle(action:string, fa:boolean) { return titles[action]?.[fa?0:1] ?? (fa?'عملیات ثبت‌شده':'Recorded action'); }
 /** Audit DATETIME is a database wall-clock value, not an ISO instant. */

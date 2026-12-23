@@ -4,9 +4,27 @@ import type { AdministrationUsers } from '../services/users-service.js';
 import type { DemoWallet } from '../../wallet/services/demo-wallet.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
 import { historySchema } from '../../wallet/validators/wallet-validators.js';
-import { usersQuerySchema, userParamsSchema, userStatusSchema, deleteUserSchema } from '../validators/users-validators.js';
+import { usersQuerySchema, userParamsSchema, userStatusSchema, deleteUserSchema, sessionParamsSchema, sessionListQuerySchema } from '../validators/users-validators.js';
 export function createUsersController(users: AdministrationUsers, wallet?: Pick<DemoWallet, 'read'>, photos?: AvatarPhotos) {
+  const sessions = (staff:boolean) => ({
+    list: async (req:Request,res:Response) => {
+      const params=userParamsSchema.validate(req.params),query=sessionListQuerySchema.validate(req.query);
+      if(params.error||query.error)return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const p=principalFrom(res),result=await users.sessions.list({userId:p.user.id,sessionId:p.sessionId},params.value.id,staff,query.value.after ?? null);
+      if(result.status!=='ok')return res.status(result.status==='not_found'?404:403).json({error:{code:result.status.toUpperCase(),message:'Not available.'}});
+      return res.json({data:result.data});
+    },
+    revoke: async (req:Request,res:Response) => {
+      const params=sessionParamsSchema.validate(req.params),body=deleteUserSchema.validate(req.body,{convert:false});
+      if(params.error||body.error)return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
+      const p=principalFrom(res),result=await users.sessions.revoke({userId:p.user.id,sessionId:p.sessionId},params.value.id,staff,params.value.sessionId,body.value.confirmName);
+      if(result.status!=='ok')return res.status(result.status==='not_found'?404:result.status==='conflict'?409:403).json({error:{code:result.status.toUpperCase(),message:'Unable to revoke session.'}});
+      return res.status(204).end();
+    }
+  });
+  const staffSessions=sessions(true),ownerSessions=sessions(false);
   return {
+    staffSessions,ownerSessions,
     staffPhoto: async (req:Request, res:Response) => {
       const params=userParamsSchema.validate(req.params);if(params.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
       const p=principalFrom(res),key=await users.staffPhotoKey({userId:p.user.id,sessionId:p.sessionId},params.value.id);

@@ -8,17 +8,9 @@ import { showToast } from '@/components/ui/toast/toast';
 import { useBackdropDismiss } from '@/hooks/use-backdrop-dismiss';
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon } from './dashboard-icons';
+import { deviceName, formattedDate } from './session-display';
 
 type Session = { id: string; current: boolean; userAgent: string | null; createdAt: string; lastRefreshAt: string; expiresAt: string };
-function deviceName(agent: string | null, fa: boolean): string {
-  if (!agent) return fa ? 'دستگاه نامشخص' : 'Unknown device';
-  const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /SamsungBrowser\//.test(agent) ? 'Samsung Internet' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : (fa ? 'مرورگر نامشخص' : 'Unknown browser');
-  const os = /Windows/i.test(agent) ? 'Windows' : /Android/i.test(agent) ? 'Android' : /iPhone|iPad/i.test(agent) ? 'iOS' : /Macintosh/i.test(agent) ? 'macOS' : /Linux/i.test(agent) ? 'Linux' : (fa ? 'سیستم‌عامل نامشخص' : 'Unknown OS');
-  return `${browser} · ${os}`;
-}
-function formattedDate(value: string, language: string): string {
-  const date = new Date(value); return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat(language === 'fa' ? 'fa-IR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(date) : '—';
-}
 export function DashboardSecurity() {
   const { language } = useLocale(); const fa = language === 'fa';
   const [sessions, setSessions] = useState<Session[] | null>(null), [hasPassword, setHasPassword] = useState<boolean | null>(null), [canSetPassword, setCanSetPassword] = useState(false);

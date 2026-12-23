@@ -174,6 +174,22 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal((await users.staffSensitiveRead(actor,otherAdmin,'contacts')).status,'not_found');
       assert.equal(await users.setStatus(actor,otherAdmin,'active','Scoped Other Admin',true),'not_found');
       assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'not_found');
+      const otherSession=randomUUID();
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[otherSession,ordinary,new Date(),new Date(Date.now()+3600000)]);
+      const refreshId=randomUUID();await pool.execute('INSERT INTO refresh_tokens (id,session_id,family_id,token_hash,expires_at) VALUES (?,?,?,?,?)',[refreshId,otherSession,randomUUID(),Buffer.from(randomUUID()),new Date(Date.now()+3600000)]);
+      assert.equal((await users.sessions.list(actor,ordinary,true,null)).status,'unauthorized');
+      const sessionGrants=await access.update(ownerActor,staff,changed.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','users:sessions:revoke'],false,null);
+      assert.ok(sessionGrants);
+      assert.ok((await users.sessions.list(actor,ordinary,true,null)).data.items.some(item=>item.id===otherSession));
+      assert.equal((await users.sessions.list(actor,otherAdmin,true,null)).status,'not_found');
+      assert.equal((await users.sessions.list(actor,owner.user_id,true,null)).status,'not_found');
+      assert.equal((await users.sessions.revoke(actor,ordinary,true,otherSession,'Wrong')).status,'conflict');
+      assert.equal((await users.sessions.revoke(actor,ordinary,true,otherSession,'Scoped Ordinary')).status,'ok');
+      const [[revokedSession]]=await pool.execute('SELECT status FROM auth_sessions WHERE id=?',[otherSession]);assert.equal(revokedSession.status,'revoked');
+      const [[revokedRefresh]]=await pool.execute('SELECT revoked_at FROM refresh_tokens WHERE id=?',[refreshId]);assert.ok(revokedRefresh.revoked_at);
+      const [[sessionAudit]]=await pool.execute("SELECT action FROM access_audit WHERE target_id=? AND action='session_revoked'",[ordinary]);assert.equal(sessionAudit.action,'session_revoked');
+      await pool.execute("DELETE FROM admin_permission_grants WHERE user_id=? AND permission='users:sessions:revoke'",[staff]);
+      assert.equal((await users.sessions.list(actor,ordinary,true,null)).status,'unauthorized');
       const racingTarget=randomUUID();await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Scoped Race','active')",[racingTarget]);
       const [appointRace,deleteRace]=await Promise.allSettled([
         access.appoint(ownerActor,racingTarget,null),

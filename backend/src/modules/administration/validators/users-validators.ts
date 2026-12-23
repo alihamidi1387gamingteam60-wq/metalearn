@@ -12,3 +12,6 @@ export const userParamsSchema = Joi.object({ id: Joi.string().guid({ version: ['
 export const userStatusSchema = Joi.object({ expectedStatus: Joi.string().valid('active', 'suspended').required(), confirmName: Joi.string().max(120).required() }).unknown(false);
 
 export const deleteUserSchema = Joi.object({ confirmName: Joi.string().max(120).required() }).unknown(false);
+
+export const sessionParamsSchema = Joi.object({ id: Joi.string().guid({ version:['uuidv4','uuidv5'] }).required(), sessionId: Joi.string().guid({ version:['uuidv4','uuidv5'] }).required() }).unknown(false);
+export const sessionListQuerySchema = Joi.object({ after:Joi.string().guid({ version:['uuidv4','uuidv5'] }).optional() }).unknown(false);

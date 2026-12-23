@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createUserDeletion } from './user-deletion.js';
+import { createUserSessions } from './user-sessions.js';
 import { lockStaffAction, type StaffActor } from './staff-authorization.js';
 import { readWalletHistory } from '../../wallet/services/demo-wallet.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
@@ -23,6 +24,7 @@ export function createAdministrationUsers(pool: Pool, photos?: Pick<AvatarPhotos
   const deleteAccount = createUserDeletion(pool, photos);
   return {
     deleteAccount,
+    sessions: createUserSessions(pool),
     async list(query: string, after: string | null) {
       // Prefix search permits the database to use the indexes; LIKE wildcards are literal input.
       const prefix = query.replace(/[\\%_]/g, '\\$&') + '%';
