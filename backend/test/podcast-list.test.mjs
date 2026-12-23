@@ -34,3 +34,9 @@ test('podcast endpoints require a live principal, validate inputs and do not cac
     valid=false;assert.equal((await get('queue')).status,401);
   } finally {await new Promise(resolve=>server.close(resolve));}
 });
+
+test('podcast views use a seven-item page with an eighth item only as next cursor sentinel',async()=>{
+  const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');
+  let limit;const rows=Array.from({length:8},(_,i)=>({id:`id-${i}`,title:`Title ${i}`,authorName:'Author',status:'published',feedback:null}));const conn={async query(sql,args){limit=args.at(-1);assert.match(sql,/ORDER BY p.id LIMIT/);return [rows]}};
+  for(const view of ['all','mine','queue','working']){const result=await listPodcastMetadata(conn,view,'actor',null);assert.equal(limit,8);assert.equal(result.items.length,7);assert.equal(result.nextCursor,'id-6')}
+});

@@ -20,6 +20,7 @@ test('picker loads published-only endpoint and limits selection to four with can
   try {
     await act(async()=>{root.render(React.createElement(record.exports.RelatedPodcastPicker,{selected:[],onCancel:()=>{cancelled=true},onSave:items=>saved.push(items)}));await new Promise(resolve=>setTimeout(resolve,0))});
     assert.deepEqual(calls,['podcasts/related']);assert.equal(document.querySelectorAll('.podcast-picker__item').length,5);
+    assert.equal(document.querySelectorAll('.podcast-picker__check').length,0);
     const choices=[...document.querySelectorAll('.podcast-picker__item')];for(let i=0;i<4;i++)await click(choices[i]);assert.equal(choices[4].disabled,true);assert.equal(choices[0].getAttribute('aria-pressed'),'true');
     await click(choices[0]);assert.equal(choices[4].disabled,false);await click(choices[4]);await click([...document.querySelectorAll('button')].find(b=>b.textContent==='Save selection'));assert.deepEqual(saved[0].map(i=>i.id),['id-1','id-2','id-3','id-4']);
     await click([...document.querySelectorAll('button')].find(b=>b.textContent==='Cancel'));assert.equal(cancelled,true);

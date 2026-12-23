@@ -12,8 +12,8 @@ test('upload form supports local file selection and tag validation without claim
   for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','KeyboardEvent','Event','HTMLTextAreaElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const {createRoot}=await import('react-dom/client');
-  const uploads=[];let refreshed=0;
-  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null},'next/navigation':{useRouter:()=>({push(){}})},'@/components/ui/toast/toast':{showToast(){}},'./podcast-upload-api':{uploadPodcast:async (data,progress)=>{uploads.push(data);progress(100);return {status:'pending'}}},'./PodcastSubmitDialog':{PodcastSubmitDialog:({onConfirm})=>React.createElement('button',{onClick:onConfirm},'confirm-upload')}};
+  const uploads=[];let refreshed=0,progressCallback,uploadedCallback,finish;
+  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null},'next/navigation':{useRouter:()=>({push(){}})},'@/components/ui/toast/toast':{showToast(){}},'./podcast-upload-api':{uploadPodcast:(data,progress,uploaded)=>{uploads.push(data);progressCallback=progress;uploadedCallback=uploaded;return new Promise(resolve=>{finish=resolve})}},'./PodcastSubmitDialog':{PodcastSubmitDialog:({onConfirm})=>React.createElement('button',{onClick:onConfirm},'confirm-upload')}};
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastUploadForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
@@ -42,6 +42,10 @@ test('upload form supports local file selection and tag validation without claim
     await input(document.querySelector('textarea'),'   ');assert.equal(submit.disabled,true);await input(document.querySelector('textarea'),'توضیح');assert.equal(submit.disabled,true);
     await input(tag,'#تست');await click(add);assert.equal(submit.disabled,false);await input(tag,'#ناتمام');assert.equal(submit.disabled,true);await input(tag,'');assert.equal(submit.disabled,false);
     await click(submit);await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
+    assert.equal(document.querySelector('fieldset').disabled,true);assert.equal([...document.querySelectorAll('button')].some(e=>e.textContent==='confirm-upload'),false);
+    await act(async()=>progressCallback(37));assert.equal(document.querySelector('progress').value,37);assert.match(document.body.textContent,/37%/);
+    await act(async()=>{progressCallback(100);uploadedCallback()});assert.match(document.body.textContent,/در حال پردازش سرور/);assert.equal(refreshed,0);
+    await act(async()=>{finish({status:'pending'});await Promise.resolve()});assert.equal(document.querySelector('fieldset').disabled,false);assert.equal(document.querySelector('progress').value,100);assert.match(document.body.textContent,/ارسال موفق/);
     assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای بررسی');assert.equal(uploads[0].title,'عنوان');assert.equal(uploads[0].description,'توضیح');assert.deepEqual(uploads[0].tags,['#تست']);assert.deepEqual(uploads[0].related,[]);assert.equal(refreshed,1);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
