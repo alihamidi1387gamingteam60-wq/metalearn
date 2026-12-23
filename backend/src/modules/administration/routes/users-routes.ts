@@ -8,6 +8,7 @@ export function createAdministrationUserRoutes(authorization: Authorization, use
   const router = Router();
   const controller = createUsersController(users, wallet, photos);
   // This narrow admin-only read slice is separate from the owner-only routes below.
+  router.get('/staff/users/count', authorization.requireAdmin('users:read'), controller.count(true));
   router.get('/staff/users', authorization.requireAdmin('users:read'), controller.staffList);
   router.get('/staff/users/:id/sessions', authorization.requireAdmin('users:sessions:revoke'), controller.staffSessions.list);
   router.delete('/staff/users/:id/sessions/:sessionId', authorization.requireAdmin('users:sessions:revoke'), controller.staffSessions.revoke);
@@ -19,6 +20,7 @@ export function createAdministrationUserRoutes(authorization: Authorization, use
   router.delete('/staff/users/:id', authorization.requireAdmin('users:delete'), controller.staffRemove);
   router.use(authorization.requireOwner());
   router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+  router.get('/users/count', controller.count(false));
   router.get('/users', controller.list);
   router.get('/users/:id/sessions', controller.ownerSessions.list);
   router.delete('/users/:id/sessions/:sessionId', controller.ownerSessions.revoke);

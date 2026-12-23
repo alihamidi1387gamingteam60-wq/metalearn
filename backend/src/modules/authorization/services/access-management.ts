@@ -12,6 +12,7 @@ export interface AdminListItem { userId:string; displayName:string; permissionCo
 export interface AdminDetail extends AdminSnapshot { appointedAt:string; }
 export interface AccessManagement {
   effective(actor: Actor): Promise<AdminPermission[]>;
+  count(actor: Actor, kind: 'admins' | 'audit', staff: boolean): Promise<number>;
   list(actor: Actor, limit: number, after: string | null): Promise<{ items: AdminListItem[]; nextCursor: string | null }>;
   detail(actor: Actor, target: string): Promise<AdminDetail>;
   staffList(actor: Actor, limit: number, after: string | null): Promise<{items: {userId:string; displayName:string}[]; nextCursor:string | null}>;
@@ -69,6 +70,17 @@ export function createAccessManagement(pool: Pool): AccessManagement {
       const permissions = normalizeAdminPermissions(rows.map(row => row.permission));
       if (!permissions) throw new Error('Unknown persisted admin permission.');
       return permissions;
+    },
+    async count(actor, kind, staff) {
+      return transaction(pool, async conn => {
+        if (staff) await lockStaffRead(conn, actor, kind === 'admins' ? 'admins:read' : 'access-audit:read');
+        else await lockOwner(conn, actor);
+        const query = kind === 'audit' ? 'SELECT COUNT(*) AS total FROM access_audit' : `SELECT COUNT(*) AS total FROM admin_access a
+          JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
+          ${staff ? 'WHERE u.id<>? AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)' : ''}`;
+        const [rows] = await conn.execute<RowDataPacket[]>(query, kind === 'admins' && staff ? [actor.userId] : []);
+        return Number(rows[0].total);
+      });
     },
     async list(actor, limit, after) {
       return transaction(pool, async conn => {

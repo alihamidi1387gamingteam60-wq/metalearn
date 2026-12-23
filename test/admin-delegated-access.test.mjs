@@ -46,6 +46,7 @@ test('staff administrator list uses restricted endpoint, links to read-only deta
     '@/components/ui/pagination/CursorPagination':{CursorPagination:()=>null},
     '@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},
     './ConfirmUserAction':{ConfirmUserAction:()=>null},
+    './HeaderCount':{HeaderCount:()=>null},
     './AccountRow':{AccountRow:({name,href,actions})=>React.createElement('article',null,React.createElement('a',{href},name),actions)},
     './audit-format':{auditDate:()=>'',auditTitle:()=>''},
     './access-api':{accessGet:get,accessWrite(){throw Error('unexpected write')},getAdminDetail(){throw Error('owner API')},updateAdminPermissions(){throw Error('owner API')},adminChangeError:()=>''}

@@ -25,6 +25,11 @@ export function createUsersController(users: AdministrationUsers, wallet?: Pick<
   const staffSessions=sessions(true),ownerSessions=sessions(false);
   return {
     staffSessions,ownerSessions,
+    count: (staff:boolean) => async (_req:Request,res:Response) => {
+      const p=principalFrom(res),total=await users.count({userId:p.user.id,sessionId:p.sessionId},staff);
+      if(total===null)return res.status(403).json({error:{code:'FORBIDDEN',message:'Forbidden.'}});
+      return res.json({data:{total}});
+    },
     staffPhoto: async (req:Request, res:Response) => {
       const params=userParamsSchema.validate(req.params);if(params.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
       const p=principalFrom(res),key=await users.staffPhotoKey({userId:p.user.id,sessionId:p.sessionId},params.value.id);

@@ -36,6 +36,10 @@ function failure(res: Response, error: unknown) {
 }
 export function createAccessController(access: AccessManagement) {
   return {
+    count: (kind:'admins'|'audit', staff:boolean) => async (_req:Request, res:Response) => {
+      try { return res.json({data:{total:await access.count(actor(res),kind,staff)}}); }
+      catch (err) { return failure(res,err); }
+    },
     me: async (_req: Request, res: Response) => {
       const principal = principalFrom(res);
       const permissions = await access.effective(actor(res));
