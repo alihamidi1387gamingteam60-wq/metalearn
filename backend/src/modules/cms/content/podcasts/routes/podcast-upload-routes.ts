@@ -25,9 +25,9 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
       const base=join(DEFAULT_PODCAST_MEDIA_DIR,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
       const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:1,fields:0,parts:1}}).single('audio');
       const error=await new Promise<unknown>(resolve=>{let done=false;const finish=(e:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(e)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
-      if(error||!req.file)return res.sendStatus(error instanceof multer.MulterError&&error.code==='LIMIT_FILE_SIZE'?413:400);
+      if(error||!req.file){const tooLarge=error instanceof multer.MulterError&&error.code==='LIMIT_FILE_SIZE';return res.status(tooLarge?413:400).json({error:{code:tooLarge?'AUDIO_TOO_LARGE':'INVALID_UPLOAD',message:'Invalid upload.'}})}
       const result=await service.temporary.stage(actor,req.file.path);return res.status(201).json({data:result});
-    }catch(error){if(error instanceof InvalidPodcastAudio)return res.sendStatus(400);return next(error)}
+    }catch(error){if(error instanceof InvalidPodcastAudio)return res.status(400).json({error:{code:'INVALID_AUDIO',message:'Audio is unsupported, invalid or could not be checked.'}});return next(error)}
     finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(()=>{});active--}
   });
   router.delete('/audio/stage/:id',authorization.requireAuthenticated(),async(req,res,next)=>{

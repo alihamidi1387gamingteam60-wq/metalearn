@@ -11,7 +11,7 @@ export async function stagePodcastAudio(audio:File,signal:AbortSignal,onProgress
     request.open('POST','/api/v1/admin/podcasts/audio/stage');request.withCredentials=true;request.setRequestHeader('X-CSRF-Token',token);request.responseType='json';
     request.upload.onprogress=e=>onProgress(e.lengthComputable&&e.total>0?Math.min(100,Math.floor(e.loaded/e.total*100)):null);request.upload.onload=()=>{onProgress(100);onUploaded()};
     request.onerror=request.onabort=request.ontimeout=()=>{signal.removeEventListener('abort',abort);reject(new Error('Upload interrupted'))};
-    request.onload=()=>{signal.removeEventListener('abort',abort);const id=request.response?.data?.id;if(request.status===201&&typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id))resolve(id);else reject(new Error('Upload rejected'))};request.send(form);
+    request.onload=()=>{signal.removeEventListener('abort',abort);const id=request.response?.data?.id;if(request.status===201&&typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id))resolve(id);else {const code=request.response?.error?.code;reject(new Error(code==='INVALID_AUDIO'?'INVALID_AUDIO':request.status===413?'AUDIO_TOO_LARGE':request.status===401||request.status===403?'ACCESS_DENIED':request.status===429?'RATE_LIMITED':'UPLOAD_FAILED'))}};request.send(form);
   });
 }
 export async function discardPodcastAudio(id:string) {try{const token=cachedCsrf??await csrfToken();await fetch(`/api/v1/admin/podcasts/audio/stage/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':token},keepalive:true})}catch{/* Server-side expiration cleans up abandoned uploads. */}}
