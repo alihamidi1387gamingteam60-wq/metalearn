@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { isToastText, type ToastMessage } from './toast';
-import { Toast } from './Toast';
+import { Toast } from './ToastItem';
 import './toast.css';
 
 type Toast = ToastMessage & { id: number };
