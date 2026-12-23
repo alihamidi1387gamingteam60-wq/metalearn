@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
+import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
 import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
@@ -208,6 +209,20 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
       await assert.rejects(access.detail({ userId: target, sessionId: actor.sessionId }, target), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('podcast list uses current admin grants and session in MariaDB', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[ownerSession]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const staff=randomUUID(),session=randomUUID(),access=createAccessManagement(pool);
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Podcast Staff','active')",[staff]);
+      const assigned=await access.appoint({userId:owner.user_id,sessionId:ownerSession.id},staff,null);
+      const changed=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,assigned.version,['podcasts:update'],false,null);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[session,staff,new Date(),new Date(Date.now()+3600000)]);
+      const list=createPodcastListService(pool),actor={userId:staff,sessionId:session};
+      const page=await list.list(actor,'all',null);assert.ok(page.totalPublished>=1);assert.ok(page.items.some(item=>item.title==='Integration podcast'));assert.ok(page.items.every(item=>item.authorId===undefined));
+      await list.list(actor,'mine',null);await list.list(actor,'related',null);await list.list(actor,'working',null);await assert.rejects(list.list(actor,'queue',null));
+      await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['users:read'],false,null);
+      await assert.rejects(list.list(actor,'all',null));
     });
     await t.test('scoped admin directory hides privileged accounts and immediately rechecks role, grant and session', async () => {
       const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');

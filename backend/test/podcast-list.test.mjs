@@ -51,3 +51,23 @@ test('all podcast views use descending creation-time and id keysets, including t
   for(const view of ['all','mine','working','queue','related']){const first=await listPodcastMetadata(conn,view,'actor',null);assert.equal(first.items.length,7);assert.equal(first.items[0].title,'Item 8');assert.equal(first.items[6].title,'Item 2');assert.equal(podcastListQuery.validate({after:first.nextCursor}).error,undefined);const anchor=first.items[6].id,old=rows;rows=rows.filter(row=>row.id!==anchor);const second=await listPodcastMetadata(conn,view,'actor',first.nextCursor);assert.deepEqual(second.items.map(item=>item.title),['Item 1','Item 10','Item 9']);rows=old}
   for(const after of ['bad','2026-02-31 10:00:00.123000~11111111-1111-4111-8111-111111111111','2026-12-20 10:00:00.123000~bad'])assert.ok(podcastListQuery.validate({after}).error);
 });
+
+test('admin list HTTP path enforces current grants and session even when the page was already opened',async()=>{
+  let active=true,granted=true,dbFailure=false,queries=0;
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+    if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+    if(sql.includes('SELECT p.user_id FROM platform_owner'))return [[]];
+    if(sql.includes('JOIN admin_permission_grants g')){assert.deepEqual(args,['podcasts:update','admin','session']);return [active&&granted?[{id:'admin'}]:[]]}
+    throw Error(sql);
+  },async query(sql){queries++;if(dbFailure)throw Error('database unavailable');if(sql.includes('COUNT(*)'))return [[{total:1}]];return [[{id:'podcast',title:'Published',authorId:'author',authorName:'Author',status:'published',feedback:null,sortCreated:'2026-12-20 10:00:00.123000'}]]}};
+  const pool={async getConnection(){return conn}};
+  const authorization=createAuthorization(async token=>token==='ok'?{user:{id:'admin'},sessionId:'session',roles:['user','admin'],expiresAt:new Date(Date.now()+30000)}:null,false);
+  const server=createApp([],{authorization,podcastList:createPodcastListService(pool)}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{
+    const url=`http://127.0.0.1:${server.address().port}/api/v1/admin/podcasts/all`,get=()=>fetch(url,{headers:{Cookie:'metalearn-access=ok'}});
+    let response=await get();assert.equal(response.status,200);const page=(await response.json()).data;assert.equal(page.items[0].title,'Published');assert.equal(page.items[0].isOwn,false);assert.equal(page.items[0].authorId,undefined);
+    const before=queries;granted=false;response=await get();assert.equal(response.status,403);assert.equal(queries,before);
+    granted=true;active=false;assert.equal((await get()).status,403);assert.equal(queries,before);
+    active=true;dbFailure=true;response=await get();assert.equal(response.status,500);assert.equal((await response.json()).error.code,'INTERNAL_ERROR');
+  }finally{await new Promise(r=>server.close(r))}
+});

@@ -9,13 +9,14 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 test('podcast views show only permitted tabs and use the matching scoped endpoint',async()=>{
   const dom=new JSDOM('<div id="root"></div>'), originals={};for(const k of ['window','document','HTMLElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  const calls=[];let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
-  const mocks={
+  const calls=[];let failure=null;let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
+  class AuthApiError extends Error {constructor(status){super();this.status=status}}
+  const mocks={'@/features/auth/auth-api':{AuthApiError},
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
     '@/hooks/use-locale':{useLocale:()=>({language:'en'})},
     '@/components/ui/pagination/CursorPagination':{CursorPagination:()=>null},
     '@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},
-    '../admin-api':{adminGet:async path=>{calls.push(path);return {items,nextCursor:null,totalPublished:42}}},
+    '../admin-api':{adminGet:async path=>{calls.push(path);if(failure)throw failure;return {items,nextCursor:null,totalPublished:42}}},
     '../AccountRow':{AccountRow:({name,href,actions})=>React.createElement('article',null,React.createElement('a',{href},name),actions)},
     './PodcastDeleteDialog':{PodcastDeleteDialog:()=>null},
     '@/components/ui/toast/toast':{showToast:()=>{}},
@@ -37,6 +38,10 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     const cards=[...document.querySelectorAll('.podcast-card')];assert.equal(cards.length,2);assert.equal(cards[0].querySelector('button'),null);assert.match(cards[1].querySelector('button').textContent,/Delete permanently/);
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'staff-no-delete',section:'all',staffPermissions:['podcasts:update']}));await new Promise(r=>setTimeout(r,0))});assert.equal(document.querySelectorAll('.podcast-card button').length,0);
     items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
+    for(const [status,text] of [[401,/session has expired/],[403,/server denied access/],[404,/endpoint not found/],[500,/server encountered an error/]]){
+      failure=new AuthApiError(status);await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:`failure-${status}`,section:'all',staffPermissions:['podcasts:update']}));await new Promise(r=>setTimeout(r,0))});assert.match(document.querySelector('[role=alert]').textContent,text);assert.match(document.querySelector('[role=alert]').textContent,new RegExp(String(status)));
+    }
+    failure=null;
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'staff-upload',section:'upload',staffPermissions:['podcasts:update']}));await new Promise(r=>setTimeout(r,0))});assert.equal(calls.at(-1),'podcasts/working');assert.match(document.body.textContent,/Your submissions/);assert.match(document.body.textContent,/A podcast/);assert.equal(document.querySelectorAll('.users-list button').length,0);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
