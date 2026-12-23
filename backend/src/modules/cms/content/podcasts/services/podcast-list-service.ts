@@ -1,5 +1,5 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { listPodcastMetadata, type PodcastView } from '../repositories/podcast-list-repository.js';
+import { countPublicPodcasts, listPodcastMetadata, type PodcastView } from '../repositories/podcast-list-repository.js';
 import { PODCAST_GRANTS } from '../policies/podcast-policy.js';
 
 export class PodcastAccessError extends Error {}
@@ -28,7 +28,8 @@ export function createPodcastListService(pool:Pool) {
             if(!admin.length)throw new PodcastAccessError();
           }
           const result=await listPodcastMetadata(conn,view,actor.userId,after);
-          await conn.commit();return result;
+          const totalPublished=await countPublicPodcasts(conn);
+          await conn.commit();return {...result,totalPublished};
         } catch(error) {await conn.rollback();throw error;}
       } finally {conn.release();}
     }

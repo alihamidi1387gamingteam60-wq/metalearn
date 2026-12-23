@@ -20,3 +20,9 @@ export async function listPodcastMetadata(conn:PoolConnection, view:PodcastView,
   const page=rows.slice(0,7);
   return {items:page.map(({id,title,authorName,status,feedback})=>({id,title,authorName,status,feedback})),nextCursor:rows.length>7?page[page.length-1].id:null};
 }
+
+/** Aggregate public publications only; private working copies never affect this number. */
+export async function countPublicPodcasts(conn:PoolConnection):Promise<number> {
+  const [rows]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM podcast_publications');
+  return Number(rows[0].total);
+}

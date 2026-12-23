@@ -9,7 +9,7 @@ import './podcasts.css';
 
 type Section='mine'|'upload'|'queue'|'all';
 type Item={id:string;title:string;authorName:string;status:'draft'|'pending'|'changes_requested'|'published';feedback:string|null};
-type Page={items:Item[];nextCursor:string|null};
+type Page={items:Item[];nextCursor:string|null;totalPublished:number};
 const tabs:{id:Section;fa:string;en:string;href:string}[]=[
   {id:'mine',fa:'پادکست‌های من',en:'My podcasts',href:'/admin/podcasts'},
   {id:'upload',fa:'آپلود پادکست',en:'Upload',href:'/admin/podcasts/upload'},
@@ -34,7 +34,7 @@ export function PodcastsPage({section,staffPermissions}:{section:Section;staffPe
   }
   const statuses:Record<Item['status'],string>=fa?{draft:'پیش‌نویس',pending:'در انتظار بررسی',changes_requested:'نیازمند اصلاح',published:'منتشرشده'}:{draft:'Draft',pending:'Awaiting review',changes_requested:'Changes requested',published:'Published'};
   return <section className="administration-card podcast-management">
-    <header className="podcast-hero"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="spark" /></span><div><h1>{fa?'مدیریت پادکست‌ها':'Podcast management'}</h1><p>{fa?'محتوای صوتی و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your audio content and publication status.'}</p></div></header>
+    <header className="podcast-hero"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="spark" /></span><div><h1>{fa?'مدیریت پادکست‌ها':'Podcast management'}</h1><p>{fa?'محتوای صوتی و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your audio content and publication status.'}</p></div><div className="users-header__count podcast-total" aria-live="polite"><strong>{state==='ready' && Number.isSafeInteger(pages[index]?.totalPublished) && pages[index].totalPublished>=0 ? new Intl.NumberFormat(fa?'fa-IR':'en-US').format(pages[index].totalPublished) : '—'}</strong><span>{fa?'پادکست عمومی':'Published podcasts'}</span></div></header>
     <nav className="podcast-tabs" aria-label={fa?'بخش‌های پادکست':'Podcast sections'}>{visible.map(tab=><Link key={tab.id} href={tab.href} aria-current={section===tab.id?'page':undefined}>{fa?tab.fa:tab.en}</Link>)}</nav>
     <div className="podcast-section-head"><div><h2>{fa?tabs.find(t=>t.id===section)?.fa:tabs.find(t=>t.id===section)?.en}</h2><p>{section==='queue'?(fa?'فقط آثار دیگران که در انتظار بررسی‌اند.':'Only other authors’ pending submissions.'):section==='all'?(fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.'):section==='upload'?(fa?'نسخه‌های در حال آماده‌سازی یا بررسی خودت.':'Your drafts and submissions.'):(fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published podcasts.')}</p></div></div>
     {section==='upload'&&<div className="podcast-notice" role="status">{fa?'بارگذاری و ارسال برای بررسی هنوز فعال نیست.':'Uploading and submission are not yet available.'}</div>}

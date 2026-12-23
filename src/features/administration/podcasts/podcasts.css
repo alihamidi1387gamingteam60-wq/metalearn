@@ -1,6 +1,8 @@
 .admin-workspace .dashboard-main > .podcast-management { margin-top:24px; }
 .podcast-management { overflow:hidden; }
 .podcast-hero { display:flex; align-items:center; gap:14px; }
+.podcast-total { margin-inline-start:auto; }
+@media (max-width: 420px) { .podcast-hero { gap:8px; } .podcast-total { min-width:65px; padding:7px; } .podcast-hero h1 { font-size:15px; } }
 .podcast-hero h1 { font-size:19px; margin:0 0 5px; }.podcast-hero p,.podcast-section-head p { color:var(--muted); font-size:12px; line-height:1.9; margin:0; }
 .podcast-tabs { display:flex; gap:7px; overflow-x:auto; margin:25px 0; padding:6px; border:1px solid var(--line); border-radius:15px; scrollbar-width:thin; }
 .podcast-tabs a { flex:none; padding:10px 15px; border-radius:10px; color:var(--muted); text-decoration:none; font-size:12px; }
