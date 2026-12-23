@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "92021741-f3c3-4b23-8177-16b9ae779b04",
+  "id": "5e8f2394-0017-46ff-af18-15f21c63058d",
   "prevId": "c0a77f38-1467-4239-929f-eecf63f03588",
   "tables": {
     "access_audit": {
@@ -2581,8 +2581,76 @@
       "uniqueConstraints": {},
       "checkConstraint": {}
     },
-    "private_notifications": {
-      "name": "private_notifications",
+    "notification_recipients": {
+      "name": "notification_recipients",
+      "columns": {
+        "notification_id": {
+          "name": "notification_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "char(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notification_recipients_user_idx": {
+          "name": "notification_recipients_user_idx",
+          "columns": [
+            "user_id",
+            "notification_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notification_recipients_notification_id_notifications_id_fk": {
+          "name": "notification_recipients_notification_id_notifications_id_fk",
+          "tableFrom": "notification_recipients",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notification_recipients_user_id_users_id_fk": {
+          "name": "notification_recipients_user_id_users_id_fk",
+          "tableFrom": "notification_recipients",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "notification_recipients_notification_id_user_id_pk": {
+          "name": "notification_recipients_notification_id_user_id_pk",
+          "columns": [
+            "notification_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "notifications": {
+      "name": "notifications",
       "columns": {
         "id": {
           "name": "id",
@@ -2591,9 +2659,9 @@
           "notNull": true,
           "autoincrement": false
         },
-        "recipient_id": {
-          "name": "recipient_id",
-          "type": "char(36)",
+        "audience": {
+          "name": "audience",
+          "type": "enum('targeted','public')",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -2628,35 +2696,11 @@
           "default": "CURRENT_TIMESTAMP(3)"
         }
       },
-      "indexes": {
-        "private_notifications_recipient_created_idx": {
-          "name": "private_notifications_recipient_created_idx",
-          "columns": [
-            "recipient_id",
-            "created_at",
-            "id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "private_notifications_recipient_id_users_id_fk": {
-          "name": "private_notifications_recipient_id_users_id_fk",
-          "tableFrom": "private_notifications",
-          "tableTo": "users",
-          "columnsFrom": [
-            "recipient_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
+      "indexes": {},
+      "foreignKeys": {},
       "compositePrimaryKeys": {
-        "private_notifications_id": {
-          "name": "private_notifications_id",
+        "notifications_id": {
+          "name": "notifications_id",
           "columns": [
             "id"
           ]

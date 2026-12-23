@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PodcastNotifications } from '@/features/administration/podcasts/PodcastNotifications';
 import { useLocale } from '@/hooks/use-locale';
 import { DashboardIcon, type DashboardIconName } from './dashboard-icons';
 
@@ -42,6 +43,7 @@ export function DashboardOverview() {
           <span className="dashboard-hero__spark dashboard-hero__spark--two">✦</span>
         </div>
       </section>
+      <PodcastNotifications />
       <section className="dashboard-stats" aria-label={fa ? 'آمار یادگیری' : 'Learning statistics'}>
         {stats.map((stat) => (
           <div className="dashboard-stat" key={stat.en}>

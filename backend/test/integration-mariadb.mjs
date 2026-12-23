@@ -236,6 +236,21 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
       await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
 
+      const rejectDir=await mkdtemp(join(tmpdir(),'podcast-reject-db-'));
+      try {
+        const rejectedMedia={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+        const rejected=await writer.create(actor,{title:'Rejected sample',description:'Private',tags:['#reject'],related:[],confirmation:'ارسال برای بررسی'},rejectedMedia);
+        await mkdir(join(rejectDir,'audio'));await mkdir(join(rejectDir,'covers'));
+        await writeFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`),'audio');await writeFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`),'cover');
+        const rejection=createPodcastOwnerService(pool,rejectDir);await assert.rejects(rejection.reject(actor,rejected.id,rejected.revisionId,'reason'),{code:'FORBIDDEN'});
+        assert.deepEqual(await rejection.reject(ownerActor,rejected.id,rejected.revisionId,'reason'),{cleanupComplete:true});
+        const [gone]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[rejected.id]);assert.equal(gone.length,0);
+        await assert.rejects(readFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`)),{code:'ENOENT'});
+        await assert.rejects(readFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`)),{code:'ENOENT'});
+        const notices=await rejection.notifications(actor,0);assert.ok(notices.some(n=>n.message.includes('Rejected sample')&&n.message.includes('reason')));
+        assert.ok(!(await rejection.notifications(ownerActor,0)).some(n=>n.message.includes('Rejected sample')));
+      } finally {await rm(rejectDir,{recursive:true,force:true})}
+
       await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
       await assert.rejects(list.countQueue(actor));await assert.rejects(list.list(actor,'all',null));
     });

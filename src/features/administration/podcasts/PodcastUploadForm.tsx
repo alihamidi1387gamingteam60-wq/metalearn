@@ -111,7 +111,6 @@ export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted
       {related.length>0&&<div className="podcast-related-selected">{related.map(item=><span className="podcast-tag" key={item.id}><bdi>{item.title}</bdi><button type="button" aria-label={fa?`حذف ${item.title}`:`Remove ${item.title}`} onClick={()=>setRelated(old=>old.filter(entry=>entry.id!==item.id))}>×</button></span>)}</div>}
     </section>
     {pickerOpen&&<RelatedPodcastPicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{setRelated(items);setPickerOpen(false)}} />}
-    {!owner&&<div className="podcast-notice" role="status">{fa?'امکان رد و ثبت دلیل هنوز فعال نیست.':'Rejection and feedback are not yet available.'}</div>}
     {submitError&&<p className="podcast-input-error" role="alert">{submitError}</p>}
     <div className="podcast-form-footer"><p>{tagInput.trim()?(fa?'تگ نوشته‌شده را اضافه یا پاک کن.':'Add or clear the unfinished tag.'):(fa?'فایل صوتی، کاور، عنوان، توضیحات و حداقل یک تگ الزامی است؛ پادکست‌های مرتبط اختیاری‌اند.':'Audio, cover, title, description and at least one tag are required; related podcasts are optional.')}</p><button type="button" disabled={busy||!valid} onClick={()=>{if(valid)setConfirm(true)}}>{owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
     </fieldset>

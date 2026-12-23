@@ -16,3 +16,6 @@ export const deletePodcastSchema = Joi.object({
   reason: Joi.string().trim().min(1).max(1000).required(),
   revisionId: Joi.string().guid({version:['uuidv4','uuidv5']}).required()
 }).unknown(false);
+export const notificationPageSchema = Joi.object({
+  offset:Joi.number().integer().min(0).max(100000).default(0)
+}).unknown(false);

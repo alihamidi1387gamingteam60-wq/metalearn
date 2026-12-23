@@ -32,6 +32,21 @@ async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
   if(admins.length!==1)throw new OwnerPodcastError('FORBIDDEN');
   return false;
 }
+
+async function cleanupMedia(pool:Pool,directory:string,media:Awaited<ReturnType<typeof deletePodcastRows>>,journal:string|undefined) {
+      let cleanupComplete=true;
+      const keyPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      const files=new Map<string,{key:string;kind:'audio'|'cover';format?:'mp3'|'m4a'}>();
+      for(const m of media){if(m.audioKey&&m.audioFormat)files.set(`audio:${m.audioKey}:${m.audioFormat}`,{key:m.audioKey,kind:'audio',format:m.audioFormat});if(m.coverKey)files.set(`cover:${m.coverKey}`,{key:m.coverKey,kind:'cover'})}
+      for(const file of files.values())try {
+        if(!keyPattern.test(file.key)||(file.kind==='audio'&&!['mp3','m4a'].includes(file.format??''))){cleanupComplete=false;continue}
+        const [refs]=await pool.execute<RowDataPacket[]>(`SELECT id FROM podcast_revisions WHERE ${file.kind==='audio'?'audio_key':'cover_key'}=? LIMIT 1`,[file.key]);
+        if(refs.length)continue;
+        await unlink(join(directory,file.kind==='audio'?'audio':'covers',`${file.key}.${file.kind==='audio'?file.format:'webp'}`)).catch(error=>{if(error.code!=='ENOENT')throw error});
+      } catch {cleanupComplete=false}
+      if(cleanupComplete&&journal)try{await unlink(journal)}catch{cleanupComplete=false}
+      return {cleanupComplete};
+}
 export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
   return {
     async detail(actor:Actor,id:string,working=false) {
@@ -53,6 +68,43 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         committing=true;await conn.commit();return {status:'published' as const};
       } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}throw error}}finally{conn.release()}
     },
+    async reject(actor:Actor,id:string,revisionId:string,reason:string) {
+      const conn=await pool.getConnection();let committing=false,journal:string|undefined;
+      let media:Awaited<ReturnType<typeof deletePodcastRows>>=[];
+      try {await conn.beginTransaction();try {
+        await requireDetailAccess(conn,actor,true);
+        const item=await ownerPodcast(conn,id,true,true);
+        if(!item)throw new OwnerPodcastError('NOT_FOUND');
+        if(item.authorId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
+        if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
+        const [sender]=await conn.execute<RowDataPacket[]>('SELECT display_name AS name FROM users WHERE id=? FOR UPDATE',[actor.userId]);
+        if(sender.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+        const notificationId=randomUUID();
+        await conn.execute("INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,'targeted',?,?,?)",[notificationId,actor.userId,sender[0].name,`پادکست «${item.title}» رد شد.\nدلیل رد: ${reason}`]);
+        await conn.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[notificationId,item.authorId]);
+        const [published]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[id]);
+        if(!published.length) media=await deletePodcastRows(conn,id);
+        else {
+          if(published[0].revisionId===revisionId)throw new OwnerPodcastError('CONFLICT');
+          const [rows]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,cover_key AS coverKey FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
+          media=rows as typeof media;
+          const [tags]=await conn.execute<RowDataPacket[]>('SELECT tag_id AS id FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
+          await conn.execute('DELETE FROM podcast_related WHERE revision_id=?',[revisionId]);
+          await conn.execute('DELETE FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
+          await conn.execute('DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=?',[id,revisionId]);
+          await conn.execute('DELETE FROM podcast_revisions WHERE id=? AND podcast_id=?',[revisionId,id]);
+          for(const tag of tags)await conn.execute('DELETE FROM podcast_tags WHERE id=? AND NOT EXISTS (SELECT 1 FROM podcast_revision_tags WHERE tag_id=?)',[tag.id,tag.id]);
+        }
+        const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
+        const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
+        committing=true;await conn.commit();
+      }catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+      return cleanupMedia(pool,directory,media,journal);
+    },
+    async notifications(actor:Actor,offset:number) {
+      const [rows]=await pool.execute<RowDataPacket[]>(`SELECT n.id,n.message,n.sender_name AS senderName,n.created_at AS createdAt FROM notifications n JOIN notification_recipients r ON r.notification_id=n.id JOIN users u ON u.id=r.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE r.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) ORDER BY n.created_at DESC,n.id DESC LIMIT 8 OFFSET ?`,[actor.userId,actor.sessionId,offset]);
+      return rows;
+    },
     async remove(actor:Actor,id:string,confirmTitle:string) {
       const conn=await pool.getConnection();let committing=false;
       let media:Awaited<ReturnType<typeof deletePodcastRows>>;let journal:string|undefined;
@@ -61,18 +113,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
         committing=true;await conn.commit()}catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
-      let cleanupComplete=true;
-      const keyPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-      const files=new Map<string,{key:string;kind:'audio'|'cover';format?:'mp3'|'m4a'}>();
-      for(const m of media){if(m.audioKey&&m.audioFormat)files.set(`audio:${m.audioKey}:${m.audioFormat}`,{key:m.audioKey,kind:'audio',format:m.audioFormat});if(m.coverKey)files.set(`cover:${m.coverKey}`,{key:m.coverKey,kind:'cover'})}
-      for(const file of files.values())try {
-        if(!keyPattern.test(file.key)||(file.kind==='audio'&&!['mp3','m4a'].includes(file.format??''))){cleanupComplete=false;continue}
-        const [refs]=await pool.execute<RowDataPacket[]>(`SELECT id FROM podcast_revisions WHERE ${file.kind==='audio'?'audio_key':'cover_key'}=? LIMIT 1`,[file.key]);
-        if(refs.length)continue;
-        await unlink(join(directory,file.kind==='audio'?'audio':'covers',`${file.key}.${file.kind==='audio'?file.format:'webp'}`)).catch(error=>{if(error.code!=='ENOENT')throw error});
-      } catch {cleanupComplete=false}
-      if(cleanupComplete&&journal)try{await unlink(journal)}catch{cleanupComplete=false}
-      return {cleanupComplete};
+      return cleanupMedia(pool,directory,media,journal);
     }
   };
 }

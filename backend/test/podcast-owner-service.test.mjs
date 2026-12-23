@@ -84,3 +84,40 @@ test('approval rechecks grant, author, pending state and exact revision in the l
  assert.ok(f.events.findIndex(e=>e.startsWith('INSERT INTO podcast_publications'))<f.events.findIndex(e=>e.startsWith('DELETE FROM podcast_working_copies')));assert.ok(f.events.includes('commit'));
  const u=fixture({uncertain:true,status:'pending'});await assert.rejects(createPodcastOwnerService(u.pool).approve(actor,'id','rev'),{code:'UNCERTAIN'});
 });
+
+test('rejection atomically stores targeted notification and deletes only pending revision when public exists',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'reject-podcast-'));const events=[],writes=[];
+ const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql,args){events.push(sql);writes.push([sql,args]);
+  if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+  if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{user_id:'owner'}]];
+  if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'Title',authorId:'author',status:'pending'}]];
+  if(sql.startsWith('SELECT display_name'))return [[{name:'Manager'}]];
+  if(sql.startsWith('SELECT revision_id AS revisionId'))return [[{revisionId:'published'}]];
+  if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
+  if(sql.startsWith('SELECT tag_id AS'))return [[{id:'tag'}]];
+  if(sql.startsWith('INSERT')||sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
+ }};const pool={async getConnection(){return conn},async execute(){return [[{id:'shared'}]]}};
+ try{const result=await createPodcastOwnerService(pool,dir).reject(actor,'id','rev','reason');assert.deepEqual(result,{cleanupComplete:true});const message=writes.find(([s])=>s.startsWith('INSERT INTO notifications'));assert.match(message[1][3],/Title/);assert.match(message[1][3],/reason/);assert.equal(message[1][2],'Manager');assert.equal(writes.find(([s])=>s.startsWith('INSERT INTO notification_recipients'))[1][1],'author');assert.ok(events.findIndex(s=>s.startsWith('INSERT INTO notifications'))<events.indexOf('commit'));assert.ok(events.some(s=>s.startsWith('DELETE FROM podcast_revisions WHERE id=')));assert.ok(!events.some(s=>s.startsWith('DELETE FROM podcast_publications')));
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
+test('rejection refuses self-review and stale revisions before writing a notification',async()=>{
+ for(const [options,who,revision,code] of [[{allowed:true,status:'pending',authorId:'owner'},actor,'rev','FORBIDDEN'],[{allowed:false,grants:['podcasts:approve'],status:'pending'},{userId:'admin',sessionId:'session'},'old','CONFLICT'],[{allowed:false,grants:[],status:'pending'},{userId:'admin',sessionId:'session'},'rev','FORBIDDEN']]){
+  const f=fixture(options);await assert.rejects(createPodcastOwnerService(f.pool).reject(who,'id',revision,'reason'),{code});assert.ok(!f.events.some(e=>e.startsWith('INSERT INTO notifications')));assert.ok(f.events.includes('rollback'));
+ }
+});
+
+test('new podcast rejection removes data and unshared files; notification failure rolls back without deleting files',async()=>{
+ for(const fail of [false,true]){
+  const dir=await mkdtemp(join(tmpdir(),'reject-new-')),events=[];await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');await writeFile(join(dir,'covers',`${cover}.webp`),'cover');
+  const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql){events.push(sql);
+   if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{id:'owner'}]];
+   if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'New',authorId:'author',status:'pending'}]];
+   if(sql.startsWith('SELECT display_name'))return [[{name:'Manager'}]];if(sql.startsWith('SELECT revision_id AS revisionId'))return [[]];
+   if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[]];
+   if(sql.startsWith('INSERT INTO notification_recipients')&&fail)throw Error('database failure');
+   if(sql.startsWith('INSERT')||sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
+  }};const pool={async getConnection(){return conn},async execute(){events.push('reference check');return [[]]}};
+  try{const promise=createPodcastOwnerService(pool,dir).reject(actor,'id','rev','reason');if(fail){await assert.rejects(promise);assert.ok(events.includes('rollback'));assert.ok(!events.includes('reference check'));assert.equal((await readFile(join(dir,'audio',`${audio}.mp3`))).toString(),'audio')}else{assert.deepEqual(await promise,{cleanupComplete:true});assert.ok(events.some(s=>s.startsWith('DELETE FROM podcasts WHERE')));assert.ok(events.indexOf('commit')<events.indexOf('reference check'));await assert.rejects(readFile(join(dir,'audio',`${audio}.mp3`)),{code:'ENOENT'});await assert.rejects(readFile(join(dir,'covers',`${cover}.webp`)),{code:'ENOENT'})}}
+  finally{await rm(dir,{recursive:true,force:true})}
+ }
+});

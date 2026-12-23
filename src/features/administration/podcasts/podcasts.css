@@ -79,3 +79,5 @@
 
 .podcast-review-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:20px; padding-top:18px; border-top:1px solid var(--line); }
 .podcast-review-actions p { flex-basis:100%; color:var(--muted); font-size:12px; margin:0; line-height:1.8; }
+.users-confirm textarea { width:100%; min-height:120px; margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); resize:vertical; }
+.users-confirm textarea:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
