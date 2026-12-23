@@ -127,6 +127,13 @@
       "when": 1798038789277,
       "tag": "0017_unusual_elektra",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1798048384584,
+      "tag": "0018_curious_white_queen",
+      "breakpoints": true
     }
   ]
 }

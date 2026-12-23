@@ -39,7 +39,7 @@ export const podcastWorkingCopies = mysqlTable('podcast_working_copies', {
 /** Existence of this row denotes publication, but serving still requires application policy. */
 export const podcastPublications = mysqlTable('podcast_publications', {
   podcastId:id('podcast_id').primaryKey().references(()=>podcasts.id), revisionId:id('revision_id').notNull(),
-  publishedBy:id('published_by').notNull().references(()=>users.id),
+  publishedBy:id('published_by').references(()=>users.id),
   publishedAt:datetime('published_at',{fsp:3}).notNull().default(sql`CURRENT_TIMESTAMP(3)`)
 }, t=>[
   foreignKey({name:'podcast_publication_revision_fk',columns:[t.revisionId,t.podcastId],foreignColumns:[podcastRevisions.id,podcastRevisions.podcastId]}),

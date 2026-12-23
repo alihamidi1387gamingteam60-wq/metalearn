@@ -49,7 +49,7 @@ async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
   return false;
 }
 
-async function cleanupMedia(pool:Pool,directory:string,media:Awaited<ReturnType<typeof deletePodcastRows>>,journal:string|undefined) {
+export async function cleanupPodcastMedia(pool:Pool,directory:string,media:Awaited<ReturnType<typeof deletePodcastRows>>,journal:string|undefined) {
       let cleanupComplete=true;
       const keyPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
       const files=new Map<string,{key:string;kind:'audio'|'cover';format?:'mp3'|'m4a'}>();
@@ -119,7 +119,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
         committing=true;await conn.commit();
       }catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
-      return cleanupMedia(pool,directory,media,journal);
+      return cleanupPodcastMedia(pool,directory,media,journal);
     },
     async notifications(actor:Actor,offset:number) {
       const [rows]=await pool.execute<RowDataPacket[]>(`SELECT n.id,n.message,n.sender_name AS senderName,n.created_at AS createdAt FROM notifications n JOIN notification_recipients r ON r.notification_id=n.id JOIN users u ON u.id=r.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE r.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) ORDER BY n.created_at DESC,n.id DESC LIMIT 8 OFFSET ?`,[actor.userId,actor.sessionId,offset]);
@@ -133,7 +133,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
         committing=true;await conn.commit()}catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
-      return cleanupMedia(pool,directory,media,journal);
+      return cleanupPodcastMedia(pool,directory,media,journal);
     }
   };
 }

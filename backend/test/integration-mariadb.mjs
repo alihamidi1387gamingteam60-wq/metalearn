@@ -350,7 +350,12 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const targetSession=await issueSession(pool,target,now,{contactId:contact,passwordHash:'test-hash'});
         await createAccessManagement(pool).appoint(actor,target,null);
         await writeFile(join(directory,`${photo}.webp`),'photo');
-        const photos=createAvatarPhotos(pool,Buffer.alloc(32,7),directory), remove=createUserDeletion(pool,photos);
+        const ownPodcast=randomUUID(),ownRevision=randomUUID(),otherPodcast=randomUUID(),otherRevision=randomUUID(),audio=randomUUID(),cover=randomUUID();
+        await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?),(?,?)',[ownPodcast,target,otherPodcast,other]);
+        await pool.execute("INSERT INTO podcast_revisions (id,podcast_id,title,audio_key,audio_format,audio_bytes,cover_key) VALUES (?,?,'Owned',?,'mp3',5,?),(?,?,'Other',?,'mp3',5,?)",[ownRevision,ownPodcast,audio,cover,otherRevision,otherPodcast,audio,cover]);
+        await pool.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?),(?,?,?)',[ownPodcast,ownRevision,owner.user_id,otherPodcast,otherRevision,target]);
+        const mediaDir=join(directory,'podcasts');await mkdir(join(mediaDir,'audio'),{recursive:true});await mkdir(join(mediaDir,'covers'));await writeFile(join(mediaDir,'audio',`${audio}.mp3`),'audio');await writeFile(join(mediaDir,'covers',`${cover}.webp`),'cover');
+        const photos=createAvatarPhotos(pool,Buffer.alloc(32,7),directory), remove=createUserDeletion(pool,photos,mediaDir);
         assert.equal(await remove(actor,owner.user_id,'anything'),'conflict');
         assert.equal(await remove(actor,target,'wrong'),'conflict');
         assert.equal(await remove(actor,target,'Deletion target'),'ok');
@@ -361,6 +366,9 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const [[remainingAudit]]=await pool.execute('SELECT COUNT(*) AS n FROM access_audit WHERE actor_id=? OR target_id=?',[target,target]);assert.equal(Number(remainingAudit.n),0);
         const [[pendingGoogle]]=await pool.execute('SELECT COUNT(*) AS n FROM google_pending_registrations WHERE subject=?',[subject]);assert.equal(Number(pendingGoogle.n),0);
         const [[otherUser]]=await pool.execute('SELECT COUNT(*) AS n FROM users WHERE id=?',[other]);assert.equal(Number(otherUser.n),1);
+        const [[ownGone]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE id=?',[ownPodcast]);assert.equal(Number(ownGone.n),0);
+        const [[otherPublication]]=await pool.execute('SELECT published_by FROM podcast_publications WHERE podcast_id=?',[otherPodcast]);assert.equal(otherPublication.published_by,null);
+        assert.equal((await readFile(join(mediaDir,'audio',`${audio}.mp3`))).toString(),'audio');assert.equal((await readFile(join(mediaDir,'covers',`${cover}.webp`))).toString(),'cover');
         assert.equal(await rotateSession(pool,targetSession.token,new Date()),null);assert.equal(await photos.read(photo),null);
       } finally { await rm(directory,{recursive:true,force:true}); }
     });

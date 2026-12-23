@@ -41,7 +41,7 @@ export function PodcastDetailPage({id}:{id:string}) {
           <div className="podcast-detail__intro"><h1 dir="auto">{item.title}</h1><span className="podcast-status">{statuses[item.status]??item.status}</span></div>
         <div className="admin-detail-meta">
           <div className="admin-detail-field"><span>{fa?'ضبط‌کننده':'Recorded by'}</span><strong>{item.authorName}</strong></div>
-          <div className="admin-detail-field"><span>{fa?'منتشرکننده':'Published by'}</span><strong>{item.publisherId?item.publisherName:(fa?'هنوز منتشر نشده':'Not published')}</strong></div>
+          <div className="admin-detail-field"><span>{fa?'منتشرکننده':'Published by'}</span><strong>{item.publisherId?item.publisherName:item.publishedAt?(fa?'نامشخص':'Unknown'):(fa?'هنوز منتشر نشده':'Not published')}</strong></div>
           {item.publishedAt&&!Number.isNaN(Date.parse(item.publishedAt))&&<div className="admin-detail-field"><span>{fa?'زمان انتشار':'Published'}</span><strong>{new Intl.DateTimeFormat(fa?'fa-IR':'en-US',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.publishedAt))}</strong></div>}
           {item.audioFormat&&item.audioBytes!=null&&<div className="admin-detail-field"><span>{fa?'فایل صوتی':'Audio file'}</span><strong><span className="podcast-detail__file-info" dir={fa?'rtl':'ltr'}><span className="podcast-detail__file-size" dir={fa?'rtl':'ltr'}><bdi dir="ltr">{new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(item.audioBytes/1024/1024)}</bdi> {fa?'مگابایت':'MiB'}</span><span aria-hidden="true">·</span><bdi dir="ltr">{item.audioFormat.toUpperCase()}</bdi></span></strong></div>}
         </div>
