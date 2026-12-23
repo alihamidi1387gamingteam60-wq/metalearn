@@ -33,7 +33,7 @@ test('404 intro keeps game unmounted until play and preserves home navigation', 
     const chooseDialog = document.querySelector('[role="dialog"]');
     assert.ok(chooseDialog); assert.match(chooseDialog.textContent, /Choose a game/);
     assert.equal(document.querySelector('[data-game]'), null);
-    assert.equal(chooseDialog.querySelectorAll('.full-screen-error__thumbnail').length, 2);
+    assert.equal(chooseDialog.querySelectorAll('.full-screen-error__thumbnail').length, 3);
     await act(async () => chooseDialog.querySelector('.full-screen-error__back').click());
     assert.match(document.querySelector('[role="dialog"]').textContent, /Page not found/);
     await act(async () => document.querySelector('.full-screen-error__play').click());
@@ -51,4 +51,16 @@ test('404 intro keeps game unmounted until play and preserves home navigation', 
     for (const name of Object.keys(original)) globalThis[name] = original[name];
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
+});
+
+
+test('offline chooser offers hippo alongside both existing games', async () => {
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}),original={};for(const key of ['window','document','HTMLElement','CustomEvent']){original[key]=globalThis[key];globalThis[key]=dom.window[key]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const code=ts.transpileModule(readFileSync('src/features/error-game/FullScreenError.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
+ const record={exports:{}};const load=name=>name==='@/hooks/use-locale'?{useLocale:()=>({language:'en'})}:name==='./ErrorGame'?{ErrorGame:props=>React.createElement('div',{'data-kind':props.game})}:name.endsWith('.css')?{}:nativeRequire(name);new Function('require','module','exports',code)(load,record,record.exports);
+ const root=createRoot(document.getElementById('root'));try{
+  await act(async()=>root.render(React.createElement(record.exports.FullScreenError,{code:'',title:'Offline',description:'Waiting',action:null,intro:{playLabel:'',chooseDirect:true}})));
+  assert.equal(document.querySelectorAll('.full-screen-error__choice').length,3);assert.match(document.querySelector('[role=dialog]').textContent,/Hippo rider/);
+  await act(async()=>document.querySelectorAll('.full-screen-error__choice')[2].click());assert.equal(document.querySelector('[data-kind]').dataset.kind,'hippo');assert.equal(document.querySelector('select'),null);
+ }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(original))globalThis[key]=original[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

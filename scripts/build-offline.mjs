@@ -22,7 +22,7 @@ const js = path.basename(entry[0]);
 const cssPath = entry[1].cssBundle && path.basename(entry[1].cssBundle);
 const html = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>ارتباط با سایت قطع شده</title>${cssPath ? `<link rel="stylesheet" href="/offline-game/${cssPath}">` : ''}</head><body><div id="offline-root"><main style="padding:24px;text-align:center;color:white;background:#11130f">ارتباط با سایت قطع شده؛ در حال آماده‌سازی بازی‌ها…</main></div><script type="module" src="/offline-game/${js}"></script></body></html>`;
 await writeFile(path.join(out, 'index.html'), html);
-// esbuild includes both games' CSS in the entry stylesheet; dynamic CSS copies are redundant.
+// esbuild includes the games' CSS in the entry stylesheet; dynamic CSS copies are redundant.
 const files = ['index.html', ...output.map(([name]) => path.basename(name)).filter(name => !name.endsWith('.css') || name === cssPath)].sort();
 const hash = createHash('sha256');
 for (const name of files) { hash.update(name); hash.update(await readFile(path.join(out, name))); }

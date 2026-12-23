@@ -39,3 +39,6 @@
 
 ### Workspace side navigation
 The dashboard and administration workspaces use the same sticky sidebar on viewports at least 761px wide. Its height is limited to the viewport with internal scrolling; narrower layouts retain the collapsible, in-flow menu. This is presentation only and does not change authorization.
+
+### Offline and 404 games: hippo runner
+The shared error/offline game chooser also offers an original lightweight pixel-art hippo runner: a hippo and rider jump together over obstacles. Its Canvas drawing and game logic are local and do not copy third-party code or assets. Keyboard, touch, pause, best-score storage and visibility pausing are supported; storage is optional. The versioned offline bundle includes the game and recovery remains automatic. No account data or private page is cached for this feature.
