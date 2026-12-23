@@ -25,6 +25,9 @@ await writeFile(path.join(out, 'index.html'), html);
 // esbuild includes the games' CSS in the entry stylesheet; dynamic CSS copies are redundant.
 const files = ['index.html', ...output.map(([name]) => path.basename(name)).filter(name => !name.endsWith('.css') || name === cssPath)].sort();
 const hash = createHash('sha256');
+// A worker-only edit must use a fresh cache too: a failed install must never
+// delete the cache still used by the previously active worker.
+hash.update(await readFile(path.join(root, 'public/offline-worker.js')));
 for (const name of files) { hash.update(name); hash.update(await readFile(path.join(out, name))); }
 const version = hash.digest('hex').slice(0, 16);
 await writeFile(path.join(out, 'manifest.json'), JSON.stringify({ version, files: files.map(file => `/offline-game/${file}`) }));
