@@ -53,6 +53,27 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
     assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
+    await t.test('podcast schema separates publication from drafts and constrains related items', async () => {
+      const author=randomUUID(),ids=Array.from({length:6},()=>randomUUID()),published=randomUUID(),draft=randomUUID(),otherRevision=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Podcast Author','active')",[author]);
+      for(const id of ids)await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[id,author]);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[published,ids[0],'Public']);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[draft,ids[0],'Draft']);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[otherRevision,ids[1],'Other']);
+      await pool.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?)',[ids[0],published,author]);
+      await pool.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status) VALUES (?,?,'pending')",[ids[0],draft]);
+      await assert.rejects(pool.execute('UPDATE podcast_publications SET revision_id=? WHERE podcast_id=?',[otherRevision,ids[0]]));
+      const [[live]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[ids[0]]);assert.equal(live.revision_id,published);
+      for(let n=1;n<=4;n++)await pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],n,ids[n]]);
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],5,ids[5]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[published,ids[0],1,ids[0]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],1,ids[2]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[otherRevision,ids[0],1,ids[2]]));
+      await assert.rejects(pool.execute('UPDATE podcast_revisions SET audio_key=? WHERE id=?',[randomUUID(),draft]));
+      await assert.rejects(pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=104857601 WHERE id=?",[randomUUID(),draft]));
+      await pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=100 WHERE id=?",[randomUUID(),draft]);
+      await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[author]));
+    });
     await t.test('Google verified contact links atomically under concurrent attempts', async () => {
       const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Google link', 'active')", [userId]);
