@@ -5,11 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
+import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
@@ -148,6 +149,25 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[before]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);
       await assert.rejects(writer.create(actor,{...metadata,related:[randomUUID()]},media),{code:'RELATED_UNAVAILABLE'});
       const [[after]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);assert.equal(Number(after.n),Number(before.n));
+    });
+    await t.test('owner podcast deletion removes inbound references and private media', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[session]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const actor={userId:owner.user_id,sessionId:session.id},writer=createPodcastWriter(pool),dir=await mkdtemp(join(tmpdir(),'podcast-delete-db-'));
+      try {
+        await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));
+        const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10},other={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+        await writeFile(join(dir,'audio',`${media.audioKey}.mp3`),'audio');await writeFile(join(dir,'covers',`${media.coverKey}.webp`),'cover');
+        const input={title:'Delete target',description:'Description',tags:['#delete-target'],related:[],confirmation:'تایید نهایی'};
+        const target=await writer.create(actor,input,media),source=await writer.create(actor,{...input,title:'Source',tags:['#source'],related:[target.id]},other);
+        const service=createPodcastOwnerService(pool,dir);assert.equal((await service.detail(actor,target.id)).title,'Delete target');
+        await assert.rejects(service.remove(actor,target.id,'wrong'),{code:'CONFIRMATION'});
+        assert.deepEqual(await service.remove(actor,target.id,'Delete target'),{cleanupComplete:true});
+        const [removed]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[target.id]);assert.equal(removed.length,0);
+        const [links]=await pool.execute('SELECT * FROM podcast_related WHERE related_podcast_id=?',[target.id]);assert.equal(links.length,0);
+        const [surviving]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[source.id]);assert.equal(surviving.length,1);
+        await assert.rejects(readFile(join(dir,'audio',`${media.audioKey}.mp3`)),{code:'ENOENT'});await assert.rejects(readFile(join(dir,'covers',`${media.coverKey}.webp`)),{code:'ENOENT'});
+      } finally {await rm(dir,{recursive:true,force:true})}
     });
     await t.test('admin access changes are atomic and reject stale versions and non-owners', async () => {
       await pool.execute("INSERT IGNORE INTO roles (id) VALUES ('admin'), ('teacher')");

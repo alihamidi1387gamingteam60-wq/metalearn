@@ -45,3 +45,9 @@
 
 .users-confirm .podcast-progress { display:block; width:100%; }
 .users-confirm .podcast-progress div { display:flex; justify-content:space-between; gap:8px; }
+.podcast-detail { display:grid; gap:20px; }
+.podcast-detail__back { color:var(--accent); text-decoration:none; font-size:12px; justify-self:start; }
+.podcast-detail__cover { display:block; width:min(100%,300px); aspect-ratio:1; object-fit:cover; border-radius:18px; justify-self:center; background:var(--line); }
+.podcast-detail__audio { width:min(100%,550px); justify-self:center; }
+.podcast-detail__content { min-width:0; line-height:2; overflow-wrap:anywhere; }
+.podcast-detail__content h1 { font-size:20px; }.podcast-detail__content h2 { font-size:14px; margin:22px 0 8px; }.podcast-detail__content p,.podcast-detail__content li { font-size:12px; color:var(--muted); }.podcast-detail__content a { color:var(--accent); }.podcast-detail__description { white-space:pre-wrap; }

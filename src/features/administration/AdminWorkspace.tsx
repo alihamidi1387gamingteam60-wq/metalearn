@@ -13,6 +13,7 @@ import { UserDetailPage } from './UserDetailPage';
 import { AdminRosterDetail } from './AdminRosterDetail';
 import { AdminDetailPage } from './AdminDetailPage';
 import { AuditDetailPage } from './AuditDetailPage';
+import { PodcastDetailPage } from './podcasts/PodcastDetailPage';
 import { PodcastsPage } from './podcasts/PodcastsPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
@@ -25,7 +26,7 @@ const links: { tab: 'users'|'admins'|'candidates'|'audit'; fa:string; en:string;
 const future: { fa:string; en:string; icon:DashboardIconName }[] = [
   {fa:'دوره‌ها',en:'Courses',icon:'book'}, {fa:'مدرسان',en:'Teachers',icon:'user'}, {fa:'مقالات',en:'Articles',icon:'orders'}, {fa:'سفارش‌ها',en:'Orders',icon:'orders'}, {fa:'مالی',en:'Finance',icon:'wallet'}, {fa:'تیکت‌ها',en:'Tickets',icon:'ticket'}, {fa:'گزارش‌ها',en:'Reports',icon:'clock'}, {fa:'تنظیمات',en:'Settings',icon:'shield'}
 ];
-export function AdminWorkspace({ tab, userId, podcastSection = 'all', staffPermissions }: { tab:'users'|'admins'|'candidates'|'audit'|'podcasts'; userId?: string; podcastSection?:'mine'|'upload'|'queue'|'all'; staffPermissions?:string[] }) {
+export function AdminWorkspace({ tab, userId, podcastId, podcastSection = 'all', staffPermissions }: { tab:'users'|'admins'|'candidates'|'audit'|'podcasts'; userId?: string; podcastId?:string; podcastSection?:'mine'|'upload'|'queue'|'all'; staffPermissions?:string[] }) {
   const staff=staffPermissions!==undefined, canReadUsers=!staff || staffPermissions.includes('users:read');
   const { profile } = useAuthUI(); const { language } = useLocale(); const fa = language === 'fa';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -81,7 +82,7 @@ export function AdminWorkspace({ tab, userId, podcastSection = 'all', staffPermi
       </nav></div>
     </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}>{canReadUsers && <form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => updateSearch(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={staff && !staffPermissions.includes('users:contacts:read') ? (fa ? 'جست‌وجوی نام کاربر' : 'Search user name') : (fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone')} /></form>}<div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       {searchError && <p className="admin-search-error" role="alert">{fa ? 'جست‌وجو ممکن نشد؛ وارد بخش کاربران شو و دوباره تلاش کن.' : 'Search unavailable; open Users and try again.'}</p>}
-      {tab === 'podcasts' ? <PodcastsPage key={podcastSection} section={podcastSection} staffPermissions={staffPermissions} /> : tab === 'users' ? (!canReadUsers ? <div className="administration-state">{fa?'مجوز مشاهده کاربران را نداری.':'You do not have permission to view users.'}</div> : userId ? <UserDetailPage key={userId} userId={userId} staff={staff} staffPermissions={staffPermissions} /> : <UsersPage staff={staff} staffPermissions={staffPermissions} searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? (staff ? <AdminRosterDetail key={userId} userId={userId} /> : <AdminDetailPage key={userId} userId={userId} />) : tab === 'audit' && userId ? <AuditDetailPage key={userId} id={userId} staff={staff} /> : <AdministrationPage key={tab} tab={tab} staff={staff} />}
+      {tab === 'podcasts' ? (podcastId && !staff ? <PodcastDetailPage key={podcastId} id={podcastId} /> : <PodcastsPage key={podcastSection} section={podcastSection} staffPermissions={staffPermissions} />) : tab === 'users' ? (!canReadUsers ? <div className="administration-state">{fa?'مجوز مشاهده کاربران را نداری.':'You do not have permission to view users.'}</div> : userId ? <UserDetailPage key={userId} userId={userId} staff={staff} staffPermissions={staffPermissions} /> : <UsersPage staff={staff} staffPermissions={staffPermissions} searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? (staff ? <AdminRosterDetail key={userId} userId={userId} /> : <AdminDetailPage key={userId} userId={userId} />) : tab === 'audit' && userId ? <AuditDetailPage key={userId} id={userId} staff={staff} /> : <AdministrationPage key={tab} tab={tab} staff={staff} />}
     </div></div>
   </div></main>;
 }

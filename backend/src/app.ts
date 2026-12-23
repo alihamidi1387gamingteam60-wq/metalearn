@@ -1,3 +1,5 @@
+import { createPodcastOwnerRoutes } from './modules/cms/content/podcasts/routes/podcast-owner-routes.js';
+import type { PodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastPublicMediaRoutes } from './modules/cms/content/podcasts/routes/podcast-public-media-routes.js';
 import type { Pool } from 'mysql2/promise';
 import { createPodcastUploadRoutes } from './modules/cms/content/podcasts/routes/podcast-upload-routes.js';
@@ -42,7 +44,7 @@ import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
+export function createApp(origins: readonly string[], options: { podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -56,8 +58,9 @@ export function createApp(origins: readonly string[], options: { podcastPublicMe
     app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
-  if ((options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
-  if ((options.podcastList || options.podcastUpload || options.administrationUsers) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
+  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.podcastOwner && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastOwnerRoutes(options.authorization, options.podcastOwner));
   if (options.podcastUpload && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastUploadRoutes(options.authorization, options.podcastUpload));
   if (options.podcastList && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastListRoutes(options.authorization, options.podcastList));
   if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers, options.adminWalletHistory ?? options.demoWallet, options.avatarPhotos));

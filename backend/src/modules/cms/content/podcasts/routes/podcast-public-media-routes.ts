@@ -1,12 +1,12 @@
 import {constants} from 'node:fs';
 import {open} from 'node:fs/promises';
 import {join} from 'node:path';
-import {Router} from 'express';
+import {Router,type Request,type Response,type NextFunction} from 'express';
 import type {Pool,RowDataPacket} from 'mysql2/promise';
 import {DEFAULT_PODCAST_MEDIA_DIR} from '../services/podcast-media-storage.js';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-interface PublishedMedia extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
+export interface PublishedMedia extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
 /** Public media resolves exclusively through the current published revision, never a working copy. */
 export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
   const router=Router();
@@ -17,6 +17,13 @@ export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCA
     const [rows]=await pool.execute<PublishedMedia[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey
       FROM podcast_publications p JOIN podcast_revisions r ON r.id=p.revision_id AND r.podcast_id=p.podcast_id WHERE p.podcast_id=?`,[id]);
     const media=rows[0];if(!media)return res.sendStatus(404);
+    return sendPodcastMedia(req,res,next,media,kind,directory);
+  });
+  return router;
+}
+
+/** Stream a server-selected media record without exposing its storage key. */
+export async function sendPodcastMedia(req:Request,res:Response,next:NextFunction,media:PublishedMedia,kind:string,directory=DEFAULT_PODCAST_MEDIA_DIR) {
     const key=kind==='audio'?media.audioKey:media.coverKey;
     if(!key||!uuid.test(key)||(kind==='audio'&&!['mp3','m4a'].includes(media.audioFormat??'')))return res.sendStatus(404);
     const suffix=kind==='audio'?media.audioFormat:'webp';
@@ -38,6 +45,4 @@ export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCA
       res.set({'Content-Type':kind==='cover'?'image/webp':media.audioFormat==='mp3'?'audio/mpeg':'audio/mp4','Content-Length':String(end-start+1),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',...(kind==='audio'?{'Accept-Ranges':'bytes'}:{})});
       const stream=file.createReadStream({start,end,autoClose:true});stream.on('error',()=>{if(!res.destroyed)res.destroy()});res.on('close',()=>stream.destroy());stream.pipe(res);return;
     } catch(error) {await file.close().catch(()=>{});return next(error)}
-  });
-  return router;
 }
