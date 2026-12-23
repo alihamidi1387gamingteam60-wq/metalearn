@@ -1,7 +1,7 @@
 /** Stream the large multipart body directly to the fixed backend origin without buffering it in Next's rewrite proxy. */
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const MAX_BODY=100*1024*1024+3*1024*1024+65536;
+const MAX_BODY=100*1024*1024+10*1024*1024+65536;
 export async function POST(request:Request) {
   const length=request.headers.get('content-length');
   if(length!==null&&(!/^\d+$/.test(length)||!Number.isSafeInteger(Number(length))||Number(length)>MAX_BODY))return Response.json({error:{code:'PAYLOAD_TOO_LARGE',message:'Invalid upload.'}},{status:413,headers:{'Cache-Control':'no-store'}});

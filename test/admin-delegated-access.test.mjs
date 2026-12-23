@@ -30,8 +30,8 @@ test('server gate grants independent read-only staff pages and still blocks appo
     assert.equal((await page('admins')).type,AdminGate);assert.equal((await page('audit')).type,AdminGate);
     permissions=['admins:read'];assert.equal((await page('admins')).type,AdminWorkspace);assert.equal((await page('admins','44444444-4444-4444-8444-444444444444')).type,AdminWorkspace);assert.equal((await page('audit')).type,AdminGate);
     permissions=['podcasts:approve'];assert.equal((await page('podcasts','queue')).type,AdminWorkspace);assert.equal((await page('podcasts')).type,AdminGate);assert.equal((await page('podcasts','all')).type,AdminGate);
-    permissions=['podcasts:all:read'];assert.equal((await page('podcasts','all')).type,AdminWorkspace);assert.equal((await page('podcasts','queue')).type,AdminGate);
-    permissions=['podcasts:update'];assert.equal((await page('podcasts')).type,AdminWorkspace);assert.equal((await page('podcasts','upload')).type,AdminWorkspace);assert.equal((await page('podcasts','queue')).type,AdminGate);
+    permissions=['podcasts:all:read'];assert.equal((await page('podcasts')).type,AdminWorkspace);assert.equal((await page('podcasts','all')).type,AdminWorkspace);assert.equal((await page('podcasts','mine')).type,AdminGate);assert.equal((await page('podcasts','queue')).type,AdminGate);
+    permissions=['podcasts:update'];assert.equal((await page('podcasts')).type,AdminGate);assert.equal((await page('podcasts','mine')).type,AdminWorkspace);assert.equal((await page('podcasts','upload')).type,AdminWorkspace);assert.equal((await page('podcasts','queue')).type,AdminGate);
     permissions=['access-audit:read'];assert.equal((await page('audit')).type,AdminWorkspace);assert.equal((await page('audit','44444444-4444-4444-8444-444444444444')).type,AdminWorkspace);assert.equal((await page('admins')).type,AdminGate);assert.equal((await page('candidates')).type,AdminGate);
   } finally {globalThis.fetch=oldFetch;}
 });

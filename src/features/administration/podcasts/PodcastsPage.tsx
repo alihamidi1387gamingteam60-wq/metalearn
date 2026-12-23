@@ -12,10 +12,10 @@ type Section='mine'|'upload'|'queue'|'all';
 type Item={id:string;title:string;authorName:string;status:'draft'|'pending'|'changes_requested'|'published';feedback:string|null};
 type Page={items:Item[];nextCursor:string|null;totalPublished:number};
 const tabs:{id:Section;fa:string;en:string;href:string}[]=[
-  {id:'mine',fa:'پادکست‌های من',en:'My podcasts',href:'/admin/podcasts'},
+  {id:'all',fa:'همه پادکست‌ها',en:'All podcasts',href:'/admin/podcasts'},
+  {id:'mine',fa:'پادکست‌های من',en:'My podcasts',href:'/admin/podcasts/mine'},
   {id:'upload',fa:'آپلود پادکست',en:'Upload',href:'/admin/podcasts/upload'},
-  {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/podcasts/queue'},
-  {id:'all',fa:'همه پادکست‌ها',en:'All podcasts',href:'/admin/podcasts/all'}
+  {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/podcasts/queue'}
 ];
 export function PodcastsPage({section,staffPermissions}:{section:Section;staffPermissions?:string[]}) {
   const {language}=useLocale(),fa=language==='fa';

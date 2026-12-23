@@ -1,3 +1,4 @@
+import {MAX_PODCAST_COVER_BYTES} from '../services/podcast-media-storage.js';
 import {randomUUID} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
 import {unlink} from 'node:fs/promises';
@@ -9,7 +10,7 @@ import multer from 'multer';
 export function privateUploadStorage(directory:string):multer.StorageEngine {
   return {
     _handleFile(_req,file,callback) {
-      const filename=randomUUID(),path=join(directory,filename),limit=file.fieldname==='cover'?3*1024*1024:100*1024*1024;
+      const filename=randomUUID(),path=join(directory,filename),limit=file.fieldname==='cover'?MAX_PODCAST_COVER_BYTES:100*1024*1024;
       let size=0;
       const bound=new Transform({transform(chunk:Buffer,_encoding,done){size+=chunk.length;if(size>limit)done(new multer.MulterError('LIMIT_FILE_SIZE',file.fieldname));else done(null,chunk)}});
       const output=createWriteStream(path,{flags:'wx',mode:0o600});

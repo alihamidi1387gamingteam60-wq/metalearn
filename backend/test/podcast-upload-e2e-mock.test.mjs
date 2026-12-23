@@ -45,7 +45,7 @@ test('multipart upload to published playback and private admin submission with m
     let response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('تایید نهایی')});assert.equal(response.status,201);let created=(await response.json()).data;assert.equal(created.status,'published');
     response=await fetch(`${base}/api/v1/podcasts/${created.id}/audio`);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),audio);
     response=await fetch(`${base}/api/v1/podcasts/${created.id}/cover`);assert.equal(response.status,200);assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).format,'webp');
-    owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('ارسال برای برسی')});assert.equal(response.status,201);created=(await response.json()).data;assert.equal(created.status,'pending');assert.equal((await fetch(`${base}/api/v1/podcasts/${created.id}/audio`)).status,404);
-    allow=false;assert.equal((await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('ارسال برای برسی')})).status,403);
+    owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('ارسال برای بررسی')});assert.equal(response.status,201);created=(await response.json()).data;assert.equal(created.status,'pending');assert.equal((await fetch(`${base}/api/v1/podcasts/${created.id}/audio`)).status,404);
+    allow=false;assert.equal((await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:form('ارسال برای بررسی')})).status,403);
   } finally {await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
 });

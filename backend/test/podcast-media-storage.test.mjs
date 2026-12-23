@@ -32,3 +32,17 @@ test('media storage rejects malformed cover, symlink, empty and oversized source
     assert.deepEqual((await readdir(root)).sort(),['input','link']);
   } finally {await rm(root,{recursive:true,force:true})}
 });
+
+test('podcast covers accept valid images over the avatar limit and reject more than 10 MiB',async()=>{
+  const {randomBytes}=await import('node:crypto');
+  const {processAvatar,InvalidPhotoError}=await import('../dist/modules/auth/services/avatar-photo.js');
+  const root=await mkdtemp(join(tmpdir(),'podcast-cover-limit-'));
+  try {
+    const image=await sharp(randomBytes(1200*1200*3),{raw:{width:1200,height:1200,channels:3}}).png().toBuffer();
+    assert.ok(image.length>3*1024*1024 && image.length<10*1024*1024);
+    await assert.rejects(processAvatar(image),InvalidPhotoError);
+    const source=join(root,'audio');await writeFile(source,'audio');const storage=createPodcastMediaStorage(join(root,'private'));
+    const media=await storage.stageValidatedMedia(source,'mp3',image);assert.ok(media.coverKey);
+    await assert.rejects(storage.stageValidatedMedia(source,'mp3',Buffer.alloc(10*1024*1024+1)),InvalidPhotoError);
+  } finally {await rm(root,{recursive:true,force:true})}
+});

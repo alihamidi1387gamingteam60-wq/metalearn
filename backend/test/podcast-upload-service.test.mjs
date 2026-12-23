@@ -39,7 +39,7 @@ test('valid admin upload creates a pending working revision and never publishes'
   const root=await mkdtemp(join(tmpdir(),'podcast-submit-'));try{
     const cover=join(root,'input.png');await writeFile(cover,await sharp({create:{width:8,height:8,channels:3,background:'#0aa'}}).png().toBuffer());
     const f=poolFixture();f.admin();const service=createPodcastUploadService(f.pool,Buffer.alloc(32,1),join(root,'media'));
-    const result=await service.submit(actor,{...metadata,confirmation:'ارسال برای برسی'},audio,cover);assert.equal(result.status,'pending');assert.ok(f.sqls.some(sql=>sql.startsWith('INSERT INTO podcast_working_copies')));assert.ok(!f.sqls.some(sql=>sql.startsWith('INSERT INTO podcast_publications')));
+    const result=await service.submit(actor,{...metadata,confirmation:'ارسال برای بررسی'},audio,cover);assert.equal(result.status,'pending');assert.ok(f.sqls.some(sql=>sql.startsWith('INSERT INTO podcast_working_copies')));assert.ok(!f.sqls.some(sql=>sql.startsWith('INSERT INTO podcast_publications')));
   }finally{await rm(root,{recursive:true,force:true})}
 });
 

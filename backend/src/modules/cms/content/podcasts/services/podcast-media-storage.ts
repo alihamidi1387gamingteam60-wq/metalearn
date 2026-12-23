@@ -3,12 +3,13 @@ import {constants} from 'node:fs';
 import {mkdir,open,stat,unlink} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {processAvatar} from '../../../../auth/services/avatar-photo.js';
+import {processImage} from '../../../../auth/services/avatar-photo.js';
 import type {StoredPodcastMedia} from './podcast-create-service.js';
 
 const backendRoot=resolve(dirname(fileURLToPath(import.meta.url)),'../../../../../..');
 export const DEFAULT_PODCAST_MEDIA_DIR=join(backendRoot,'uploads','podcasts');
 export const MAX_PODCAST_AUDIO_BYTES=100*1024*1024;
+export const MAX_PODCAST_COVER_BYTES=10*1024*1024;
 export class InvalidPodcastMedia extends Error {}
 
 /**
@@ -28,8 +29,8 @@ export function createPodcastMediaStorage(directory=DEFAULT_PODCAST_MEDIA_DIR) {
     },
     async stageValidatedMedia(sourcePath:string,format:'mp3'|'m4a',coverBytes:Buffer):Promise<StoredPodcastMedia> {
       if(format!=='mp3'&&format!=='m4a')throw new InvalidPodcastMedia('Invalid audio format');
-      // Decode and re-encode with the same strict bounds and supported formats as profile photos.
-      const cover=await processAvatar(coverBytes);
+      // Decode and re-encode with the same pixel bounds and supported formats as profile photos, with a separate size limit.
+      const cover=await processImage(coverBytes,MAX_PODCAST_COVER_BYTES);
       const source=await open(sourcePath,constants.O_RDONLY|constants.O_NOFOLLOW);
       const audioKey=randomUUID(),coverKey=randomUUID();
       const audioPath=join(audioDir,`${audioKey}.${format}`),coverPath=join(coverDir,`${coverKey}.webp`);

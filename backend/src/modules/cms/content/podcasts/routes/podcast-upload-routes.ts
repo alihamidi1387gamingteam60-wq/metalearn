@@ -1,3 +1,4 @@
+import {MAX_PODCAST_COVER_BYTES} from '../services/podcast-media-storage.js';
 import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {Router} from 'express';
@@ -33,7 +34,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
       });
       if(parsed){return res.status(parsed instanceof multer.MulterError&&parsed.code==='LIMIT_FILE_SIZE'?413:400).json({error:{code:'INVALID_UPLOAD',message:'Invalid upload.'}})}
       const files=req.files as Record<string,Express.Multer.File[]>|undefined;
-      if(!files?.audio?.[0]||!files.cover?.[0]||files.cover[0].size>3*1024*1024||Object.keys(req.body).length!==1||typeof req.body.metadata!=='string')return res.status(400).json({error:{code:'INVALID_UPLOAD',message:'Invalid upload.'}});
+      if(!files?.audio?.[0]||!files.cover?.[0]||files.cover[0].size>MAX_PODCAST_COVER_BYTES||Object.keys(req.body).length!==1||typeof req.body.metadata!=='string')return res.status(400).json({error:{code:'INVALID_UPLOAD',message:'Invalid upload.'}});
       let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID_UPLOAD',message:'Invalid upload.'}})}
       const result=await service.submit(actor,metadata,files.audio[0].path,files.cover[0].path);
       return res.status(201).json({data:result});

@@ -26,7 +26,8 @@ test('upload form supports local file selection and tag validation without claim
     const files=document.querySelectorAll('input[type=file]');await file(files[0],{name:'audio.exe',size:10});assert.match(document.body.textContent,/فقط فایل MP3 یا M4A/);
     await file(files[0],{name:'audio.mp3',size:101*1024*1024});assert.match(document.body.textContent,/حداکثر ۱۰۰ مگابایت باشد/);
     await file(files[0],{name:'podcast.MP3',size:2048});assert.match(document.body.textContent,/podcast.MP3/);await file(files[1],{name:'cover.png',type:'image/png',size:512});assert.match(document.body.textContent,/cover.png/);
-    await file(files[1],{name:'large.png',type:'image/png',size:4*1024*1024});assert.match(document.body.textContent,/حداکثر ۳ مگابایت باشد/);
+    await file(files[1],{name:'valid-large.png',type:'image/png',size:10*1024*1024});assert.match(document.body.textContent,/valid-large.png/);
+    await file(files[1],{name:'large.png',type:'image/png',size:10*1024*1024+1});assert.match(document.body.textContent,/حداکثر ۱۰ مگابایت باشد/);
     await file(files[1],{name:'fake.png',type:'image/gif',size:512});assert.match(document.body.textContent,/فقط تصویر JPG/);
     assert.doesNotMatch(document.body.textContent,/دوبار روی تگ/);
     const tag=document.querySelector('[aria-label="تگ جدید"]'),add=[...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن');
@@ -38,6 +39,6 @@ test('upload form supports local file selection and tag validation without claim
     await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
     await file(files[1],{name:'cover.png',type:'image/png',size:512});await input(document.querySelector('input[placeholder="عنوان پادکست را بنویس"]'),'عنوان');
     await click([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال برای بررسی'));await click([...document.querySelectorAll('button')].find(e=>e.textContent==='confirm-upload'));
-    assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای برسی');assert.equal(uploads[0].title,'عنوان');assert.equal(refreshed,1);
+    assert.equal(uploads.length,1);assert.equal(uploads[0].confirmation,'ارسال برای بررسی');assert.equal(uploads[0].title,'عنوان');assert.equal(refreshed,1);
   } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

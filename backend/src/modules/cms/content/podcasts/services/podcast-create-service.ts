@@ -34,7 +34,7 @@ export function createPodcastWriter(pool:Pool) {
             if(admin.length!==1)throw new PodcastCreateError('FORBIDDEN');
           }
           const typed=input.value as PodcastCreateInput;
-          if(typed.confirmation!==(owner?'تایید نهایی':'ارسال برای برسی'))throw new PodcastCreateError('CONFIRMATION');
+          if(typed.confirmation!==(owner?'تایید نهایی':'ارسال برای بررسی'))throw new PodcastCreateError('CONFIRMATION');
           const result=await insertPodcast(conn,actor.userId,owner,typed,media.value as StoredPodcastMedia);
           committing=true;await conn.commit();return result;
         } catch(error) {

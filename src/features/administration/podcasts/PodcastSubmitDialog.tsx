@@ -5,7 +5,7 @@ import {useLocale} from '@/hooks/use-locale';
 export function PodcastSubmitDialog({owner,busy,progress,onCancel,onConfirm}:{owner:boolean;busy:boolean;progress:number;onCancel:()=>void;onConfirm:()=>void}) {
   const {language}=useLocale(),fa=language==='fa';const [value,setValue]=useState('');const ref=useRef<HTMLDialogElement>(null);const input=useRef<HTMLInputElement>(null);
   const backdrop=useBackdropDismiss<HTMLDialogElement>(onCancel,busy);
-  const phrase=owner?'تایید نهایی':'ارسال برای برسی';
+  const phrase=owner?'تایید نهایی':'ارسال برای بررسی';
   useEffect(()=>{const el=ref.current;if(!el)return;el.showModal();input.current?.focus();return()=>{if(el.open)el.close()}},[]);
   return <dialog ref={ref} {...backdrop} className="users-confirm administration-confirm" aria-labelledby="podcast-confirm-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel()}}>
     <h3 id="podcast-confirm-title">{owner?(fa?'انتشار پادکست':'Publish podcast'):(fa?'ارسال برای بررسی':'Submit for review')}</h3>
