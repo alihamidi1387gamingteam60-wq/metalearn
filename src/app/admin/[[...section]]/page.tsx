@@ -38,6 +38,9 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
     }
   } catch { status = 503; }
   if (status !== 200) return <AdminGate status={status} />;
-  if (staffPermissions && tab !== 'users') return <AdminGate status={403} />;
+  if (staffPermissions) {
+    const allowed = tab === 'users' || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
+    if (!allowed) return <AdminGate status={403} />;
+  }
   return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} staffPermissions={staffPermissions ?? undefined} />;
 }

@@ -14,9 +14,11 @@ export interface AccessManagement {
   effective(actor: Actor): Promise<AdminPermission[]>;
   list(actor: Actor, limit: number, after: string | null): Promise<{ items: AdminListItem[]; nextCursor: string | null }>;
   detail(actor: Actor, target: string): Promise<AdminDetail>;
+  staffList(actor: Actor, limit: number, after: string | null): Promise<{items: {userId:string; displayName:string}[]; nextCursor:string | null}>;
+  staffDetail(actor: Actor, target: string): Promise<{userId:string; displayName:string; appointedAt:string}>;
   candidates(actor: Actor, after: string | null, limit: number): Promise<{ userId: string; displayName: string }[]>;
-  audit(actor: Actor, limit: number, cursor: string | null): Promise<{ items: unknown[]; nextCursor: string | null }>;
-  auditDetail(actor: Actor, id: string): Promise<unknown>;
+  audit(actor: Actor, limit: number, cursor: string | null, staff?: boolean): Promise<{ items: unknown[]; nextCursor: string | null }>;
+  auditDetail(actor: Actor, id: string, staff?: boolean): Promise<unknown>;
   appoint(actor: Actor, target: string, reason: string | null): Promise<AdminSnapshot>;
   update(actor: Actor, target: string, version: string, permissions: AdminPermission[], confirmRemoval: boolean, reason: string | null): Promise<AdminSnapshot | null>;
 }
@@ -33,6 +35,17 @@ async function transaction<T>(pool: Pool, fn: (conn: PoolConnection) => Promise<
 /** Serialize privileged mutations and revalidate ownership/session inside their transaction. */
 async function lockOwner(conn: PoolConnection, actor: Actor): Promise<void> {
   const [rows] = await conn.execute<IdRow[]>("SELECT p.user_id AS id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE", [actor.userId, actor.sessionId]);
+  if (rows.length !== 1) throw new AccessError('UNAUTHORIZED');
+}
+/** Revalidate the actor and grant inside the transaction, serialized against owner changes. */
+async function lockStaffRead(conn: PoolConnection, actor: Actor, permission: 'admins:read' | 'access-audit:read'): Promise<void> {
+  const [owner] = await conn.execute<IdRow[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
+  if (owner.length !== 1) throw new AccessError('UNAUTHORIZED');
+  const [rows] = await conn.execute<IdRow[]>(`SELECT u.id FROM users u
+    JOIN auth_sessions s ON s.user_id=u.id AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
+    JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
+    JOIN admin_permission_grants g ON g.user_id=u.id AND g.permission=?
+    WHERE u.id=? AND u.account_status='active' FOR UPDATE`, [actor.sessionId, permission, actor.userId]);
   if (rows.length !== 1) throw new AccessError('UNAUTHORIZED');
 }
 async function lockTarget(conn: PoolConnection, target: string, requireActive = false): Promise<Row> {
@@ -65,6 +78,27 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         return { items: page.map(row => ({userId:row.id, displayName:row.display_name, permissionCount:Number(row.permission_count)})), nextCursor: rows.length > limit ? page[page.length - 1].id : null };
       });
     },
+    async staffList(actor, limit, after) {
+      return transaction(pool, async conn => {
+        await lockStaffRead(conn, actor, 'admins:read');
+        const [rows] = await conn.query<Row[]>(`SELECT u.id, u.display_name FROM admin_access a
+          JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
+          WHERE u.id<>? AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)
+          AND (? IS NULL OR u.id>?) ORDER BY u.id LIMIT ?`, [actor.userId, after, after, limit + 1]);
+        const page = rows.slice(0, limit);
+        return {items: page.map(row => ({userId: row.id, displayName: row.display_name})), nextCursor: rows.length > limit ? page[page.length - 1].id : null};
+      });
+    },
+    async staffDetail(actor, target) {
+      return transaction(pool, async conn => {
+        await lockStaffRead(conn, actor, 'admins:read');
+        const [rows] = await conn.execute<Row[]>(`SELECT u.id, u.display_name, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS appointed_at
+          FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
+          WHERE u.id=? AND u.id<>? AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)`, [target, actor.userId]);
+        if (!rows[0]) throw new AccessError('NOT_FOUND');
+        return {userId:rows[0].id, displayName:rows[0].display_name, appointedAt:rows[0].appointed_at};
+      });
+    },
     async detail(actor, target) {
       return transaction(pool, async conn => {
         await lockOwner(conn, actor);
@@ -82,7 +116,7 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         return rows.map(row => ({ userId: row.id, displayName: row.display_name }));
       });
     },
-    async audit(actor, limit, cursor) {
+    async audit(actor, limit, cursor, staff = false) {
       let before: { time: string; id: string } | null = null;
       if (cursor) {
         try {
@@ -94,7 +128,8 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         } catch { throw new AccessError('BAD_REQUEST'); }
       }
       return transaction(pool, async conn => {
-        await lockOwner(conn, actor);
+        if (staff) await lockStaffRead(conn, actor, 'access-audit:read');
+        else await lockOwner(conn, actor);
         const clause = before ? 'WHERE (a.created_at < ? OR (a.created_at = ? AND a.id < ?))' : '';
         const args = before ? [new Date(before.time), new Date(before.time), before.id, limit + 1] : [limit + 1];
         const [rows] = await conn.query<RowDataPacket[]>(`SELECT a.id, a.action, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt, a.created_at AS cursorCreatedAt FROM access_audit a ${clause} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`, args);
@@ -103,9 +138,10 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         return { items: page.map(({cursorCreatedAt: _cursorCreatedAt, ...row}) => row), nextCursor };
       });
     },
-    async auditDetail(actor, id) {
+    async auditDetail(actor, id, staff = false) {
       return transaction(pool, async conn => {
-        await lockOwner(conn, actor);
+        if (staff) await lockStaffRead(conn, actor, 'access-audit:read');
+        else await lockOwner(conn, actor);
         const [rows] = await conn.execute<RowDataPacket[]>(`SELECT a.id, a.actor_id AS actorId, a.target_id AS targetId, actor.display_name AS actorName, target.display_name AS targetName, a.action, a.changes, a.reason, DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM access_audit a JOIN users actor ON actor.id=a.actor_id JOIN users target ON target.id=a.target_id WHERE a.id=?`, [id]);
         if (!rows[0]) throw new AccessError('NOT_FOUND');
         return { ...rows[0], changes: JSON.parse(String(rows[0].changes)) };

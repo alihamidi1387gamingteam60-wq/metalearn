@@ -7,6 +7,10 @@ export function createAccessRoutes(authorization: Authorization, access: AccessM
   const router = Router();
   const controller = createAccessController(access);
   router.get('/me', authorization.require('profile:read'), controller.me);
+  router.get('/staff/admins', authorization.requireAdmin('admins:read'), controller.staffList);
+  router.get('/staff/admins/:userId', authorization.requireAdmin('admins:read'), controller.staffDetail);
+  router.get('/staff/audit', authorization.requireAdmin('access-audit:read'), controller.staffAudit);
+  router.get('/staff/audit/:id', authorization.requireAdmin('access-audit:read'), controller.staffAuditDetail);
   router.use(authorization.requireOwner());
   router.get('/catalog', controller.catalog);
   router.get('/admins', controller.list);

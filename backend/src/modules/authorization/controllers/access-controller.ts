@@ -82,6 +82,30 @@ export function createAccessController(access: AccessManagement) {
       try { return res.json({ data: await access.auditDetail(actor(res), value.id) }); }
       catch (error) { return failure(res, error); }
     },
+    staffList: async (req: Request, res: Response) => {
+      const { error, value } = candidatesSchema.validate(req.query);
+      if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+      try { return res.json({data: await access.staffList(actor(res), value.limit, value.after ?? null)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffDetail: async (req: Request, res: Response) => {
+      const { error, value } = targetSchema.validate(req.params, {convert:false});
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.staffDetail(actor(res), value.userId)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffAudit: async (req: Request, res: Response) => {
+      const { error, value } = auditSchema.validate(req.query);
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.audit(actor(res), value.limit, value.cursor ?? null, true)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffAuditDetail: async (req: Request, res: Response) => {
+      const { error, value } = auditDetailSchema.validate(req.params, {convert:false});
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.auditDetail(actor(res), value.id, true)}); }
+      catch (err) { return failure(res, err); }
+    },
     appoint: async (req: Request, res: Response) => {
       const { error, value } = appointSchema.validate(req.body, { convert: false });
       if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });

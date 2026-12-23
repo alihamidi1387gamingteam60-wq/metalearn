@@ -9,7 +9,7 @@ import { formatStoredDateTime } from '@/lib/date/format-stored-date-time';
 import { accessGet, getAdminDetail, updateAdminPermissions, adminChangeError, type AdminDetail } from './access-api';
 import { ConfirmUserAction } from './ConfirmUserAction';
 
-const groups: Record<string, string> = { users:'کاربران', teachers:'مدرسان', courses:'دوره‌ها', articles:'مقالات', podcasts:'پادکست‌ها', website:'وب‌سایت', media:'رسانه', tickets:'تیکت‌ها', roadmaps:'نقشه راه', reports:'گزارش‌ها', orders:'سفارش‌ها', payments:'پرداخت‌ها', wallets:'کیف پول', notifications:'اعلان‌ها', 'teacher-content':'محتوای مدرس' };
+const groups: Record<string, string> = { admins:'ادمین‌ها', 'access-audit':'گزارش دسترسی', users:'کاربران', teachers:'مدرسان', courses:'دوره‌ها', articles:'مقالات', podcasts:'پادکست‌ها', website:'وب‌سایت', media:'رسانه', tickets:'تیکت‌ها', roadmaps:'نقشه راه', reports:'گزارش‌ها', orders:'سفارش‌ها', payments:'پرداخت‌ها', wallets:'کیف پول', notifications:'اعلان‌ها', 'teacher-content':'محتوای مدرس' };
 const labels: Record<string, string> = { read:'مشاهده', update:'ویرایش', suspend:'تعلیق و فعال‌سازی', revoke:'لغو نشست‌ها', delete:'حذف', review:'بررسی', approve:'تأیید', manage:'مدیریت', reply:'پاسخ', send:'ارسال', delegate:'واگذاری', contacts:'اطلاعات تماس', sessions:'نشست‌ها' };
 export function labelPermission(value: string) { const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
 

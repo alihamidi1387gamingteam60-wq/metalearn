@@ -10,6 +10,7 @@ import { useLocale } from '@/hooks/use-locale';
 import { AdministrationPage } from './AdministrationPage';
 import { UsersPage } from './UsersPage';
 import { UserDetailPage } from './UserDetailPage';
+import { AdminRosterDetail } from './AdminRosterDetail';
 import { AdminDetailPage } from './AdminDetailPage';
 import { AuditDetailPage } from './AuditDetailPage';
 import '@/features/dashboard/dashboard.css';
@@ -36,6 +37,21 @@ export function AdminWorkspace({ tab, userId, staffPermissions }: { tab:'users'|
   const syncInitialSearch = useCallback((value: string) => setSearchText(value), []);
   const cancelTimer = () => { if (searchTimer.current !== null) { clearTimeout(searchTimer.current); searchTimer.current = null; } };
   useEffect(() => () => { if (searchTimer.current !== null) clearTimeout(searchTimer.current); }, [tab, userId]);
+  // Refresh the server-verified menu after Owner changes grants. Backend remains authoritative
+  // on every request, including while this snapshot is waiting for refresh.
+  useEffect(() => {
+    if (!staff) return;
+    let lastRefresh = Date.now();
+    const refresh = () => {
+      if (document.hidden || Date.now() - lastRefresh < 5000) return;
+      lastRefresh = Date.now(); router.refresh();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
+  }, [staff, router]);
+
   function dispatchSearch(value: string, immediate: boolean) {
     setSearchError(false);
     if (tab === 'users' && !userId) { setSearchRequest({ value, id: ++searchSequence.current, immediate }); return; }
@@ -57,13 +73,13 @@ export function AdminWorkspace({ tab, userId, staffPermissions }: { tab:'users'|
       <div className="dashboard-user"><span className="dashboard-user__avatar"><AccountAvatar avatarId={profile.avatarId} avatarPhotoKey={profile.avatarPhotoKey} loading="eager" /></span><div className="dashboard-user__identity"><strong>{profile.fullName || (fa ? 'مدیریت سایت' : 'Site management')}</strong><small><i />{fa ? 'فضای مدیریت' : 'Management workspace'}</small></div></div>
       <button className="dashboard-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="admin-menu" onClick={() => setMenuOpen(v => !v)}><span>{fa ? 'منوی مدیریت' : 'Management menu'}</span><span aria-hidden="true">{menuOpen ? '−' : '+'}</span></button>
       <div id="admin-menu" className="dashboard-menu"><nav className="dashboard-nav" aria-label={fa ? 'منوی مدیریت' : 'Administration navigation'}>
-        {links.filter(item=>!staff || (item.tab==='users' && canReadUsers)).map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
+        {links.filter(item=>!staff || (item.tab==='users' && canReadUsers) || (item.tab==='admins' && staffPermissions.includes('admins:read')) || (item.tab==='audit' && staffPermissions.includes('access-audit:read'))).map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
         {!staff && future.map(item => <button key={item.en} type="button" className="dashboard-nav__item dashboard-nav__item--disabled" disabled><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span><small>{fa ? 'به‌زودی' : 'Soon'}</small></button>)}
         <Link href="/dashboard" className="dashboard-nav__item" onClick={() => setMenuOpen(false)}><DashboardIcon name="home" /><span>{fa?'پیشخوان':'Dashboard'}</span></Link>
       </nav></div>
     </aside><div className="dashboard-main"><header className="dashboard-toolbar" aria-label={fa ? 'ابزارهای مدیریت' : 'Management tools'}>{canReadUsers && <form className="dashboard-toolbar__search admin-search" role="search" onSubmit={searchUsers}><button type="submit" aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 4 4" /></svg></button><input type="search" maxLength={120} value={searchText} onChange={event => updateSearch(event.target.value)} aria-label={fa ? 'جست‌وجوی کاربران' : 'Search users'} placeholder={staff && !staffPermissions.includes('users:contacts:read') ? (fa ? 'جست‌وجوی نام کاربر' : 'Search user name') : (fa ? 'جست‌وجوی نام، ایمیل یا شماره کاربر' : 'Search user name, email or phone')} /></form>}<div className="dashboard-toolbar__actions"><button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button><button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button></div></header>
       {searchError && <p className="admin-search-error" role="alert">{fa ? 'جست‌وجو ممکن نشد؛ وارد بخش کاربران شو و دوباره تلاش کن.' : 'Search unavailable; open Users and try again.'}</p>}
-      {tab === 'users' ? (!canReadUsers ? <div className="administration-state">{fa?'مجوز مشاهده کاربران را نداری.':'You do not have permission to view users.'}</div> : userId ? <UserDetailPage key={userId} userId={userId} staff={staff} staffPermissions={staffPermissions} /> : <UsersPage staff={staff} staffPermissions={staffPermissions} searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? <AdminDetailPage key={userId} userId={userId} /> : tab === 'audit' && userId ? <AuditDetailPage key={userId} id={userId} /> : <AdministrationPage key={tab} tab={tab} />}
+      {tab === 'users' ? (!canReadUsers ? <div className="administration-state">{fa?'مجوز مشاهده کاربران را نداری.':'You do not have permission to view users.'}</div> : userId ? <UserDetailPage key={userId} userId={userId} staff={staff} staffPermissions={staffPermissions} /> : <UsersPage staff={staff} staffPermissions={staffPermissions} searchRequest={searchRequest} onInitialSearch={syncInitialSearch} />) : tab === 'admins' && userId ? (staff ? <AdminRosterDetail key={userId} userId={userId} /> : <AdminDetailPage key={userId} userId={userId} />) : tab === 'audit' && userId ? <AuditDetailPage key={userId} id={userId} staff={staff} /> : <AdministrationPage key={tab} tab={tab} staff={staff} />}
     </div></div>
   </div></main>;
 }
