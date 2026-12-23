@@ -36,6 +36,10 @@ function failure(res: Response, error: unknown) {
 }
 export function createAccessController(access: AccessManagement) {
   return {
+    count: (kind:'admins'|'audit', staff:boolean) => async (_req:Request, res:Response) => {
+      try { return res.json({data:{total:await access.count(actor(res),kind,staff)}}); }
+      catch (err) { return failure(res,err); }
+    },
     me: async (_req: Request, res: Response) => {
       const principal = principalFrom(res);
       const permissions = await access.effective(actor(res));
@@ -81,6 +85,30 @@ export function createAccessController(access: AccessManagement) {
       if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
       try { return res.json({ data: await access.auditDetail(actor(res), value.id) }); }
       catch (error) { return failure(res, error); }
+    },
+    staffList: async (req: Request, res: Response) => {
+      const { error, value } = candidatesSchema.validate(req.query);
+      if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
+      try { return res.json({data: await access.staffList(actor(res), value.limit, value.after ?? null)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffDetail: async (req: Request, res: Response) => {
+      const { error, value } = targetSchema.validate(req.params, {convert:false});
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.staffDetail(actor(res), value.userId)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffAudit: async (req: Request, res: Response) => {
+      const { error, value } = auditSchema.validate(req.query);
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.audit(actor(res), value.limit, value.cursor ?? null, true)}); }
+      catch (err) { return failure(res, err); }
+    },
+    staffAuditDetail: async (req: Request, res: Response) => {
+      const { error, value } = auditDetailSchema.validate(req.params, {convert:false});
+      if (error) return res.status(400).json({error: {code:'BAD_REQUEST', message:'Invalid request.'}});
+      try { return res.json({data: await access.auditDetail(actor(res), value.id, true)}); }
+      catch (err) { return failure(res, err); }
     },
     appoint: async (req: Request, res: Response) => {
       const { error, value } = appointSchema.validate(req.body, { convert: false });

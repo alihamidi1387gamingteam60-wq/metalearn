@@ -1,3 +1,11 @@
+import { createPodcastOwnerRoutes } from './modules/cms/content/podcasts/routes/podcast-owner-routes.js';
+import type { PodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
+import { createPodcastPublicMediaRoutes } from './modules/cms/content/podcasts/routes/podcast-public-media-routes.js';
+import type { Pool } from 'mysql2/promise';
+import { createPodcastUploadRoutes } from './modules/cms/content/podcasts/routes/podcast-upload-routes.js';
+import type { PodcastUploadService } from './modules/cms/content/podcasts/services/podcast-upload-service.js';
+import { createPodcastListRoutes } from './modules/cms/content/podcasts/routes/podcast-list-routes.js';
+import type { PodcastListService } from './modules/cms/content/podcasts/services/podcast-list-service.js';
 import { createAdministrationUserRoutes } from './modules/administration/routes/users-routes.js';
 import type { AdministrationUsers } from './modules/administration/services/users-service.js';
 import express from 'express';
@@ -24,7 +32,7 @@ import type { EmailVerification } from './modules/auth/services/email-verificati
 import { createRecoveryRoutes } from './modules/auth/routes/recovery-routes.js';
 import type { RecoveryService } from './modules/auth/services/recovery-service.js';
 import { createGoogleRoutes } from './modules/auth/routes/google-routes.js';
-import type { GoogleService } from './modules/auth/services/google-service.js';
+import type { GoogleDiagnostic, GoogleService } from './modules/auth/services/google-service.js';
 import type { Authorization } from './modules/authorization/middleware/authorization.js';
 import { createAccessRoutes } from './modules/authorization/routes/access-routes.js';
 import type { AccessManagement } from './modules/authorization/services/access-management.js';
@@ -36,7 +44,7 @@ import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 
-export function createApp(origins: readonly string[], options: { administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string } } = {}) {
+export function createApp(origins: readonly string[], options: { podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -50,8 +58,11 @@ export function createApp(origins: readonly string[], options: { administrationU
     app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
-  if (options.administrationUsers && !options.authorization) throw new Error('Authorization service is required.');
-  if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
+  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if (options.podcastOwner && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastOwnerRoutes(options.authorization, options.podcastOwner));
+  if (options.podcastUpload && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastUploadRoutes(options.authorization, options.podcastUpload));
+  if (options.podcastList && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastListRoutes(options.authorization, options.podcastList));
   if (options.administrationUsers && options.authorization) app.use('/api/v1/admin', createAdministrationUserRoutes(options.authorization, options.administrationUsers, options.adminWalletHistory ?? options.demoWallet, options.avatarPhotos));
   if (options.demoWallet && !options.authorization) throw new Error('Authorization service is required.');
   if (options.demoWallet && options.authorization) app.use('/api/v1/auth', createWalletRoutes(options.demoWallet, options.authorization));
@@ -61,7 +72,7 @@ export function createApp(origins: readonly string[], options: { administrationU
   if (options.profileWriter && options.authorization) app.use('/api/v1/auth', createProfileRoutes(options.profileWriter, options.authorization));
   if (options.passwordAuth && !options.authorization) throw new Error('Authorization service is required.');
   if ((options.google || options.passwordAuth || options.registration) && !options.accessTokens) throw new Error('Access token service is required.');
-  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens, options.sessionMetadata));
+  if (options.google && options.accessTokens) app.use('/api/v1/auth', createGoogleRoutes(options.google.service, options.secureCookies ?? false, options.google.frontendOrigin, options.accessTokens, options.sessionMetadata, options.google.diagnostic));
   if (options.recovery) app.use('/api/v1/auth', createRecoveryRoutes(options.recovery, options.secureCookies ?? false));
   if (options.registration && options.accessTokens) app.use('/api/v1/auth', createRegistrationRoutes(options.registration, options.secureCookies ?? false, options.accessTokens, options.registrationDiagnostic, options.sessionMetadata));
   if (options.passwordChange && (!options.authorization || !options.accessTokens)) throw new Error('Password change requires authorization and access tokens.');
@@ -75,6 +86,7 @@ export function createApp(origins: readonly string[], options: { administrationU
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
   }
+  if (options.podcastPublicMediaPool) app.use('/api/v1/podcasts', createPodcastPublicMediaRoutes(options.podcastPublicMediaPool));
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));

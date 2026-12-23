@@ -5,11 +5,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
+import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
+import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
 import { createAvatarPhotos } from '../dist/modules/auth/services/avatar-photo.js';
@@ -30,6 +32,8 @@ import { createProfileWriter } from '../dist/modules/auth/repositories/profile-w
 import { createSessionManagement } from '../dist/modules/auth/services/session-management.js';
 import { createPasswordChange } from '../dist/modules/auth/services/password-change.js';
 import { createPendingContactService } from '../dist/modules/auth/services/pending-contact.js';
+import { linkVerifiedGoogleAccount } from '../dist/modules/auth/services/google-account-link.js';
+import { DEFAULT_TOKEN_LIFETIMES } from '../dist/config/token-lifetimes.js';
 import { issueGoogleSession, issueSession, rotateSession } from '../dist/modules/auth/repositories/session-store.js';
 
 const enabled = process.env.ALLOW_DISPOSABLE_DB_MIGRATION === 'yes';
@@ -51,6 +55,52 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
     assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
+    await t.test('podcast schema separates publication from drafts and constrains related items', async () => {
+      const author=randomUUID(),ids=Array.from({length:6},()=>randomUUID()),published=randomUUID(),draft=randomUUID(),otherRevision=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Podcast Author','active')",[author]);
+      for(const id of ids)await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[id,author]);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[published,ids[0],'Public']);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[draft,ids[0],'Draft']);
+      await pool.execute('INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,?)',[otherRevision,ids[1],'Other']);
+      await pool.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?)',[ids[0],published,author]);
+      await pool.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status) VALUES (?,?,'pending')",[ids[0],draft]);
+      await assert.rejects(pool.execute('UPDATE podcast_publications SET revision_id=? WHERE podcast_id=?',[otherRevision,ids[0]]));
+      const [[live]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[ids[0]]);assert.equal(live.revision_id,published);
+      for(let n=1;n<=4;n++)await pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],n,ids[n]]);
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],5,ids[5]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[published,ids[0],1,ids[0]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[draft,ids[0],1,ids[2]]));
+      await assert.rejects(pool.execute('INSERT INTO podcast_related (revision_id,podcast_id,position,related_podcast_id) VALUES (?,?,?,?)',[otherRevision,ids[0],1,ids[2]]));
+      await assert.rejects(pool.execute('UPDATE podcast_revisions SET audio_key=? WHERE id=?',[randomUUID(),draft]));
+      await assert.rejects(pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=104857601 WHERE id=?",[randomUUID(),draft]));
+      await pool.execute("UPDATE podcast_revisions SET audio_key=?, audio_format='mp3', audio_bytes=100 WHERE id=?",[randomUUID(),draft]);
+      await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[author]));
+      // Schema-only deletion sequence simulation, NOT the future rejection service.
+      await pool.execute("UPDATE podcast_working_copies SET status='changes_requested' WHERE podcast_id=?",[ids[0]]);
+      const [[working]]=await pool.execute('SELECT revision_id,status FROM podcast_working_copies WHERE podcast_id=?',[ids[0]]);assert.equal(working.status,'changes_requested');assert.equal(working.revision_id,draft);
+      const conn=await pool.getConnection();
+      try {await conn.beginTransaction();await conn.execute('DELETE FROM podcast_related WHERE revision_id=?',[draft]);await conn.execute('DELETE FROM podcast_revision_tags WHERE revision_id=?',[draft]);await conn.execute('DELETE FROM podcast_working_copies WHERE podcast_id=?',[ids[0]]);await conn.execute('DELETE FROM podcast_revisions WHERE id=?',[draft]);await conn.commit();} catch(error){await conn.rollback();throw error} finally{conn.release()}
+      const [[stillLive]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[ids[0]]);assert.equal(stillLive.revision_id,published);
+      const [removed]=await pool.execute('SELECT id FROM podcast_revisions WHERE id=?',[draft]);assert.equal(removed.length,0);
+    });
+    await t.test('Google verified contact links atomically under concurrent attempts', async () => {
+      const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();
+      await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Google link', 'active')", [userId]);
+      await pool.execute("INSERT INTO user_contacts (id, user_id, type, value, normalized_value, verified_at) VALUES (?, ?, 'email', ?, ?, ?)", [randomUUID(), userId, email, Buffer.from(email), now]);
+      const run = async () => {
+        const db = await pool.getConnection();
+        try {
+          await db.beginTransaction();
+          try { const result = await linkVerifiedGoogleAccount(db, email, subject, now, DEFAULT_TOKEN_LIFETIMES); await db.commit(); return result; }
+          catch (error) { await db.rollback(); throw error; }
+        } finally { db.release(); }
+      };
+      const results = await Promise.all([run(), run()]);
+      assert.equal(results.filter(result => result.kind === 'linked' && result.session.userId === userId).length, 2);
+      const [[identities]] = await pool.execute("SELECT COUNT(*) AS n FROM external_identities WHERE user_id = ? AND provider = 'google'", [userId]);
+      const [[sessions]] = await pool.execute('SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ?', [userId]);
+      assert.equal(Number(identities.n), 1); assert.equal(Number(sessions.n), 2);
+    });
     await t.test('concurrent owner bootstraps can initialize only one owner', async () => {
       const userId = randomUUID(), now = new Date(), key = Buffer.alloc(32, 8), email = `test${randomUUID().replaceAll('-', '')}@gmail.com`, phone = '+989121234567';
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Owner candidate', 'active')", [userId]);
@@ -62,8 +112,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const accessTokens = createAccessTokens(Buffer.alloc(32, 11).toString('base64'));
       const oldAccess = await accessTokens.issue(oldSession);
       const realResolver = createPrincipalResolver(pool, accessTokens);
-      const options = { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode() {} }, askPassword: async () => password, confirm: async () => true, askCode: async () => '12345' };
-      const results = await Promise.allSettled([bootstrapOwner(options), bootstrapOwner(options)]);
+      const options = () => { let code; return { pool, key, rateKey: Buffer.alloc(32, 9), identifier: phone, email: {}, sms: { async sendVerificationCode(_to, value) { code = value; } }, askPassword: async () => password, confirm: async () => true, askCode: async () => code }; };
+      const results = await Promise.allSettled([bootstrapOwner(options()), bootstrapOwner(options())]);
       assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
       assert.equal(await realResolver(oldAccess.token), null);
       assert.equal(await rotateSession(pool, oldSession.token, new Date()), null);
@@ -84,6 +134,40 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[created]] = await pool.execute("SELECT DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM users WHERE id=?", [userId]);
       assert.equal(principal.user.createdAt, created.createdAt);
       assert.ok(principal.roles.includes('owner')); assert.ok(principal.roles.includes('user'));
+    });
+    await t.test('podcast writer publishes owner revision and rejects unavailable related targets atomically', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[session]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const [[related]]=await pool.query('SELECT podcast_id FROM podcast_publications LIMIT 1');
+      const writer=createPodcastWriter(pool),actor={userId:owner.user_id,sessionId:session.id};
+      const metadata={title:'Integration podcast',description:'Description',tags:['#integration'],related:[related.podcast_id],confirmation:'تایید نهایی'};
+      const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:100};
+      const result=await writer.create(actor,metadata,media);assert.equal(result.status,'published');
+      const [[row]]=await pool.execute('SELECT p.author_id, r.title, pub.revision_id FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id JOIN podcast_revisions r ON r.id=pub.revision_id WHERE p.id=?',[result.id]);
+      assert.equal(row.author_id,owner.user_id);assert.equal(row.title,metadata.title);assert.equal(row.revision_id,result.revisionId);
+      const [[links]]=await pool.execute('SELECT COUNT(*) AS n FROM podcast_related WHERE revision_id=?',[result.revisionId]);assert.equal(Number(links.n),1);
+      const [[before]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);
+      await assert.rejects(writer.create(actor,{...metadata,related:[randomUUID()]},media),{code:'RELATED_UNAVAILABLE'});
+      const [[after]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE author_id=?',[owner.user_id]);assert.equal(Number(after.n),Number(before.n));
+    });
+    await t.test('owner podcast deletion removes inbound references and private media', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[session]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const actor={userId:owner.user_id,sessionId:session.id},writer=createPodcastWriter(pool),dir=await mkdtemp(join(tmpdir(),'podcast-delete-db-'));
+      try {
+        await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));
+        const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10},other={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+        await writeFile(join(dir,'audio',`${media.audioKey}.mp3`),'audio');await writeFile(join(dir,'covers',`${media.coverKey}.webp`),'cover');
+        const input={title:'Delete target',description:'Description',tags:['#delete-target'],related:[],confirmation:'تایید نهایی'};
+        const target=await writer.create(actor,input,media),source=await writer.create(actor,{...input,title:'Source',tags:['#source'],related:[target.id]},other);
+        const service=createPodcastOwnerService(pool,dir);assert.equal((await service.detail(actor,target.id)).title,'Delete target');
+        await assert.rejects(service.remove(actor,target.id,'wrong'),{code:'CONFIRMATION'});
+        assert.deepEqual(await service.remove(actor,target.id,'Delete target'),{cleanupComplete:true});
+        const [removed]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[target.id]);assert.equal(removed.length,0);
+        const [links]=await pool.execute('SELECT * FROM podcast_related WHERE related_podcast_id=?',[target.id]);assert.equal(links.length,0);
+        const [surviving]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[source.id]);assert.equal(surviving.length,1);
+        await assert.rejects(readFile(join(dir,'audio',`${media.audioKey}.mp3`)),{code:'ENOENT'});await assert.rejects(readFile(join(dir,'covers',`${media.coverKey}.webp`)),{code:'ENOENT'});
+      } finally {await rm(dir,{recursive:true,force:true})}
     });
     await t.test('admin access changes are atomic and reject stale versions and non-owners', async () => {
       await pool.execute("INSERT IGNORE INTO roles (id) VALUES ('admin'), ('teacher')");
@@ -144,14 +228,32 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items.length,0);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).status,'unauthorized');
       assert.equal(await users.setStatus(actor,ordinary,'active','Scoped Ordinary',true),'unauthorized');
-      const changed=await access.update(ownerActor,staff,assignment.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete'],false,null);
+      const changed=await access.update(ownerActor,staff,assignment.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','admins:read'],false,null);
       assert.ok(changed);
+      assert.ok(!(await users.staffList(actor,'Scoped',null)).items.some(item=>item.id===otherAdmin));
+      assert.equal(await users.staffDetail(actor,otherAdmin),null);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'contacts')).data[0].value,'scoped@example.test');
       assert.equal((await users.staffList(actor,`scoped-${ordinary}@example.test`,null)).items[0].id,ordinary);
       assert.equal((await users.staffSensitiveRead(actor,ordinary,'wallet')).data.balance,0);
       assert.equal((await users.staffSensitiveRead(actor,otherAdmin,'contacts')).status,'not_found');
       assert.equal(await users.setStatus(actor,otherAdmin,'active','Scoped Other Admin',true),'not_found');
       assert.equal(await users.deleteAccount(actor,otherAdmin,'Scoped Other Admin',true),'not_found');
+      const otherSession=randomUUID();
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[otherSession,ordinary,new Date(),new Date(Date.now()+3600000)]);
+      const refreshId=randomUUID();await pool.execute('INSERT INTO refresh_tokens (id,session_id,family_id,token_hash,expires_at) VALUES (?,?,?,?,?)',[refreshId,otherSession,randomUUID(),Buffer.from(randomUUID()),new Date(Date.now()+3600000)]);
+      assert.equal((await users.sessions.list(actor,ordinary,true,null)).status,'unauthorized');
+      const sessionGrants=await access.update(ownerActor,staff,changed.version,['users:read','users:contacts:read','wallets:read','users:suspend','users:delete','users:sessions:revoke'],false,null);
+      assert.ok(sessionGrants);
+      assert.ok((await users.sessions.list(actor,ordinary,true,null)).data.items.some(item=>item.id===otherSession));
+      assert.equal((await users.sessions.list(actor,otherAdmin,true,null)).status,'not_found');
+      assert.equal((await users.sessions.list(actor,owner.user_id,true,null)).status,'not_found');
+      assert.equal((await users.sessions.revoke(actor,ordinary,true,otherSession,'Wrong')).status,'conflict');
+      assert.equal((await users.sessions.revoke(actor,ordinary,true,otherSession,'Scoped Ordinary')).status,'ok');
+      const [[revokedSession]]=await pool.execute('SELECT status FROM auth_sessions WHERE id=?',[otherSession]);assert.equal(revokedSession.status,'revoked');
+      const [[revokedRefresh]]=await pool.execute('SELECT revoked_at FROM refresh_tokens WHERE id=?',[refreshId]);assert.ok(revokedRefresh.revoked_at);
+      const [[sessionAudit]]=await pool.execute("SELECT action FROM access_audit WHERE target_id=? AND action='session_revoked'",[ordinary]);assert.equal(sessionAudit.action,'session_revoked');
+      await pool.execute("DELETE FROM admin_permission_grants WHERE user_id=? AND permission='users:sessions:revoke'",[staff]);
+      assert.equal((await users.sessions.list(actor,ordinary,true,null)).status,'unauthorized');
       const racingTarget=randomUUID();await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Scoped Race','active')",[racingTarget]);
       const [appointRace,deleteRace]=await Promise.allSettled([
         access.appoint(ownerActor,racingTarget,null),
@@ -265,6 +367,26 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(await writer.updateProfile(user, session, {displayName: 'After revoke'}), false);
       assert.equal(await writer.updateName(user, session, 'After revoke'), false);
       assert.equal(await writer.updateAvatar(user, session, 2), false);
+    });
+    await t.test('Google first password is atomic and cannot overwrite a concurrent winner', async () => {
+      const user = randomUUID(), contact = randomUUID(), subject = `password-setup-${randomUUID()}`, now = new Date();
+      const email = `setup-${randomUUID()}@gmail.com`;
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Google password','active')", [user]);
+      await pool.execute("INSERT INTO user_contacts (id,user_id,type,value,normalized_value,verified_at) VALUES (?,?,'email',?,?,?)", [contact,user,email,Buffer.from(email),now]);
+      await pool.execute("INSERT INTO external_identities (id,user_id,provider,provider_subject) VALUES (?,?,'google',?)", [randomUUID(),user,Buffer.from(subject)]);
+      const acting = await issueGoogleSession(pool,user,subject,now);
+      const service = createPasswordChange(pool,Buffer.alloc(32,29));
+      const [first, second] = await Promise.all([
+        service.setInitial(user,acting.sessionId,acting.token,'First valid password 123','setup-ip'),
+        service.setInitial(user,acting.sessionId,acting.token,'Second valid password 456','setup-ip')
+      ]);
+      const winners = [first, second].filter(Boolean); assert.equal(winners.length, 1);
+      const [[credentials]] = await pool.execute('SELECT COUNT(*) AS n FROM password_credentials WHERE user_id=?', [user]);
+      assert.equal(Number(credentials.n), 1);
+      const [sessions] = await pool.execute('SELECT id,status FROM auth_sessions WHERE user_id=?', [user]);
+      assert.equal(sessions.find(row => row.id === acting.sessionId).status, 'revoked');
+      assert.equal(sessions.find(row => row.id === winners[0].sessionId).status, 'active');
+      assert.ok(await rotateSession(pool,winners[0].token,new Date()));
     });
     await t.test('changing a password rotates the current session and revokes previous sessions', async () => {
       const user = randomUUID(), contact = randomUUID(), now = new Date();

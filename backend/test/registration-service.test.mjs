@@ -26,12 +26,12 @@ test('registration issues scoped flow, resends and verifies current challenge', 
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
   assert.equal(sms.length, 2); assert.notEqual(flow.challenge_id, previous);
-  assert.ok((await service.verify(token, '12345', '127.0.0.1'))?.token);
+  assert.ok((await service.verify(token, sms[1].code, '127.0.0.1'))?.token);
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });
 
-test('fixed phone challenge still creates and consumes a scoped flow', async () => {
+test('resending creates a fresh scoped challenge', async () => {
   let flow, challenge; const sms = [], operations = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
@@ -55,8 +55,8 @@ test('fixed phone challenge still creates and consumes a scoped flow', async () 
   const previous = flow.challenge_id;
   await service.resend(token, '127.0.0.1');
   assert.equal(sms.length, 2); assert.notEqual(flow.challenge_id, previous);
-  assert.equal(sms[1].code, '012345');
-  assert.ok((await service.verify(token, '12345', '127.0.0.1'))?.token);
+  assert.match(sms[1].code, /^\d{6}$/);
+  assert.ok((await service.verify(token, sms[1].code, '127.0.0.1'))?.token);
   assert.ok(operations.some(sql => sql.startsWith('UPDATE registration_flows SET consumed_at')));
   assert.ok(operations.some(sql => sql.includes("SET account_status = 'active'")));
 });
@@ -66,6 +66,7 @@ test('duplicate registration returns the same token shape as a new request witho
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql) {
+      if (sql.startsWith('SELECT attempts')) return [[{ attempts: 1 }], []];
       if (duplicate && sql.startsWith('INSERT INTO user_contacts')) { const error = new Error('private'); error.code = 'ER_DUP_ENTRY'; throw error; }
       if (sql.startsWith('INSERT INTO registration_flows')) insertedFlows++;
       return [{ affectedRows: 1 }, []];

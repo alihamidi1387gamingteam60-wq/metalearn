@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createUserDeletion } from './user-deletion.js';
+import { createUserSessions } from './user-sessions.js';
 import { lockStaffAction, type StaffActor } from './staff-authorization.js';
 import { readWalletHistory } from '../../wallet/services/demo-wallet.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
@@ -23,6 +24,22 @@ export function createAdministrationUsers(pool: Pool, photos?: Pick<AvatarPhotos
   const deleteAccount = createUserDeletion(pool, photos);
   return {
     deleteAccount,
+    sessions: createUserSessions(pool),
+    async count(actor: StaffActor, staff: boolean) {
+      // The total follows the unfiltered list scope and revalidates session and grant.
+      const authorization = staff
+        ? `SELECT actor.id FROM users actor JOIN auth_sessions s ON s.user_id=actor.id
+           JOIN user_role_assignments r ON r.user_id=actor.id AND r.role_id='admin'
+           JOIN admin_permission_grants g ON g.user_id=actor.id AND g.permission='users:read'
+           WHERE actor.id=? AND actor.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)`
+        : `SELECT actor.id FROM platform_owner p JOIN users actor ON actor.id=p.user_id
+           JOIN auth_sessions s ON s.user_id=actor.id WHERE p.singleton=1 AND actor.id=? AND actor.account_status='active'
+           AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)`;
+      const scope = staff ? `WHERE NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)
+        AND NOT EXISTS (SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')` : '';
+      const [rows] = await pool.execute<RowDataPacket[]>(`SELECT (SELECT COUNT(*) FROM users u ${scope}) AS total WHERE EXISTS (${authorization})`, [actor.userId, actor.sessionId]);
+      return rows.length ? Number(rows[0].total) : null;
+    },
     async list(query: string, after: string | null) {
       // Prefix search permits the database to use the indexes; LIKE wildcards are literal input.
       const prefix = query.replace(/[\\%_]/g, '\\$&') + '%';

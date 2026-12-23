@@ -70,7 +70,7 @@ test('recovery binds channel, single-use grant and session revocation to one use
   assert.ok(calls.some(([sql]) => sql.startsWith('INSERT INTO security_notifications')));
 });
 
-test('phone recovery consumes a scoped fixed challenge and one-use grant', async () => {
+test('phone recovery consumes its scoped challenge and one-use grant', async () => {
   let flow, challenge, grantHash, grantUsed = false; const calls = [], sent = [];
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
@@ -99,13 +99,10 @@ test('phone recovery consumes a scoped fixed challenge and one-use grant', async
   const service = createRecoveryService(pool, sms, email, Buffer.alloc(32, 1), Buffer.alloc(32, 2));
   const flowToken = await service.request('+989121234567', 'phone', '127.0.0.1');
   assert.equal(sent[0][0], '+989121234567');
-  assert.equal(sent[0][1], '012345');
+  assert.match(sent[0][1], /^\d{6}$/);
   flow.contact_type = 'phone';
-  challenge.code_digest = Buffer.from('0'.repeat(64));
-  challenge.expires_at = new Date(0);
-  challenge.attempts_count = 5;
-  assert.equal(calls.some(([sql]) => sql.includes('auth_rate_limits')), false);
-  const grant = await service.verify(flowToken, '12345', '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(calls.some(([sql]) => sql.includes('auth_rate_limits')));
+  const grant = await service.verify(flowToken, sent[0][1], '127.0.0.1'); assert.match(grant, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), true);
   assert.equal(await service.reset(grant, 'A long password phrase 1', '127.0.0.1'), false);
   const revoke = calls.find(([sql]) => sql.startsWith('UPDATE auth_sessions SET status'));

@@ -66,6 +66,7 @@ export function initAsciiRain(): Cleanup {
   let idleHandle = 0;
   let startTimer = 0;
   let disposed = false;
+  let suppressed = Boolean(document.querySelector('.full-screen-error'));
   let scrolling = false;
   let scrollTimer = 0;
 
@@ -112,13 +113,13 @@ export function initAsciiRain(): Cleanup {
   }
 
   function start(): void {
-    if (disposed || running || startPending || !visible || scrolling) return;
+    if (disposed || running || startPending || !visible || scrolling || suppressed) return;
     startPending = true;
     const begin = (): void => {
       idleHandle = 0;
       startTimer = 0;
       startPending = false;
-      if (disposed || !visible || scrolling) return;
+      if (disposed || !visible || scrolling || suppressed) return;
       running = true;
       lastFrame = 0;
       lastDraw = 0;
@@ -134,7 +135,7 @@ export function initAsciiRain(): Cleanup {
 
   function draw(now: number): void {
     raf = 0;
-    if (disposed || !visible || scrolling || !context) {
+    if (disposed || !visible || scrolling || suppressed || !context) {
       running = false;
       return;
     }
@@ -229,6 +230,14 @@ export function initAsciiRain(): Cleanup {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
     }
+  }, { signal });
+  document.addEventListener('error-screen-change', event => {
+    suppressed = (event as CustomEvent<boolean>).detail;
+    if (suppressed) {
+      running = false;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    } else start();
   }, { signal });
   onThemeChange(readPalette, signal);
 

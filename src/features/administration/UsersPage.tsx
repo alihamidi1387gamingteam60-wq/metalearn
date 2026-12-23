@@ -8,6 +8,7 @@ import { CursorPagination } from '@/components/ui/pagination/CursorPagination';
 import { accessWrite } from './access-api';
 import { AccountRow } from './AccountRow';
 import { DashboardIcon } from '@/features/dashboard/dashboard-icons';
+import { HeaderCount } from './HeaderCount';
 
 type User = {id:string; displayName:string; status:string; isOwner:boolean; isAdmin:boolean; isTeacher:boolean};
 type Page = {items:User[]; nextCursor:string|null};
@@ -15,6 +16,7 @@ export function UsersPage({ searchRequest, onInitialSearch, staff = false, staff
   const {language}=useLocale(); const fa=language==='fa';
   const [confirmUser,setConfirmUser]=useState<User|null>(null); const [statusUser,setStatusUser]=useState<User|null>(null); const [deleteUser,setDeleteUser]=useState<User|null>(null); const [confirmName,setConfirmName]=useState('');
   const [query,setQuery]=useState(''); const [pages,setPages]=useState<Page[]>([]); const [index,setIndex]=useState(0); const [busy,setBusy]=useState(false); const [loading,setLoading]=useState(true); const [error,setError]=useState('');
+  const [countRevision,setCountRevision]=useState(0);
   const requestVersion = useRef(0);
   const queryRef = useRef('');
   const load=useCallback(async (q:string) => {const version=++requestVersion.current;setLoading(true);setError('');try {const p=await adminGet<Page>(`${staff?'staff/':''}users?q=${encodeURIComponent(q)}`);if(version!==requestVersion.current)return;setPages([p]);setIndex(0);}catch {if(version===requestVersion.current){setPages([]);setError('load')}}finally{if(version===requestVersion.current)setLoading(false)}},[staff]);
@@ -51,7 +53,7 @@ export function UsersPage({ searchRequest, onInitialSearch, staff = false, staff
   async function deleteAccount(u:User) {
     if (busy || u.isOwner || confirmName !== u.displayName) return;
     setDeleteUser(null); setConfirmName(''); setBusy(true); setError('');
-    try { await adminDelete(`${staff?'staff/':''}users/${encodeURIComponent(u.id)}`, {confirmName}); showToast({fa:'حساب کاربر با موفقیت حذف شد.',en:'User account deleted successfully.'},'success'); await load(queryRef.current); }
+    try { await adminDelete(`${staff?'staff/':''}users/${encodeURIComponent(u.id)}`, {confirmName}); showToast({fa:'حساب کاربر با موفقیت حذف شد.',en:'User account deleted successfully.'},'success'); await load(queryRef.current); setCountRevision(v=>v+1); }
     catch { setError('delete'); } finally { setBusy(false); }
   }
   const appointBackdrop=useBackdropDismiss<HTMLDivElement>(()=>setConfirmUser(null),busy);
@@ -60,7 +62,7 @@ export function UsersPage({ searchRequest, onInitialSearch, staff = false, staff
   const page=pages[index];
   const isSearching = loading || (searchRequest !== null && query !== searchRequest.value);
   return <section className="administration-card users-card">
-    <header className="users-header"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="user" /></span><div><h1>{fa?'مدیریت کاربران':'User management'}</h1><p>{fa?'مشاهده و مدیریت حساب‌های کاربری':'View and manage user accounts'}</p></div></header>
+    <header className="users-header"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="user" /></span><div><h1>{fa?'مدیریت کاربران':'User management'}</h1><p>{fa?'مشاهده و مدیریت حساب‌های کاربری':'View and manage user accounts'}</p></div><HeaderCount kind="users" staff={staff} revision={countRevision} /></header>
       {!isSearching && page?.items.length ? <div className="users-list">{page.items.map(u=><AccountRow key={u.id} name={u.displayName} label={fa ? `جزئیات ${u.displayName}` : `Details for ${u.displayName}`} href={`/admin/users/${encodeURIComponent(u.id)}`} subtitle={<span className={`users-status${u.status === 'active' ? ' is-active' : ''}`}>{[u.isOwner && (fa?'مالک':'Owner'),u.isAdmin && (fa?'ادمین':'Admin'),u.isTeacher && (fa?'مدرس':'Teacher')].filter(Boolean).join(' · ') || (fa?'کاربر عادی':'User')}{u.status==='suspended' && <> <span aria-hidden="true">-</span> <span className="users-suspended">{fa?'حساب غیرفعال':'Inactive account'}</span></>}</span>} actions={<>{!staff && <button className="users-action users-action--appoint" type="button" disabled={busy||u.isOwner||u.isAdmin||u.status!=='active'} onClick={()=>{setConfirmUser(u);setConfirmName('')}}>{fa?'انتصاب ادمین':'Appoint admin'}</button>}{(!staff||staffPermissions.includes('users:suspend')) && <button className={`users-action ${u.status==='suspended'?'users-action--activate':'users-action--suspend'}`} type="button" disabled={busy||u.isOwner||!['active','suspended'].includes(u.status)} onClick={()=>{setStatusUser(u);setConfirmName('')}}>{u.status==='suspended'?(fa?'فعال‌سازی':'Activate'):(fa?'غیرفعال‌سازی':'Deactivate')}</button>}{!staff && <button className="users-action" type="button" disabled title={fa?'هنوز آماده نیست':'Coming soon'}>{fa?'ویرایش · به‌زودی':'Edit · Soon'}</button>}{(!staff||staffPermissions.includes('users:delete')) && <button className="users-action users-action--delete" type="button" disabled={busy||u.isOwner} onClick={()=>{setDeleteUser(u);setConfirmName('')}}>{fa?'حذف دائمی':'Delete permanently'}</button>}</>} />)}</div> : !isSearching && !busy && pages.length>0 ? <div className="users-empty"><span aria-hidden="true"><DashboardIcon name="user" /></span><strong>{fa?'کاربری پیدا نشد':'No users found'}</strong><p>{fa?'عبارت جست‌وجو را تغییر بده و دوباره تلاش کن.':'Try another search term.'}</p></div>:null}
       {!isSearching && page && <CursorPagination index={index} hasNext={!!page.nextCursor} busy={busy} onPrevious={()=>setIndex(i=>i-1)} onNext={()=>void next()} label={fa?'صفحه‌بندی کاربران':'Users pagination'} className="users-pagination" />}
     {confirmUser && <div {...appointBackdrop} className="users-confirm-overlay" onKeyDown={e=>{if(e.key==='Escape'&&!busy)setConfirmUser(null)}}><div className="users-confirm" role="dialog" aria-modal="true" aria-labelledby="users-confirm-title"><h3 id="users-confirm-title">{fa?'تأیید انتصاب ادمین':'Confirm admin appointment'}</h3><p>{fa?'برای تأیید نام کاربر را وارد کن:':'Type the user name to confirm:'} <strong>{confirmUser.displayName}</strong></p><input autoFocus aria-label={fa?'نام کاربر':'User name'} value={confirmName} onChange={e=>setConfirmName(e.target.value)} /><div><button onClick={()=>setConfirmUser(null)}>{fa?'انصراف':'Cancel'}</button><button disabled={busy||confirmName!==confirmUser.displayName} onClick={()=>void appoint(confirmUser)}>{fa?'تأیید انتصاب':'Confirm'}</button></div></div></div>}

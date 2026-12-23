@@ -1,0 +1,47 @@
+import {mkdir,open,unlink} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import {join} from 'node:path';
+import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
+import {deletePodcastRows,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
+import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
+
+type Actor={userId:string;sessionId:string};
+export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'UNCERTAIN'){super(code)}}
+async function requireOwner(conn:PoolConnection,actor:Actor) {
+  const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
+  if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+  const [owner]=await conn.execute<RowDataPacket[]>(`SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
+  if(owner.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+}
+export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
+  return {
+    async detail(actor:Actor,id:string,working=false) {
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{await requireOwner(conn,actor);const item=await ownerPodcastDetail(conn,id,working);await conn.commit();return item}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+    },
+    async media(actor:Actor,id:string,working=false) {
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{await requireOwner(conn,actor);const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+    },
+    async remove(actor:Actor,id:string,confirmTitle:string) {
+      const conn=await pool.getConnection();let committing=false;
+      let media:Awaited<ReturnType<typeof deletePodcastRows>>;let journal:string|undefined;
+      try {await conn.beginTransaction();try{await requireOwner(conn,actor);const item=await ownerPodcast(conn,id,true);if(!item)throw new OwnerPodcastError('NOT_FOUND');if(item.title!==confirmTitle){const working=await ownerPodcast(conn,id,true,true);if(!working||working.title!==confirmTitle)throw new OwnerPodcastError('CONFIRMATION')}media=await deletePodcastRows(conn,id);
+        // Preserve keys before committing: a crash or uncertain commit must remain recoverable.
+        const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
+        const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
+        committing=true;await conn.commit()}catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+      let cleanupComplete=true;
+      const keyPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      const files=new Map<string,{key:string;kind:'audio'|'cover';format?:'mp3'|'m4a'}>();
+      for(const m of media){if(m.audioKey&&m.audioFormat)files.set(`audio:${m.audioKey}:${m.audioFormat}`,{key:m.audioKey,kind:'audio',format:m.audioFormat});if(m.coverKey)files.set(`cover:${m.coverKey}`,{key:m.coverKey,kind:'cover'})}
+      for(const file of files.values())try {
+        if(!keyPattern.test(file.key)||(file.kind==='audio'&&!['mp3','m4a'].includes(file.format??''))){cleanupComplete=false;continue}
+        const [refs]=await pool.execute<RowDataPacket[]>(`SELECT id FROM podcast_revisions WHERE ${file.kind==='audio'?'audio_key':'cover_key'}=? LIMIT 1`,[file.key]);
+        if(refs.length)continue;
+        await unlink(join(directory,file.kind==='audio'?'audio':'covers',`${file.key}.${file.kind==='audio'?file.format:'webp'}`)).catch(error=>{if(error.code!=='ENOENT')throw error});
+      } catch {cleanupComplete=false}
+      if(cleanupComplete&&journal)try{await unlink(journal)}catch{cleanupComplete=false}
+      return {cleanupComplete};
+    }
+  };
+}
+export type PodcastOwnerService=ReturnType<typeof createPodcastOwnerService>;

@@ -4,7 +4,7 @@ import { createApp } from '../dist/app.js';
 import { createRecoveryService } from '../dist/modules/auth/services/recovery-service.js';
 import { matchesChallengeCode } from '../dist/modules/auth/support/challenge-code.js';
 
-test('only phone recovery uses the fixed test challenge; email keeps a random six-digit code', async () => {
+test('recovery uses a six-digit code bound to each channel', async () => {
   for (const channel of ['phone', 'email']) {
     let challenge; const sent = [];
     const connection = { async beginTransaction() {}, async commit() {}, async rollback() {}, release() {}, async execute(sql, args) {
@@ -18,7 +18,7 @@ test('only phone recovery uses the fixed test challenge; email keeps a random si
     const service = createRecoveryService(pool, { async sendVerificationCode(_to, code) { sent.push(code); } }, { async sendRecoveryCode(_to, code) { sent.push(code); } }, key, Buffer.alloc(32, 2));
     await service.request(channel === 'phone' ? '09121234567' : 'person@example.test', channel, '127.0.0.1');
     assert.equal(sent.length, 1);
-    if (channel === 'phone') assert.equal(sent[0], '012345');
+    assert.match(sent[0], /^\d{6}$/);
     assert.ok(matchesChallengeCode(key, { challengeId: challenge.id, contactId: challenge.contact, purpose: 'password_recovery' }, sent[0], challenge.digest));
   }
 });

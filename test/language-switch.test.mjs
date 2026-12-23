@@ -215,3 +215,48 @@ test('session confirmation opens as a modal and escape or cancel does not sign o
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   }
 });
+
+test('Google account can set first password using two fields and then sees the change form', async () => {
+  const dom = new JSDOM('<!doctype html><html lang="fa" dir="rtl"><body><div id="root"></div></body></html>', { url: 'http://localhost' });
+  const originals = {};
+  for (const name of ['window', 'document', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'Element', 'CustomEvent', 'Event', 'fetch']) {
+    originals[name] = globalThis[name]; if (name !== 'fetch') globalThis[name] = dom.window[name];
+  }
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let hasPassword = false; const posts = [];
+  globalThis.fetch = async (url, options) => {
+    const path = String(url); let data;
+    if (path.endsWith('/security/sessions')) data = { sessions: [] };
+    else if (path.endsWith('/security/password')) data = { hasPassword, canSetPassword: !hasPassword };
+    else if (path.endsWith('/csrf')) data = { csrfToken: 'T'.repeat(43) };
+    else if (path.endsWith('/security/password/initial') && options?.method === 'POST') { posts.push(JSON.parse(options.body)); hasPassword = true; data = { changed: true }; }
+    else throw new Error('Unexpected request');
+    return { ok: true, status: 200, async json() { return { data }; } };
+  };
+  const { DashboardSecurity } = load('src/features/dashboard/DashboardSecurity.tsx');
+  const root = createRoot(document.getElementById('root'));
+  try {
+    await act(async () => { root.render(React.createElement(DashboardSecurity)); });
+    assert.match(document.getElementById('security-password-title').textContent, /ساخت رمز/);
+    assert.equal(document.querySelector('#security-current-password'), null);
+    assert.ok(document.querySelector('#security-new-password'));
+    assert.ok(document.querySelector('#security-repeat-password'));
+    const setValue = (input, value) => {
+      const propsKey = Object.keys(input).find(key => key.startsWith('__reactProps$'));
+      assert.ok(propsKey); input[propsKey].onChange({ target: { value } });
+    };
+    await act(async () => { setValue(document.querySelector('#security-new-password'), 'Strong password 123'); });
+    await act(async () => { setValue(document.querySelector('#security-repeat-password'), 'Strong password 123'); });
+    const form = document.querySelector('.dashboard-security__form');
+    assert.equal(form.querySelector('button[type=submit]').disabled, false);
+    await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
+    assert.deepEqual(posts, [{ newPassword: 'Strong password 123', confirmPassword: 'Strong password 123' }]);
+    assert.match(document.getElementById('security-password-title').textContent, /تغییر رمز/);
+    assert.ok(document.querySelector('#security-current-password'));
+    assert.equal(document.querySelector('#security-new-password').value, '');
+  } finally {
+    await act(async () => root.unmount()); dom.window.close();
+    for (const name of Object.keys(originals)) globalThis[name] = originals[name];
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  }
+});

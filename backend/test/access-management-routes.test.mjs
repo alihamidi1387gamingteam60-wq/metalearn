@@ -98,3 +98,33 @@ test('database admin permission checker denies unknown keys and missing grants',
   assert.equal(await check(target, 'users:read'), false);
   rows = [{ 1: 1 }]; assert.equal(await check(target, 'users:read'), true);
 });
+
+test('staff roster and audit grants are independent, read-only, and immediately revoked', async () => {
+  let roles = ['user','admin'], valid = true; const grants = new Set(); const calls = [];
+  const auth = createAuthorization(async token => valid && token === 'valid' ? {user:{id:target}, sessionId, roles, expiresAt:new Date(Date.now()+30000)} : null, false, async (_id, permission) => grants.has(permission));
+  const access = {
+    async effective(){return [...grants]},
+    async staffList(...args){calls.push(['staffList',...args]);return {items:[],nextCursor:null}},
+    async staffDetail(...args){calls.push(['staffDetail',...args]);return {userId:args[1],displayName:'Admin',appointedAt:'2026-01-01'}},
+    async audit(...args){calls.push(['audit',...args]);return {items:[],nextCursor:null}},
+    async auditDetail(...args){calls.push(['auditDetail',...args]);return {id:args[1]}},
+  };
+  const server=createApp(['http://localhost:3000'], {authorization:auth,accessManagement:access}).listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  try {
+    const base=`http://127.0.0.1:${server.address().port}/api/v1/access`, headers={Cookie:'metalearn-access=valid'};
+    const get=path=>fetch(`${base}${path}`,{headers});
+    assert.equal((await get('/staff/admins')).status,403); assert.equal((await get('/staff/audit')).status,403);
+    grants.add('admins:read'); assert.equal((await get('/staff/admins')).status,200); assert.equal((await get(`/staff/admins/${owner}`)).status,200); assert.equal((await get('/staff/admins/not-uuid')).status,400); assert.equal((await get('/staff/audit')).status,403);
+    assert.equal((await get('/admins')).status,403); assert.equal((await get(`/admins/${owner}`)).status,403);
+    assert.equal((await get('/staff/admins?after=invalid')).status,400);
+    grants.delete('admins:read'); assert.equal((await get('/staff/admins')).status,403);
+    grants.add('access-audit:read'); const report=await get('/staff/audit'); assert.equal(report.status,200); assert.equal(report.headers.get('cache-control'),'no-store');
+    assert.equal((await get(`/staff/audit/${owner}`)).status,200); assert.equal((await get('/staff/audit/not-a-uuid')).status,400);
+    assert.deepEqual(calls.at(-1),['auditDetail',{userId:target,sessionId},owner,true]);
+    assert.equal((await get(`/audit/${owner}`)).status,403); assert.equal((await get('/staff/admins')).status,403);
+    grants.clear(); assert.equal((await get('/staff/audit')).status,403); assert.equal((await get(`/staff/audit/${owner}`)).status,403);
+    grants.add('access-audit:read'); roles=['user','teacher']; assert.equal((await get('/staff/audit')).status,403);
+    roles=['user','admin']; valid=false; assert.equal((await get('/staff/audit')).status,401);
+  } finally { await new Promise(resolve=>server.close(resolve)); }
+});

@@ -124,7 +124,7 @@ test('scoped admin directory binds name search and rechecks role, grant, session
   const page=await users.staffList(actor,'a%_',null);
   assert.deepEqual(page.items,[{id,displayName:'Visible',status:'active',isTeacher:true}]);
   assert.equal(queries[0].args[7],'a\\%\\_%');assert.equal(queries[0].args.at(-1).toString(),'a\\%\\_%');
-  for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/target_admin/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.match(sql,/contact_grant.permission='users:contacts:read'/);assert.doesNotMatch(sql,/avatar_photo_key|demo_wallet_entries/)}
+  for(const {sql} of queries){assert.match(sql,/target_owner/);assert.match(sql,/NOT EXISTS \(SELECT 1 FROM user_role_assignments target_admin/);assert.doesNotMatch(sql,/admins:read/);assert.match(sql,/g\.permission='users:read'/);assert.match(sql,/s\.status='active'/);assert.match(sql,/contact_grant.permission='users:contacts:read'/);assert.doesNotMatch(sql,/avatar_photo_key|demo_wallet_entries/)}
   const detail=await users.staffDetail(actor,id);assert.deepEqual(detail,{id,displayName:'Visible',status:'active',createdAt:'2026-12-20T20:29:00.123000',isTeacher:false,avatarId:null,hasPhoto:false});
   assert.match(queries[1].sql,/target_owner/);assert.match(queries[1].sql,/target_admin/);assert.match(queries[1].sql,/g\.permission='users:read'/);assert.doesNotMatch(queries[1].sql,/user_contacts|demo_wallet_entries/);
   assert.deepEqual(queries[1].args,[id,id,id]);
@@ -162,6 +162,7 @@ test('staff sensitive operations recheck permission, session and protected targe
   visible=true;calls.length=0;assert.equal(await users.deleteAccount(actor,id,'Target',true),'not_found');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE')));
   calls.length=0;assert.equal(await users.deleteAccount(actor,target,'Wrong',true),'conflict');assert.ok(!calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE')));
   calls.length=0;assert.equal(await users.deleteAccount(actor,target,'Target',true),'ok');assert.ok(calls.some(c=>Array.isArray(c)&&c[1]?.[1]==='users:delete'));assert.ok(calls.some(c=>Array.isArray(c)&&c[0].startsWith('DELETE FROM users')));
+  const targetCheck=calls.find(c=>Array.isArray(c)&&c[0].startsWith('SELECT u.id FROM users u WHERE'));assert.match(targetCheck[0],/NOT EXISTS \(SELECT 1 FROM platform_owner/);assert.match(targetCheck[0],/NOT EXISTS \(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin'/);assert.doesNotMatch(targetCheck[0],/admins:read/);
   owner=false;assert.equal(await users.deleteAccount(actor,target,'Target',true),'unauthorized');
 });
 

@@ -1,3 +1,6 @@
+import { createPodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
+import { createPodcastUploadService } from './modules/cms/content/podcasts/services/podcast-upload-service.js';
+import { createPodcastListService } from './modules/cms/content/podcasts/services/podcast-list-service.js';
 import { createAdministrationUsers } from './modules/administration/services/users-service.js';
 import 'dotenv/config';
 import { createApp } from './app.js';
@@ -18,7 +21,7 @@ import { createProfileWriter } from './modules/auth/repositories/profile-writer.
 import { createRegistrationService } from './modules/auth/services/registration-service.js';
 import type { RegistrationDiagnostic } from './modules/auth/support/registration-diagnostic.js';
 import { readChallengeKey } from './modules/auth/support/challenge-code.js';
-import { temporaryPhoneProvider } from './modules/auth/support/temporary-phone.js';
+import { createFarazSmsProvider } from './modules/sms/faraz-sms-provider.js';
 import { createPendingContactService } from './modules/auth/services/pending-contact.js';
 import { createEmailVerification, type EmailVerificationDiagnostic } from './modules/auth/services/email-verification.js';
 import { createResendEmailProvider, type ResendDiagnostic } from './modules/email/resend-email-provider.js';
@@ -27,7 +30,6 @@ import { createGoogleProvider, createGoogleService, type GoogleProvider } from '
 
 const config = readAppConfig();
 const lifetimes = readTokenLifetimes();
-console.warn('WARNING: fixed phone verification code is active; SMS delivery is disabled. Do not deploy.');
 // Diagnostics contain fixed labels only; no submitted values, secrets or provider responses.
 const registrationDiagnostic: RegistrationDiagnostic | undefined = config.nodeEnv !== 'production'
   ? (stage, detail) => console.warn(`Registration diagnostic: ${stage} / ${detail}`) : undefined;
@@ -70,8 +72,7 @@ const { pool } = createDatabase();
 const passwordAuth = await createPasswordAuth(pool, key, accessTokens, lifetimes);
 const avatarPhotos = createAvatarPhotos(pool, key);
 const authorization = createAuthorization(createPrincipalResolver(pool, accessTokens), config.nodeEnv === 'production', createAdminPermissionCheck(pool));
-// TODO: restore FarazSMS delivery and unpredictable OTPs before deployment.
-const sms = temporaryPhoneProvider;
+const sms = createFarazSmsProvider();
 const resendDiagnostic: ResendDiagnostic | undefined = config.nodeEnv !== 'production'
   ? (name, status, detail) => console.warn(`Resend diagnostic: ${name}${status === undefined ? '' : ` / HTTP ${status}`}${detail ? ` / ${detail}` : ''}`) : undefined;
 const email = createResendEmailProvider(process.env, undefined, resendDiagnostic);
@@ -81,7 +82,7 @@ const emailDiagnostic: EmailVerificationDiagnostic | undefined = config.nodeEnv 
 const emailVerification = createEmailVerification(pool, email, otpKey, key, emailDiagnostic);
 const pendingContacts = createPendingContactService(pool, email, sms, otpKey, key);
 const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDiagnostic);
-const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend };
+const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend, diagnostic: googleDiagnostic };
 const purgePending = () => {
   const now = new Date();
   void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(() => console.warn('Google pending registration cleanup failed.'));
@@ -89,6 +90,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { podcastOwner: createPodcastOwnerService(pool), podcastPublicMediaPool: pool, podcastList: createPodcastListService(pool), podcastUpload: createPodcastUploadService(pool, key), administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

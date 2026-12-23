@@ -3,10 +3,11 @@
 export const ADMIN_PERMISSIONS = [
   'users:read', 'teachers:read', 'courses:read', 'articles:read', 'podcasts:read',
   'website:read', 'media:read', 'tickets:read', 'roadmaps:read', 'reports:read',
+  'admins:read', 'access-audit:read',
   'users:contacts:read', 'orders:read', 'payments:read', 'wallets:read',
   'users:update', 'users:suspend', 'users:sessions:revoke', 'users:delete',
   'teachers:review', 'courses:update', 'courses:approve',
-  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve',
+  'articles:update', 'articles:approve', 'podcasts:update', 'podcasts:approve', 'podcasts:all:read', 'podcasts:delete',
   'website:update', 'media:manage', 'tickets:reply', 'notifications:send',
   'teacher-content:delegate'
 ] as const;

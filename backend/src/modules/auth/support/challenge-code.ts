@@ -23,7 +23,7 @@ export function generateChallengeCode(): string {
 export function digestChallengeCode(key: Buffer, binding: ChallengeBinding, code: string): string {
   if (key.length < 32 || !binding.challengeId || !binding.contactId || !/^\d{6}$/.test(code)) throw new Error('Invalid challenge input.');
   // A structured message provides unambiguous purpose, challenge and contact binding.
-  return createHmac('sha256', key).update(JSON.stringify(['metalearn-otp-v1', binding.challengeId, binding.contactId, binding.purpose, code]), 'utf8').digest('hex');
+  return createHmac('sha256', key).update(JSON.stringify(['metalearn-otp-v2', binding.challengeId, binding.contactId, binding.purpose, code]), 'utf8').digest('hex');
 }
 
 export function matchesChallengeCode(key: Buffer, binding: ChallengeBinding, code: string, expectedDigest: string): boolean {

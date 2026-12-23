@@ -26,3 +26,6 @@ async function adminWrite<T>(path: string, method:'PUT'|'DELETE', body: unknown)
 }
 export function adminPut<T>(path:string, body:unknown):Promise<T> { return adminWrite<T>(path, 'PUT', body); }
 export function adminDelete(path:string, body:unknown):Promise<void> { return adminWrite<void>(path, 'DELETE', body); }
+
+/** Returns the response for operations that can partially complete after committing. */
+export function adminDeleteResult<T>(path:string, body:unknown):Promise<{data:T}> { return adminWrite<{data:T}>(path, 'DELETE', body); }

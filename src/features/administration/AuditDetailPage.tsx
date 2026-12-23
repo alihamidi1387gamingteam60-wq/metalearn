@@ -10,6 +10,7 @@ import { auditDate, auditTitle, type AuditDetail } from './audit-format';
 function Changes({changes, fa}:{changes:unknown;fa:boolean}) {
   if (!changes || typeof changes!=='object' || Array.isArray(changes)) return <pre dir="ltr">{JSON.stringify(changes,null,2)}</pre>;
   const data=changes as Record<string,unknown>;
+  if (!Object.keys(data).length) return <p className="administration-muted">{fa?'جزئیات بیشتری ثبت نشده است.':'No additional details recorded.'}</p>;
   const permissionList=(value:unknown):value is string[] => Array.isArray(value) && value.every(item=>typeof item==='string');
   const known = Object.keys(data).every(key=>['before','after','permissions','from','to'].includes(key));
   if (!known || Object.entries(data).some(([key,value])=>['before','after','permissions'].includes(key)?!permissionList(value):typeof value!=='string') || ('before' in data)!==('after' in data)) return <pre dir="ltr">{JSON.stringify(changes,null,2)}</pre>;
@@ -26,10 +27,10 @@ function Changes({changes, fa}:{changes:unknown;fa:boolean}) {
   if (typeof data.to==='string') fields.push({key:'to',title:fa?'وضعیت جدید':'New status',value:status(data.to)});
   return <div className="audit-changes">{fields.map(field=><div key={field.key}><strong>{field.title}</strong>{Array.isArray(field.value) ? field.value.length ? <ul>{field.value.map(p=><li key={p}>{fa?labelPermission(p):p}</li>)}</ul> : <p>{fa?'هیچ مجوزی':'No permissions'}</p> : <p>{field.value}</p>}</div>)}</div>;
 }
-export function AuditDetailPage({id}:{id:string}) {
+export function AuditDetailPage({id,staff=false}:{id:string;staff?:boolean}) {
   const {language}=useLocale(),fa=language==='fa';
   const [event,setEvent]=useState<AuditDetail|null>(null),[state,setState]=useState<'loading'|'error'|'missing'|'ready'>('loading'),[retry,setRetry]=useState(0);
-  useEffect(()=>{let active=true;accessGet<{data:AuditDetail}>(`audit/${encodeURIComponent(id)}`).then(result=>{if(active){setEvent(result.data);setState('ready')}}).catch(error=>{if(active)setState(error instanceof AuthApiError&&error.status===404?'missing':'error')});return()=>{active=false}},[id,retry]);
+  useEffect(()=>{let active=true;accessGet<{data:AuditDetail}>(`${staff ? 'staff/' : ''}audit/${encodeURIComponent(id)}`).then(result=>{if(active){setEvent(result.data);setState('ready')}}).catch(error=>{if(active)setState(error instanceof AuthApiError&&error.status===404?'missing':'error')});return()=>{active=false}},[id,retry,staff]);
   return <div className="administration"><section className="administration-card admin-card-rings audit-detail" dir={fa?'rtl':'ltr'}>
     <div className="admin-permission-head"><h2>{fa?'جزئیات گزارش':'Report details'}{state==='ready' && event && <> <span aria-hidden="true">-</span> {auditTitle(event.action,fa)}</>}</h2><Link href="/admin/audit" className="admin-detail-back">{fa?'بازگشت به گزارش‌ها':'Back to reports'}</Link></div>
     {state!=='ready'||!event ? <div className="administration-state" role={state==='loading'?'status':'alert'}>{state==='loading'?(fa?'در حال دریافت گزارش…':'Loading report…'):state==='missing'?(fa?'گزارش پیدا نشد.':'Report not found.'):<>{fa?'دریافت گزارش ممکن نشد.':'Could not load report.'} <button onClick={()=>{setState('loading');setRetry(n=>n+1)}}>{fa?'تلاش دوباره':'Retry'}</button></>}</div> : <>

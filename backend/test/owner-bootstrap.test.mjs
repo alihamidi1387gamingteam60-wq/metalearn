@@ -58,8 +58,8 @@ test('failed Gmail verification does not promote and duplicate owner insertion r
   const a = setup(); a.opts.askCode = async () => 'bad'; await assert.rejects(bootstrapOwner(a.opts)); assert.equal(a.calls.some(x => x.startsWith('INSERT INTO platform_owner')), false);
   const b = setup({ failInsert: true }); await assert.rejects(bootstrapOwner(b.opts)); assert.deepEqual(b.calls.slice(-2), ['rollback', 'release']);
 });
-test('phone selection uses the existing temporary verification path and requires both contacts', async () => {
-  const { opts, delivered } = setup(); opts.identifier = '09121234567'; opts.askCode = async () => '12345';
+test('phone selection sends a code and requires both contacts', async () => {
+  const { opts, delivered } = setup(); opts.identifier = '09121234567';
   await bootstrapOwner(opts); assert.equal(delivered[0].to, phoneValue);
 });
 test('contact changes before promotion roll back', async () => {

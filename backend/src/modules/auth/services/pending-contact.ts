@@ -1,4 +1,3 @@
-import { TEMPORARY_PHONE_DELIVERY_CODE, TEMPORARY_PHONE_ACCEPTED_CODE } from '../support/temporary-phone.js';
 import { randomUUID } from 'node:crypto';
 import { requiredEmailSchema } from '../validators/email-address-validators.js';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
@@ -29,14 +28,14 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
     async start(user, session, type, input, ip) {
       const value = normalized(type, input); if (!value) throw new Error('Invalid contact.');
       const now = new Date();
-      if (type === 'email') {
+      {
         const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-ip', identifier: ip, max: 20, windowMs: 900000, now });
         const userOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-user', identifier: user, max: 5, windowMs: 900000, now });
         const addressOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-add-contact', identifier: value, max: 5, windowMs: 3600000, now });
         if (!ipOk || !userOk || !addressOk) return 'limited';
       }
-      const id = randomUUID(), code = type === 'email' ? generateChallengeCode() : TEMPORARY_PHONE_DELIVERY_CODE;
-      const digest = digestChallengeCode(otpKey, { challengeId: id, contactId: type === 'email' ? `${id}:${session}` : id, purpose: type === 'email' ? 'email_verification' : 'phone_verification' }, code);
+      const id = randomUUID(), code = generateChallengeCode();
+      const digest = digestChallengeCode(otpKey, { challengeId: id, contactId: `${id}:${session}`, purpose: type === 'email' ? 'email_verification' : 'phone_verification' }, code);
       const connection = await pool.getConnection(); let deliver = false;
       try {
         await connection.beginTransaction();
@@ -61,18 +60,16 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
       if (deliver) {
         try { if (type === 'email') await email.sendVerificationCode(value, code); else await sms.sendVerificationCode(value, code); }
         catch {
-          if (type === 'email') {
-            // Only invalidate this request; never erase a newer concurrent challenge.
-            await pool.execute('DELETE FROM pending_contacts WHERE id = ? AND user_id = ?', [id, user]);
-            return 'delivery_failed';
-          }
+          // Only invalidate this request; never erase a newer concurrent challenge.
+          await pool.execute('DELETE FROM pending_contacts WHERE id = ? AND user_id = ?', [id, user]);
+          return 'delivery_failed';
         }
       }
       return 'accepted';
     },
     async verify(user, type, code, ip, session) {
       const now = new Date();
-      if (type === 'email') {
+      {
         const ipOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-verify-ip', identifier: ip, max: 50, windowMs: 900000, now });
         const userOk = await consumeRateLimit({ pool, key: rateKey, scope: 'email-verify-user', identifier: user, max: 10, windowMs: 900000, now });
         if (!ipOk || !userOk) return false;
@@ -81,7 +78,7 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
       try {
         await connection.beginTransaction();
         try {
-          if (type === 'email') {
+          {
             // Recheck and lock the current session at the point of the write.
             const [sessions] = await connection.execute<Session[]>("SELECT s.user_id FROM auth_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.status = 'active' AND s.expires_at > ? AND u.account_status = 'active' FOR UPDATE", [session, now]);
             if (!sessions[0] || sessions[0].user_id !== user) { await connection.rollback(); return false; }
@@ -89,9 +86,9 @@ export function createPendingContactService(pool: Pool, email: EmailProvider, sm
           const [rows] = await connection.execute<Pending[]>("SELECT p.id, p.value, p.normalized_value, p.code_digest, p.expires_at, p.attempts_count FROM pending_contacts p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.type = ? AND u.account_status = 'active' FOR UPDATE", [user, type]);
           const pending = rows[0];
           if (!pending || pending.expires_at.getTime() <= now.getTime()) { await connection.rollback(); return false; }
-          const valid = type === 'phone' ? code === TEMPORARY_PHONE_ACCEPTED_CODE : pending.attempts_count < 5 && matchesChallengeCode(otpKey, { challengeId: pending.id, contactId: `${pending.id}:${session}`, purpose: 'email_verification' }, code, pending.code_digest.toString('utf8'));
+          const valid = pending.attempts_count < 5 && matchesChallengeCode(otpKey, { challengeId: pending.id, contactId: `${pending.id}:${session}`, purpose: type === 'email' ? 'email_verification' : 'phone_verification' }, code, pending.code_digest.toString('utf8'));
           if (!valid) {
-            if (type === 'email') await connection.execute('UPDATE pending_contacts SET attempts_count = attempts_count + 1 WHERE id = ?', [pending.id]);
+            await connection.execute('UPDATE pending_contacts SET attempts_count = attempts_count + 1 WHERE id = ?', [pending.id]);
             await connection.commit(); return false;
           }
           const [existing] = await connection.execute<Existing[]>('SELECT id, normalized_value, verified_at FROM user_contacts WHERE user_id = ? AND type = ? FOR UPDATE', [user, type]);

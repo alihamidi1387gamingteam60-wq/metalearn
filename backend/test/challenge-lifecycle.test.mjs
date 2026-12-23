@@ -34,16 +34,17 @@ test('expired or mismatched context never invokes success', async () => {
   assert.equal(row.attemptsCount, 0);
 });
 
-test('temporary fixed phone code accepts older exhausted and expired phone challenges only once', async () => {
+test('expired and exhausted challenges are rejected', async () => {
   const { row, run } = fixture();
-  row.codeDigest = digestChallengeCode(key, binding, '654321');
-  row.attemptsCount = 9;
-  row.expiresAt = new Date(now.getTime() - 1000);
-  assert.deepEqual(await run({ code: '12345', acceptFixedPhoneCode: true }), { ok: true, value: 'verified' });
-  assert.deepEqual(await run({ code: '12345', acceptFixedPhoneCode: true }), { ok: false });
+  row.attemptsCount = row.maxAttempts;
+  assert.deepEqual(await run(), { ok: false });
+  row.attemptsCount = 0; row.expiresAt = new Date(now.getTime() - 1);
+  assert.deepEqual(await run(), { ok: false });
 });
-test('fixed phone code does not bypass email challenge validation', async () => {
+
+test('previous challenge digest versions cannot validate after the provider transition', async () => {
+  const { createHmac } = await import('node:crypto');
   const { row, run } = fixture();
-  row.purpose = 'email_verification';
-  assert.deepEqual(await run({ purpose: 'email_verification', code: '12345', acceptFixedPhoneCode: true }), { ok: false });
+  row.codeDigest = createHmac('sha256', key).update(JSON.stringify(['metalearn-otp-v1', binding.challengeId, binding.contactId, binding.purpose, '012345']), 'utf8').digest('hex');
+  assert.deepEqual(await run(), { ok: false });
 });

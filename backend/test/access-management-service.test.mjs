@@ -99,3 +99,27 @@ test('audit list is paged and minimal; owner-only detail fetches changes indepen
   const detail=await access.auditDetail(actor,sessionId);assert.deepEqual(detail.changes,{from:'active',to:'suspended'});assert.equal(detail.actorName,'مالک');assert.equal(detail.targetName,'کاربر');assert.match(detailSql,/WHERE a\.id=\?/);
   found=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'NOT_FOUND'});active=false;await assert.rejects(access.auditDetail(actor,sessionId),{code:'UNAUTHORIZED'});
 });
+
+test('staff roster and audit transaction recheck grants, active session and privileged scope', async () => {
+  let grants = new Set(['admins:read','access-audit:read']), validSession=true, ownerExists=true, lastSql='', lastArgs=[], dataQueries=0;
+  const other='44444444-4444-4444-8444-444444444444';
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},
+    async execute(sql,args){
+      if(sql.startsWith('SELECT user_id AS id FROM platform_owner')) return [ownerExists?[{id:owner}]:[]];
+      if(sql.includes('JOIN admin_permission_grants g')) { assert.match(sql,/s\.status='active'/);assert.match(sql,/account_status='active'/);assert.match(sql,/FOR UPDATE/);return [validSession&&grants.has(args[1])?[{id:target}]:[]]; }
+      if(sql.includes('FROM admin_access a JOIN users')) {dataQueries++;lastSql=sql;lastArgs=args;return [args[0] === other ? [{id:other,display_name:'Other',appointed_at:'2026-01-01T00:00:00.000000'}] : []];}
+      if(sql.includes('FROM access_audit a JOIN users')){dataQueries++;return [[{id:sessionId,actorName:'Owner',targetName:'Admin',changes:'{"permissions":["users:read"]}',reason:null}]];}
+      throw Error(`unexpected ${sql}`);
+    },
+    async query(sql,args){lastSql=sql;lastArgs=args;dataQueries++;if(sql.includes('FROM admin_access a'))return [[{id:other,display_name:'Other'}]];return [[]];}
+  };
+  const access=createAccessManagement({async getConnection(){return conn}}), staff={userId:target,sessionId};
+  const result=await access.staffList(staff,7,null);
+  assert.match(lastSql,/NOT EXISTS \(SELECT 1 FROM platform_owner/);assert.match(lastSql,/u\.id<>\?/);assert.doesNotMatch(lastSql,/permission_count|contacts|email|phone/);assert.deepEqual(lastArgs,[target,null,null,8]);
+  assert.deepEqual(result.items,[{userId:other,displayName:'Other'}]);
+  const detail=await access.staffDetail(staff,other);assert.equal(detail.displayName,'Other');assert.deepEqual(lastArgs,[other,target]);assert.match(lastSql,/NOT EXISTS/);assert.doesNotMatch(lastSql,/permission_count|contacts|email|phone/);
+  await assert.rejects(access.staffDetail(staff,owner),{code:'NOT_FOUND'});await assert.rejects(access.staffDetail(staff,target),{code:'NOT_FOUND'});
+  assert.deepEqual((await access.audit(staff,7,null,true)).items,[]); const report=await access.auditDetail(staff,sessionId,true);assert.equal(report.actorName,'Owner');
+  grants.delete('access-audit:read');const before=dataQueries;await assert.rejects(access.audit(staff,7,null,true),{code:'UNAUTHORIZED'});await assert.rejects(access.auditDetail(staff,sessionId,true),{code:'UNAUTHORIZED'});assert.equal(dataQueries,before);
+  validSession=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});validSession=true;ownerExists=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});
+});

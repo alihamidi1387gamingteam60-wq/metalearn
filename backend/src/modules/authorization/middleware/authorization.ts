@@ -41,10 +41,20 @@ export function principalFrom(res: Response): Principal {
   if (!principal) throw new Error('Authenticated principal missing.');
   return principal;
 }
-export interface Authorization { require(permission: Permission): RequestHandler; requireOwner(): RequestHandler; requireAdmin(permission: AdminPermission): RequestHandler; }
+export interface Authorization { requireAuthenticated(): RequestHandler; require(permission: Permission): RequestHandler; requireOwner(): RequestHandler; requireAdmin(permission: AdminPermission): RequestHandler; }
 export function createAuthorization(resolve: PrincipalResolver, secure: boolean, checkAdmin?: (userId: string, permission: AdminPermission) => Promise<boolean>): Authorization {
   const cookieName = secure ? '__Host-metalearn-access' : 'metalearn-access';
   return {
+    requireAuthenticated() {
+      return async (req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        const token = typeof req.cookies?.[cookieName] === 'string' ? req.cookies[cookieName] as string : '';
+        const principal = await resolve(token);
+        if (!principal) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Invalid session.' } });
+        res.locals.principal = principal;
+        return next();
+      };
+    },
     requireAdmin(permission) {
       if (!isAdminPermission(permission)) throw new Error('Unknown admin permission.');
       return async (req, res, next) => {

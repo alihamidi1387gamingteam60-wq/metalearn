@@ -30,8 +30,8 @@ export interface PhoneOtpStepProps {
 export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext = 'verification', submitLabel, onVerified, onChangePhone, onVerifyCode, onResendCode }: PhoneOtpStepProps) {
   const { language } = useLocale();
   const phoneCode = contactType === 'phone';
-  const codeLength = phoneCode ? 5 : OTP_LENGTH;
-  const codeLabel = phoneCode ? (language === 'fa' ? 'کد تایید ۵ رقمی' : '5-digit verification code') : AUTH_TEXT.otp.label[language];
+  const codeLength = OTP_LENGTH;
+  const codeLabel = AUTH_TEXT.otp.label[language];
   const [code, setCode] = useState('');
   const [error, setError] = useState<Localized | null>(null);
   const [edited, setEdited] = useState(false);
@@ -190,10 +190,10 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
             />
           ))}
         </div>
-        <p className="auth-hint">{phoneCode ? (language === 'fa' ? 'در حال حاضر پیامکی ارسال نمی‌شود.' : 'No SMS is currently sent.') : AUTH_TEXT.otp.pasteHint[language]}</p>
+        <p className="auth-hint">{AUTH_TEXT.otp.pasteHint[language]}</p>
         {error || (edited && !canSubmit) ? (
           <p className="auth-field__error" id="otp-error" role="alert">
-            {error?.[language] || (phoneCode ? (language === 'fa' ? 'کد ۵ رقمی را کامل وارد کنید.' : 'Enter the 5-digit code.') : AUTH_TEXT.errors.otpIncomplete[language])}
+            {error?.[language] || AUTH_TEXT.errors.otpIncomplete[language]}
           </p>
         ) : null}
       </div>
@@ -211,7 +211,7 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
         <div className="auth-banner auth-banner--accent" role="status">
           <div className="auth-banner__head">
             <Icon name="check" />
-            <span>{phoneCode ? (language === 'fa' ? 'پیامکی ارسال نشد.' : 'No SMS was sent.') : (language === 'fa' ? 'درخواست ارسال مجدد ثبت شد. ایمیل خود را بررسی کنید.' : 'Resend requested. Check your email.')}</span>
+            <span>{phoneCode ? (language === 'fa' ? 'درخواست ارسال مجدد ثبت شد. پیامک خود را بررسی کنید.' : 'Resend requested. Check your messages.') : (language === 'fa' ? 'درخواست ارسال مجدد ثبت شد. ایمیل خود را بررسی کنید.' : 'Resend requested. Check your email.')}</span>
           </div>
         </div>
       ) : null}

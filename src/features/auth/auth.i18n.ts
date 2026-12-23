@@ -51,7 +51,7 @@ export const AUTH_TEXT = {
     subtitle: { fa: 'اطلاعات مورد نیاز را وارد کنید.', en: 'Enter the required details.' },
     submit: { fa: 'ادامه و دریافت کد تایید', en: 'Continue to phone verification' },
     verifyTitle: { fa: 'تایید شماره موبایل', en: 'Verify phone number' },
-    verifySubtitle: { fa: 'کد ثابت ۵ رقمی را وارد کنید؛ پیامکی ارسال نمی‌شود.', en: 'Enter the fixed 5-digit code; no SMS is sent.' },
+    verifySubtitle: { fa: 'کد ۶ رقمی ارسال‌شده را وارد کنید.', en: 'Enter the 6-digit code sent to you.' },
     doneTitle: { fa: 'ثبت‌نام با موفقیت تکمیل شد', en: 'Registration complete' },
     doneBody: { fa: 'ثبت‌نام انجام شد و وارد حساب شدید.', en: 'Registration is complete and you are signed in.' },
     emailPendingTitle: { fa: 'تایید ایمیل در انتظار است', en: 'Email verification pending' },

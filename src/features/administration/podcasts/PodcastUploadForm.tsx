@@ -1,0 +1,120 @@
+'use client';
+import {useEffect,useRef,useState, type ChangeEvent, type KeyboardEvent} from 'react';
+import {useLocale} from '@/hooks/use-locale';
+import {useRouter} from 'next/navigation';
+import {showToast} from '@/components/ui/toast/toast';
+import {uploadPodcast,stagePodcastAudio,discardPodcastAudio} from './podcast-upload-api';
+import {PodcastSubmitDialog} from './PodcastSubmitDialog';
+import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker';
+
+const AUDIO_LIMIT=100*1024*1024;
+const COVER_LIMIT=10*1024*1024;
+const extension=(name:string)=>name.split('.').pop()?.toLowerCase()??'';
+const normalizeTag=(value:string)=>value.normalize('NFKC').trimStart().replace(/^#\s+/u,'#').replace(/\s+/gu,'_');
+const sizeText=(bytes:number,fa:boolean)=>`${new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(bytes/1024/1024)} ${fa?'مگابایت':'MB'}`;
+
+export function PodcastUploadForm({owner,onSubmitted}:{owner:boolean;onSubmitted:()=>void}) {
+  const {language}=useLocale(),fa=language==='fa';const router=useRouter();
+  const [fileRevision,setFileRevision]=useState(0);
+  const progressRef=useRef<HTMLDivElement>(null),audioInput=useRef<HTMLInputElement>(null),uploadLock=useRef(false);
+  const [outcome,setOutcome]=useState<'idle'|'success'|'error'>('idle');
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState<number|null>(null),[uploaded,setUploaded]=useState(false),[submitError,setSubmitError]=useState('');
+  const [audio,setAudio]=useState<File|null>(null),[cover,setCover]=useState<File|null>(null);
+  const [staged,setStaged]=useState<string|null>(null),[staging,setStaging]=useState(false);
+  const stagedRef=useRef<string|null>(null),stageController=useRef<AbortController|null>(null),stageSequence=useRef(0);
+  useEffect(()=>{function abandon(){++stageSequence.current;stageController.current?.abort();if(stagedRef.current){void discardPodcastAudio(stagedRef.current);stagedRef.current=null}}function pagehide(){abandon()}function pageshow(event:PageTransitionEvent){if(event.persisted){setAudio(null);setStaged(null);setStaging(false);setOutcome('idle');setProgress(null);setFileRevision(v=>v+1)}}window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);return()=>{window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);abandon()}},[]);
+  const [coverPreview,setCoverPreview]=useState<string|null>(null);
+  const previewRef=useRef<string|null>(null);
+  useEffect(()=>()=>{if(previewRef.current)URL.revokeObjectURL(previewRef.current)},[]);
+  function clearCoverPreview(){if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=null;setCoverPreview(null)}
+  const [audioError,setAudioError]=useState(''),[coverError,setCoverError]=useState('');
+  const [title,setTitle]=useState(''),[description,setDescription]=useState('');
+  const [related,setRelated]=useState<RelatedPodcast[]>([]);
+  const [pickerOpen,setPickerOpen]=useState(false);
+  const [tagInput,setTagInput]=useState(''),[tags,setTags]=useState<string[]>([]),[tagError,setTagError]=useState('');
+  function selectFile(event:ChangeEvent<HTMLInputElement>,kind:'audio'|'cover') {
+    const file=event.target.files?.[0]??null;
+    const setFile=kind==='audio'?setAudio:setCover, setError=kind==='audio'?setAudioError:setCoverError;
+    if(kind==='cover')clearCoverPreview();
+    else {++stageSequence.current;stageController.current?.abort();stageController.current=null;if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null);setStaging(false)}
+    setFile(null);setError('');if(kind==='audio'){setOutcome('idle');setProgress(null);setUploaded(false)}
+    if(!file)return;
+    const valid=kind==='audio'?['mp3','m4a']:['jpg','jpeg','png','webp'];
+    if(kind==='cover' ? !['image/jpeg','image/png','image/webp'].includes(file.type) : !valid.includes(extension(file.name))) {
+      setError(kind==='audio'?(fa?'فقط فایل MP3 یا M4A انتخاب کن.':'Choose an MP3 or M4A file.'):(fa?'فقط تصویر JPG، PNG یا WebP انتخاب کن.':'Choose a JPG, PNG or WebP image.'));
+      event.target.value='';return;
+    }
+    if(file.size===0||file.size>(kind==='audio'?AUDIO_LIMIT:COVER_LIMIT)) {
+      setError(kind==='audio'?(fa?'حجم فایل صوتی باید بیشتر از صفر و حداکثر ۱۰۰ مگابایت باشد.':'Audio must be non-empty and at most 100 MiB.'):(fa?'حجم تصویر باید بیشتر از صفر و حداکثر ۱۰ مگابایت باشد.':'Cover must be non-empty and at most 10 MiB.'));
+      event.target.value='';return;
+    }
+    setFile(file);if(kind==='audio'){const controller=new AbortController(),sequence=stageSequence.current;stageController.current=controller;setStaging(true);setProgress(0);setUploaded(false);void stagePodcastAudio(file,controller.signal,value=>{if(sequence===stageSequence.current)setProgress(value)},()=>{if(sequence===stageSequence.current)setUploaded(true)}).then(id=>{if(sequence!==stageSequence.current){void discardPodcastAudio(id);return}stagedRef.current=id;setStaged(id);setOutcome('success')}).catch(()=>{if(sequence===stageSequence.current){if(audioInput.current)audioInput.current.value='';setAudioError(fa?'آپلود صوت انجام نشد؛ دوباره فایل را انتخاب کن.':'Audio upload failed; select the file again.');setOutcome('error')}}).finally(()=>{if(sequence===stageSequence.current)setStaging(false)})}if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
+  }
+  function addTag() {
+    const tag=normalizeTag(tagInput);
+    if(tags.length>=30){setTagError(fa?'حداکثر ۳۰ تگ می‌توانی اضافه کنی.':'You can add at most 30 tags.');return;}
+    if(!tag.startsWith('#')){setTagError(fa?'تگ باید با # شروع شود.':'A tag must start with #.');return;}
+    if(!tag.slice(1).trim()){setTagError(fa?'بعد از # نام تگ را بنویس.':'Enter a tag name after #.');return;}
+    if(tag.length>80){setTagError(fa?'تگ نباید بیشتر از ۸۰ نویسه باشد.':'Tags must be at most 80 characters.');return;}
+    if(tags.some(existing=>existing.toLocaleLowerCase()===tag.toLocaleLowerCase())){setTagError(fa?'این تگ قبلاً اضافه شده است.':'This tag is already added.');return;}
+    setTags(previous=>[...previous,tag]);setTagInput('');setTagError('');
+  }
+  function tagKeyDown(event:KeyboardEvent<HTMLInputElement>) {
+    if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();addTag();}
+  }
+  function removeTag(tag:string){setTags(previous=>previous.filter(item=>item!==tag));}
+  const valid=!!audio&&!!staged&&!staging&&!!cover&&!!title.trim()&&!!description.trim()&&tags.length>0&&!tagInput.trim();
+  async function submit() {
+    if(!valid||!staged||!cover||uploadLock.current)return;
+    uploadLock.current=true;setConfirm(false);setBusy(true);setSubmitError('');
+    if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>progressRef.current?.scrollIntoView?.({block:'center'}));
+    try {
+      const result=await uploadPodcast({stagedAudio:staged,cover,title:title.trim(),description:description.trim(),tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی'});stagedRef.current=null;setStaged(null);
+      setOutcome('success');showToast(result.status==='published'?{fa:'پادکست منتشر شد.',en:'Podcast published.'}:{fa:'پادکست برای بررسی ارسال شد.',en:'Podcast submitted for review.'},'success');
+      if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);clearCoverPreview();setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
+    } catch {if(audioInput.current)audioInput.current.value='';if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null);setOutcome('error');setSubmitError(fa?'ثبت ناموفق بود یا پاسخ سرور دریافت نشد. ابتدا فهرست پادکست‌ها را بررسی کن؛ سپس برای تلاش دوباره فایل صوتی را انتخاب کن.':'Submission failed or the response was lost. Check the podcast list, then select the audio again before retrying.');}
+    finally {uploadLock.current=false;setBusy(false)}
+  }
+  return <div className="podcast-upload-form">
+    <fieldset className="podcast-upload-fields" disabled={busy} aria-busy={busy}>
+    <div className="podcast-upload-files">
+      <section className="podcast-upload-box" aria-labelledby="podcast-audio-label">
+        <div className="podcast-upload-box__heading"><span className="podcast-upload-icon" aria-hidden="true">♫</span><div><h3 id="podcast-audio-label">{fa?'فایل صوتی':'Audio file'}</h3><p>{fa?'فایل اصلی پادکست را انتخاب کن.':'Choose the podcast audio file.'}</p></div></div>
+        <label className="podcast-file-picker"><input ref={audioInput} key={`audio-${fileRevision}`} type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4" onChange={event=>selectFile(event,'audio')} aria-describedby="podcast-audio-hint podcast-audio-error" /><span>{audio?(fa?'تغییر فایل صوتی':'Change audio file'):(fa?'انتخاب فایل صوتی':'Choose audio file')}</span></label>
+        <p id="podcast-audio-hint" className="podcast-upload-hint">MP3, M4A · {fa?'حداکثر ۱۰۰ مگابایت':'Maximum 100 MiB'}</p>
+        {audio&&<p className="podcast-file-name" dir="auto">{audio.name} <small>· {sizeText(audio.size,fa)}</small></p>}
+        <p id="podcast-audio-error" className="podcast-input-error" role="alert">{audioError}</p>
+        <div ref={progressRef} className="podcast-progress"><div><span>{uploaded&&staging?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress')}</span><strong>{staging?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):outcome==='success'?(fa?'ارسال موفق':'Sent successfully'):outcome==='error'?(fa?'ارسال ناموفق یا نامشخص':'Failed or uncertain'):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={staging?(progress??undefined):outcome==='success'?100:outcome==='error'?(progress??0):0} aria-label={fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress'} /></div>
+      </section>
+      <section className="podcast-upload-box podcast-upload-box--cover" aria-labelledby="podcast-cover-label">
+        <div className="podcast-upload-box__heading"><span className="podcast-upload-icon podcast-upload-cover-preview" aria-hidden="true">{cover&&coverPreview?
+          // Blob URLs are local previews, not optimizable network images.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={coverPreview} alt="" />:'▧'}</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.'}</p></div></div>
+        <label className="podcast-file-picker"><input key={`cover-${fileRevision}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>selectFile(event,'cover')} aria-describedby="podcast-cover-hint podcast-cover-error" /><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
+        <p id="podcast-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت':'Maximum 10 MiB'}</p>
+        {cover&&<p className="podcast-file-name" dir="auto">{cover.name} <small>· {sizeText(cover.size,fa)}</small></p>}
+        <p id="podcast-cover-error" className="podcast-input-error" role="alert">{coverError}</p>
+      </section>
+    </div>
+    <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'اطلاعات پادکست':'Podcast details'}</h3><p>{fa?'عنوان و توضیحاتی بنویس که به شنونده در شناخت پادکست کمک کند.':'Add a title and description for listeners.'}</p></div>
+      <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={200} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /></label>
+      <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /></label>
+    </section>
+    <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ را با # شروع کن؛ فاصلهٔ بین کلمات به _ تبدیل می‌شود.':'Start with #; spaces between words become underscores.'}</p></div>
+      <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={81} onChange={event=>{setTagInput((event.nativeEvent as InputEvent).isComposing?event.target.value:normalizeTag(event.target.value));setTagError('')}} onCompositionEnd={event=>setTagInput(normalizeTag(event.currentTarget.value))} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً #برنامه_نویسی':'For example #technology'} aria-label={fa?'تگ جدید':'New tag'} aria-invalid={!!tagError} aria-describedby="podcast-tag-error" /><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
+      <p id="podcast-tag-error" className="podcast-input-error" role="alert">{tagError}</p>
+      {tags.length>0&&<div className="podcast-tag-list" aria-label={fa?'تگ‌های افزوده‌شده':'Added tags'}>{tags.map(tag=><span className="podcast-tag" key={tag} onDoubleClick={()=>removeTag(tag)}><bdi>{tag}</bdi><button type="button" aria-label={fa?`حذف تگ ${tag}`:`Remove tag ${tag}`} onClick={event=>{event.stopPropagation();removeTag(tag)}}>×</button></span>)}</div>}
+    </section>
+    <section className="podcast-form-section podcast-related"><div className="podcast-form-heading"><h3>{fa?'پادکست‌های مرتبط':'Related podcasts'}</h3><p>{fa?'حداکثر چهار پادکست منتشرشده را انتخاب کن.':'Select up to four published podcasts.'}</p></div>
+      <button type="button" className="podcast-related-trigger" onClick={()=>setPickerOpen(true)}><span>{fa?'انتخاب پادکست‌های مرتبط':'Choose related podcasts'}</span><strong>{new Intl.NumberFormat(fa?'fa-IR':'en-US').format(related.length)} / {fa?'۴':'4'}</strong></button>
+      {related.length>0&&<div className="podcast-related-selected">{related.map(item=><span className="podcast-tag" key={item.id}><bdi>{item.title}</bdi><button type="button" aria-label={fa?`حذف ${item.title}`:`Remove ${item.title}`} onClick={()=>setRelated(old=>old.filter(entry=>entry.id!==item.id))}>×</button></span>)}</div>}
+    </section>
+    {pickerOpen&&<RelatedPodcastPicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{setRelated(items);setPickerOpen(false)}} />}
+    {!owner&&<div className="podcast-notice" role="status">{fa?'عملیات بررسی هنوز فعال نیست؛ پادکست ارسالی تا فعال‌شدن آن در انتظار می‌ماند.':'Review actions are not available yet; submissions will remain pending.'}</div>}
+    {submitError&&<p className="podcast-input-error" role="alert">{submitError}</p>}
+    <div className="podcast-form-footer"><p>{tagInput.trim()?(fa?'تگ نوشته‌شده را اضافه یا پاک کن.':'Add or clear the unfinished tag.'):(fa?'فایل صوتی، کاور، عنوان، توضیحات و حداقل یک تگ الزامی است؛ پادکست‌های مرتبط اختیاری‌اند.':'Audio, cover, title, description and at least one tag are required; related podcasts are optional.')}</p><button type="button" disabled={busy||!valid} onClick={()=>{if(valid)setConfirm(true)}}>{owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
+    </fieldset>
+    {confirm&&<PodcastSubmitDialog owner={owner} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()} />}
+  </div>;
+}

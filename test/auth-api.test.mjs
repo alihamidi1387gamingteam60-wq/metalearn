@@ -103,11 +103,17 @@ test('independent tabs serialize rotation and re-check the shared access cookie'
 
 test('browser without Web Locks fails closed instead of racing rotations', async () => {
   const original = globalThis.fetch; const calls = [];
+  const originalLocks = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+  Object.defineProperty(globalThis.navigator, 'locks', { configurable: true, value: undefined });
   try {
     globalThis.fetch = async url => { calls.push(url); return new Response('', { status: 401 }); };
     assert.equal(await currentUser(), null);
     assert.equal(calls.includes('/api/v1/auth/refresh'), false);
-  } finally { globalThis.fetch = original; }
+  } finally {
+    globalThis.fetch = original;
+    if (originalLocks) Object.defineProperty(globalThis.navigator, 'locks', originalLocks);
+    else delete globalThis.navigator.locks;
+  }
 });
 
 test('a live browser schedules renewal when access lifetime elapses', async () => {

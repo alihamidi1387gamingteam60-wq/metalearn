@@ -10,7 +10,22 @@ Next.js App Router + React + TypeScript + Tailwind CSS foundation for the portfo
 - `npm run lint` — run ESLint.
 - `npm run typecheck` — run TypeScript without emitting files.
 
-Node.js 20.9+ is required.
+Both frontend and backend use the same Node.js version: Node **22.22.2 or newer within 22.x**, **24.15.0 or newer within 24.x**, or **26.x and newer**. For a matching local setup, `.nvmrc` selects 22.22.2. After switching Node versions, stop running servers and reinstall both sets of dependencies using their lockfiles:
+
+```sh
+node --version
+npm ci
+npm ci --prefix backend
+npm run lint
+npm run typecheck
+node --test test/*.test.mjs
+npm test --prefix backend
+npm run build
+npm audit
+npm audit --prefix backend
+```
+
+`npm ci` replaces `node_modules` but does not modify `.env` files or the database. Do not run database migrations merely to update Node or install dependencies.
 
 ## Structure
 

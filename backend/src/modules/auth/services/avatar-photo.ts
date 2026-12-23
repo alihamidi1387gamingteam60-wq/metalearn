@@ -28,7 +28,12 @@ export interface AvatarPhotos {
 
 /** Decode only JPEG/PNG/WebP, bound expansion, apply orientation and discard metadata. */
 export async function processAvatar(buffer: Buffer): Promise<Buffer> {
-  if (!buffer.length || buffer.length > MAX_PHOTO_BYTES)
+  return processImage(buffer, MAX_PHOTO_BYTES);
+}
+
+/** Shared image processing; callers must supply their own upload size limit. */
+export async function processImage(buffer: Buffer, maxBytes: number): Promise<Buffer> {
+  if (!buffer.length || buffer.length > maxBytes)
     throw new InvalidPhotoError('Invalid image size');
   const signature =
     buffer.length >= 12 &&

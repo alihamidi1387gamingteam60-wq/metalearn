@@ -6,7 +6,7 @@ export const requestSchema = Joi.object({
 }).unknown(false);
 export const verifySchema = Joi.object({
   code: Joi.string()
-    .pattern(/^(?:12345|\d{6})$/)
+    .pattern(/^\d{6}$/)
     .required()
 }).unknown(false);
 export const resetSchema = Joi.object({ newPassword: Joi.string().min(15).max(512).required() }).unknown(

@@ -1,7 +1,7 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 
 export type StaffActor = { userId:string; sessionId:string };
-type StaffAction = 'users:read' | 'users:contacts:read' | 'wallets:read' | 'users:suspend' | 'users:delete';
+type StaffAction = 'users:read' | 'users:contacts:read' | 'wallets:read' | 'users:suspend' | 'users:delete' | 'users:sessions:revoke';
 
 /** Caller owns a transaction. Serialize against owner-managed role/grant changes, then
  * lock and revalidate the actor, session, grant and target before a sensitive write. */

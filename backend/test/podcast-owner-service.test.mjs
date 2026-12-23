@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
+const audio='11111111-1111-4111-8111-111111111111',cover='22222222-2222-4222-8222-222222222222',actor={userId:'owner',sessionId:'session'};
+function fixture({allowed=true,shared=false,uncertain=false}={}) {
+  const events=[];const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit');if(uncertain)throw Error('lost')},async rollback(){events.push('rollback')},release(){events.push('release')},async execute(sql,args){events.push(sql);
+    if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+    if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
+    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status:'published'}]];
+    if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
+    if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
+    if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
+    if(sql.startsWith('SELECT p.id,r.title'))return [[]];
+    if(sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql)
+  }};return {events,pool:{async getConnection(){return conn},async execute(sql){events.push(sql);return [shared&&sql.includes('cover_key')?[{id:'shared'}]:[]]}}};
+}
+test('owner deletion removes references transactionally, cleans unshared files and preserves shared files',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'owner-podcast-'));try{await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');await writeFile(join(dir,'covers',`${cover}.webp`),'cover');
+    const f=fixture({shared:true}),service=createPodcastOwnerService(f.pool,dir);assert.deepEqual(await service.remove(actor,'id','Title'),{cleanupComplete:true});
+    assert.ok(f.events.some(q=>q.startsWith('DELETE FROM podcast_related WHERE podcast_id=? OR related_podcast_id=?')));assert.ok(f.events.some(q=>q.startsWith('DELETE FROM podcast_tags')));assert.ok(f.events.indexOf('commit')<f.events.findIndex(q=>q.startsWith('SELECT id FROM podcast_revisions WHERE')));
+    await assert.rejects(readFile(join(dir,'audio',`${audio}.mp3`)),{code:'ENOENT'});assert.equal((await readFile(join(dir,'covers',`${cover}.webp`))).toString(),'cover');
+  }finally{await rm(dir,{recursive:true,force:true})}
+});
+test('owner identity and title are rechecked and uncertain commits never remove media',async()=>{
+  const denied=fixture({allowed:false});await assert.rejects(createPodcastOwnerService(denied.pool).remove(actor,'id','Title'),{code:'FORBIDDEN'});assert.ok(!denied.events.some(q=>q.startsWith('DELETE')));
+  const mismatch=fixture();await assert.rejects(createPodcastOwnerService(mismatch.pool).remove(actor,'id','wrong'),{code:'CONFIRMATION'});assert.ok(!mismatch.events.some(q=>q.startsWith('DELETE')));
+  const dir=await mkdtemp(join(tmpdir(),'owner-podcast-uncertain-'));try{const unknown=fixture({uncertain:true});await assert.rejects(createPodcastOwnerService(unknown.pool,dir).remove(actor,'id','Title'),{code:'UNCERTAIN'});assert.ok(!unknown.events.some(q=>q.startsWith('SELECT id FROM podcast_revisions WHERE')))}finally{await rm(dir,{recursive:true,force:true})}
+});
+test('cleanup failure is reported after deletion rather than claiming complete removal',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'owner-podcast-fail-'));try{await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await mkdir(join(dir,'audio',`${audio}.mp3`));const f=fixture();assert.deepEqual(await createPodcastOwnerService(f.pool,dir).remove(actor,'id','Title'),{cleanupComplete:false})}finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test('related podcast details use publication data and include the author without private storage keys',async()=>{
+  const {ownerPodcastDetail}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-owner-repository.js');const queries=[];
+  const conn={async execute(sql){queries.push(sql);if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'revision',title:'Title'}]];if(sql.startsWith('SELECT t.name'))return [[{name:'#tag'}]];if(sql.startsWith('SELECT p.id,r.title'))return [[{id:'related',title:'Related',authorName:'Author',coverKey:'private'}]];throw Error(sql)}};
+  const result=await ownerPodcastDetail(conn,'id');assert.deepEqual(result.related,[{id:'related',title:'Related',authorName:'Author'}]);assert.ok(queries[2].includes('JOIN podcast_publications'));assert.ok(queries[2].includes('JOIN users u'));assert.equal('revisionId' in result,false);
+});

@@ -1,0 +1,23 @@
+let cachedCsrf:string|null=null;
+async function csrfToken():Promise<string> {
+  const response=await fetch('/api/v1/admin/csrf',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)throw new Error('CSRF unavailable');const token:unknown=(await response.json())?.data?.csrfToken;
+  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new Error('Invalid CSRF');cachedCsrf=token;return token;
+}
+export async function stagePodcastAudio(audio:File,signal:AbortSignal,onProgress:(value:number|null)=>void,onUploaded:()=>void):Promise<string> {
+  const token=await csrfToken();if(signal.aborted)throw new Error('Interrupted');const form=new FormData();form.append('audio',audio);
+  return new Promise((resolve,reject)=>{
+    const request=new XMLHttpRequest(),abort=()=>request.abort();signal.addEventListener('abort',abort,{once:true});
+    request.open('POST','/api/v1/admin/podcasts/audio/stage');request.withCredentials=true;request.setRequestHeader('X-CSRF-Token',token);request.responseType='json';
+    request.upload.onprogress=e=>onProgress(e.lengthComputable&&e.total>0?Math.min(100,Math.floor(e.loaded/e.total*100)):null);request.upload.onload=()=>{onProgress(100);onUploaded()};
+    request.onerror=request.onabort=request.ontimeout=()=>{signal.removeEventListener('abort',abort);reject(new Error('Upload interrupted'))};
+    request.onload=()=>{signal.removeEventListener('abort',abort);const id=request.response?.data?.id;if(request.status===201&&typeof id==='string'&&/^[0-9a-f-]{36}$/.test(id))resolve(id);else reject(new Error('Upload rejected'))};request.send(form);
+  });
+}
+export async function discardPodcastAudio(id:string) {try{const token=cachedCsrf??await csrfToken();await fetch(`/api/v1/admin/podcasts/audio/stage/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':token},keepalive:true})}catch{/* Server-side expiration cleans up abandoned uploads. */}}
+/** Do not automatically retry final submissions: a disconnected response may have committed. */
+export async function uploadPodcast(data:{stagedAudio:string;cover:File;title:string;description:string;tags:string[];related:string[];confirmation:string}):Promise<{status:'published'|'pending'}> {
+  const token=await csrfToken(),form=new FormData();form.append('metadata',JSON.stringify({title:data.title,description:data.description,tags:data.tags,related:data.related,confirmation:data.confirmation}));form.append('stagedAudio',data.stagedAudio);form.append('cover',data.cover);
+  const response=await fetch('/api/v1/admin/podcasts/submit',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token},body:form});const status=(await response.json())?.data?.status;
+  if(response.status!==201||(status!=='published'&&status!=='pending'))throw new Error('Submission rejected or uncertain');return {status};
+}

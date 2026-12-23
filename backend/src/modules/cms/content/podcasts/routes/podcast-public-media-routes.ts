@@ -1,0 +1,48 @@
+import {constants} from 'node:fs';
+import {open} from 'node:fs/promises';
+import {join} from 'node:path';
+import {Router,type Request,type Response,type NextFunction} from 'express';
+import type {Pool,RowDataPacket} from 'mysql2/promise';
+import {DEFAULT_PODCAST_MEDIA_DIR} from '../services/podcast-media-storage.js';
+
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export interface PublishedMedia extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
+/** Public media resolves exclusively through the current published revision, never a working copy. */
+export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
+  const router=Router();
+  router.get('/:id/:kind',async(req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    const {id,kind}=req.params;
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||(kind!=='audio'&&kind!=='cover'))return res.sendStatus(404);
+    const [rows]=await pool.execute<PublishedMedia[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey
+      FROM podcast_publications p JOIN podcast_revisions r ON r.id=p.revision_id AND r.podcast_id=p.podcast_id WHERE p.podcast_id=?`,[id]);
+    const media=rows[0];if(!media)return res.sendStatus(404);
+    return sendPodcastMedia(req,res,next,media,kind,directory);
+  });
+  return router;
+}
+
+/** Stream a server-selected media record without exposing its storage key. */
+export async function sendPodcastMedia(req:Request,res:Response,next:NextFunction,media:PublishedMedia,kind:string,directory=DEFAULT_PODCAST_MEDIA_DIR) {
+    const key=kind==='audio'?media.audioKey:media.coverKey;
+    if(!key||!uuid.test(key)||(kind==='audio'&&!['mp3','m4a'].includes(media.audioFormat??'')))return res.sendStatus(404);
+    const suffix=kind==='audio'?media.audioFormat:'webp';
+    const path=join(directory,kind==='audio'?'audio':'covers',`${key}.${suffix}`);
+    let file;
+    try{file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW)}catch(error){if(['ENOENT','ELOOP'].includes((error as NodeJS.ErrnoException).code??''))return res.sendStatus(404);return next(error)}
+    try {
+      const info=await file.stat();if(!info.isFile()||info.size<1){await file.close();return res.sendStatus(404)}
+      let start=0,end=info.size-1;
+      const range=req.get('Range');
+      if(range&&kind==='audio') {
+        const match=/^bytes=(\d*)-(\d*)$/.exec(range);
+        if(!match||(!match[1]&&!match[2])){await file.close();return res.status(416).set('Content-Range',`bytes */${info.size}`).end()}
+        if(match[1]) {start=Number(match[1]);if(match[2])end=Number(match[2]);}
+        else {const count=Number(match[2]);if(!Number.isSafeInteger(count)||count<1){await file.close();return res.status(416).set('Content-Range',`bytes */${info.size}`).end()}start=Math.max(0,info.size-count)}
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=info.size||end<start){await file.close();return res.status(416).set('Content-Range',`bytes */${info.size}`).end()}
+        end=Math.min(end,info.size-1);res.status(206).set('Content-Range',`bytes ${start}-${end}/${info.size}`);
+      }
+      res.set({'Content-Type':kind==='cover'?'image/webp':media.audioFormat==='mp3'?'audio/mpeg':'audio/mp4','Content-Length':String(end-start+1),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',...(kind==='audio'?{'Accept-Ranges':'bytes'}:{})});
+      const stream=file.createReadStream({start,end,autoClose:true});stream.on('error',()=>{if(!res.destroyed)res.destroy()});res.on('close',()=>stream.destroy());stream.pipe(res);return;
+    } catch(error) {await file.close().catch(()=>{});return next(error)}
+}
