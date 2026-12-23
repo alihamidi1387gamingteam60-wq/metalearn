@@ -6,3 +6,7 @@
 .hippo-runner__hint{position:absolute;inset-inline-start:clamp(12px,3vw,32px);bottom:16px;margin:0;color:#c0cbbd;font-size:11px;pointer-events:none}.hippo-runner__actions{position:absolute;bottom:46px;inset-inline-start:clamp(12px,3vw,32px);display:flex;gap:8px}.hippo-runner__sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 @media(max-width:600px){.hippo-runner__info{top:110px}.hippo-runner__hint{font-size:10px}.hippo-runner__board{width:100%}}
 @media(max-height:450px){.hippo-runner__info{top:70px}.hippo-runner__info h2{display:none}.hippo-runner__hint{display:none}.hippo-runner__actions{bottom:10px}}
+.hippo-runner__challenge{margin:0 0 8px;color:#ff625c;font-size:12px;font-weight:700;line-height:1.5}
+.hippo-runner__mode{position:absolute;z-index:3;bottom:46px;inset-inline-end:clamp(12px,3vw,32px)}
+@media(max-width:600px){.hippo-runner__challenge{font-size:10px}.hippo-runner__mode button{padding-inline:11px;font-size:12px}}
+@media(max-height:450px){.hippo-runner__mode{bottom:10px}}
