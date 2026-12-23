@@ -26,3 +26,4 @@ Thumbs.db
 backend/uploads/
 # Legacy development upload path; never add private photos to Git.
 backend/src/uploads/
+backend/node_modules
