@@ -16,7 +16,7 @@ export function PodcastDetailPage({id}:{id:string}) {
   const media=`/api/v1/admin/podcasts/detail/${encodeURIComponent(id)}/media`, query=working?'?working=1':'';
   const statuses:Record<string,string>=fa?{published:'منتشرشده',pending:'در انتظار بررسی',draft:'پیش‌نویس',changes_requested:'نیازمند اصلاح'}:{published:'Published',pending:'Pending',draft:'Draft',changes_requested:'Changes requested'};
   return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail">
-    <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات پادکست':'Podcast details'}</span><Link className="admin-detail-back" href="/admin/podcasts">{fa?'بازگشت به پادکست‌ها':'Back to podcasts'}</Link></div>
+    <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات پادکست':'Podcast details'}</span><Link className="admin-detail-back" href={working?'/admin/podcasts/queue':'/admin/podcasts'}>{working?(fa?'بازگشت به لیست انتظار':'Back to review queue'):(fa?'بازگشت به پادکست‌ها':'Back to podcasts')}</Link></div>
     {state==='loading'?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:state==='error'||!item?<p role="alert">{fa?'دریافت جزئیات ممکن نشد.':'Could not load podcast.'} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></p>:<>
       <div className="podcast-detail__hero">
         {/* eslint-disable-next-line @next/next/no-img-element */}

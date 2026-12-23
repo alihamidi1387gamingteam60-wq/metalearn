@@ -221,8 +221,11 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const list=createPodcastListService(pool),actor={userId:staff,sessionId:session};
       const page=await list.list(actor,'all',null);assert.ok(page.totalPublished>=1);assert.ok(page.items.some(item=>item.title==='Integration podcast'));assert.ok(page.items.every(item=>item.authorId===undefined));
       await list.list(actor,'mine',null);await list.list(actor,'related',null);await list.list(actor,'working',null);await assert.rejects(list.list(actor,'queue',null));
-      await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['users:read'],false,null);
-      await assert.rejects(list.list(actor,'all',null));
+      await assert.rejects(list.countQueue(actor));
+      const reviewer=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['podcasts:update','podcasts:approve'],false,null);
+      assert.ok(Number.isSafeInteger(await list.countQueue(actor)));
+      await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
+      await assert.rejects(list.countQueue(actor));await assert.rejects(list.list(actor,'all',null));
     });
     await t.test('scoped admin directory hides privileged accounts and immediately rechecks role, grant and session', async () => {
       const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');

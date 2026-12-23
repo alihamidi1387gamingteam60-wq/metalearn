@@ -26,13 +26,14 @@ test('podcast list rechecks active session and independent grants and limits rev
 test('podcast endpoints require a live principal, validate inputs and do not cache',async()=>{
   let valid=true;const calls=[];
   const authorization=createAuthorization(async token=>valid&&token==='ok'?{user:{id:'actor'},sessionId:'session',roles:['user'],expiresAt:new Date(Date.now()+30000)}:null,false);
-  const podcastList={async list(...args){calls.push(args);return {items:[],nextCursor:null}}};
+  const podcastList={async list(...args){calls.push(args);return {items:[],nextCursor:null}},async countQueue(a){assert.deepEqual(a,actor);return 12}};
   const server=createApp([],{authorization,podcastList}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   try {
     const get=path=>fetch(`http://127.0.0.1:${server.address().port}/api/v1/admin/podcasts/${path}`,{headers:{Cookie:'metalearn-access=ok'}});
     let response=await get('queue');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');assert.deepEqual(calls[0],[actor,'queue',null,'']);
     assert.equal((await get('other')).status,400);assert.equal((await get('queue?after=bad')).status,400);assert.equal((await get('queue?extra=1')).status,400);assert.equal(calls.length,1);assert.equal((await get('all?q='+encodeURIComponent('x'.repeat(101)))).status,400);await get('all?q=hello');assert.deepEqual(calls[1],[actor,'all',null,'hello']);
-    valid=false;assert.equal((await get('queue')).status,401);
+    response=await get('queue/count');assert.equal(response.status,200);assert.equal((await response.json()).data.count,12);assert.equal(response.headers.get('cache-control'),'private, no-store');
+    valid=false;assert.equal((await get('queue/count')).status,401);assert.equal((await get('queue')).status,401);
   } finally {await new Promise(resolve=>server.close(resolve));}
 });
 
@@ -70,4 +71,15 @@ test('admin list HTTP path enforces current grants and session even when the pag
     granted=true;active=false;assert.equal((await get()).status,403);assert.equal(queries,before);
     active=true;dbFailure=true;response=await get();assert.equal(response.status,500);assert.equal((await response.json()).error.code,'INTERNAL_ERROR');
   }finally{await new Promise(r=>server.close(r))}
+});
+
+test('queue count is separately authorized, excludes the reviewer, and never counts other statuses',async()=>{
+  let allowed=false,active=true,queryArgs=null;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+    if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+    if(sql.includes('SELECT p.user_id FROM platform_owner'))return [[]];
+    if(sql.includes('JOIN admin_permission_grants g')){assert.deepEqual(args,['podcasts:approve','actor','session']);return [allowed&&active?[{id:'actor'}]:[]]}
+    if(sql.startsWith('SELECT COUNT(*) AS total FROM podcast_working_copies')){assert.match(sql,/w.status='pending'/);assert.match(sql,/p.author_id<>\?/);queryArgs=args;return [[{total:13}]]}
+    throw Error(sql)
+  }};const service=createPodcastListService({async getConnection(){return conn}});
+  await assert.rejects(service.countQueue(actor));assert.equal(queryArgs,null);allowed=true;assert.equal(await service.countQueue(actor),13);assert.deepEqual(queryArgs,['actor']);active=false;await assert.rejects(service.countQueue(actor));
 });

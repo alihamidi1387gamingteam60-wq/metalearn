@@ -26,6 +26,15 @@ const tabs:{id:Section;fa:string;en:string;href:string}[]=[
 export function PodcastsPage({section,staffPermissions}:{section:Section;staffPermissions?:string[]}) {
   const {language}=useLocale(),fa=language==='fa';
   const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
+  const canReview=has('podcasts:approve');
+  const [queueCount,setQueueCount]=useState<number|null>(null),[countVersion,setCountVersion]=useState(0);
+  useEffect(()=>{
+    if(!canReview)return
+    let active=true,sequence=0;
+    const refresh=()=>{const current=++sequence;void adminGet<{count:number}>('podcasts/queue/count').then(result=>{if(active&&current===sequence)setQueueCount(Number.isSafeInteger(result.count)&&result.count>=0?result.count:null)}).catch(()=>{if(active&&current===sequence)setQueueCount(null)})};
+    refresh();const timer=window.setInterval(refresh,30000);window.addEventListener('focus',refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',refresh)};
+  },[canReview,countVersion]);
   const visible=tabs.filter(t=>has(t.id==='queue'?'podcasts:approve':'podcasts:update'));
   const [pages,setPages]=useState<Page[]>([]);
   const [index,setIndex]=useState(0);
@@ -43,7 +52,7 @@ export function PodcastsPage({section,staffPermissions}:{section:Section;staffPe
   const endpoint=useCallback((q:string,cursor?:string)=>{const params=new URLSearchParams();if(q)params.set('q',q);if(cursor)params.set('after',cursor);const suffix=params.toString();return `podcasts/${view}${suffix?`?${suffix}`:''}`},[view]);
   const load=useCallback(async(q:string,token:number)=>{setState('loading');setNextBusy(false);try {const data=await adminGet<Page>(endpoint(q));if(request.current!==token)return;setPages([data]);setIndex(0);setState('ready')}catch(error){if(request.current===token)fail(error)}},[endpoint,setState,setIndex]);
   useEffect(()=>{const requestRef=request;const token=++requestRef.current;let timer:ReturnType<typeof setTimeout>|undefined;if(search)timer=setTimeout(()=>void load(query,token),500);else void load(query,token);return()=>{if(timer)clearTimeout(timer);++requestRef.current}},[load,query,search]);
-  function reload(){const token=++request.current;void load(query,token)}
+  function reload(){const token=++request.current;void load(query,token);setCountVersion(v=>v+1)}
   async function next() {
     const cursor=pages[index]?.nextCursor;if(!cursor||nextBusy)return;
     if(pages[index+1]){setIndex(index+1);return}
@@ -58,7 +67,7 @@ export function PodcastsPage({section,staffPermissions}:{section:Section;staffPe
   const statuses:Record<Item['status'],string>=fa?{draft:'پیش‌نویس',pending:'در انتظار بررسی',changes_requested:'نیازمند اصلاح',published:'منتشرشده'}:{draft:'Draft',pending:'Awaiting review',changes_requested:'Changes requested',published:'Published'};
   return <section className="administration-card podcast-management podcast-list-page">
     <header className="podcast-hero"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="podcast" /></span><div><h1>{fa?'مدیریت پادکست‌ها':'Podcast management'}</h1><p>{fa?'محتوای صوتی و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your audio content and publication status.'}</p></div><div className="users-header__count podcast-total" aria-live="polite"><strong>{state==='ready' && Number.isSafeInteger(pages[index]?.totalPublished) && pages[index].totalPublished>=0 ? new Intl.NumberFormat(fa?'fa-IR':'en-US').format(pages[index].totalPublished) : '—'}</strong><span>{fa?'پادکست عمومی':'Published podcasts'}</span></div></header>
-    <nav className="podcast-tabs" aria-label={fa?'بخش‌های پادکست':'Podcast sections'}>{visible.map(tab=><Link key={tab.id} href={tab.href} aria-current={section===tab.id?'page':undefined}>{fa?tab.fa:tab.en}</Link>)}</nav>
+    <nav className="podcast-tabs" aria-label={fa?'بخش‌های پادکست':'Podcast sections'}>{visible.map(tab=><Link key={tab.id} href={tab.href} aria-current={section===tab.id?'page':undefined}>{fa?tab.fa:tab.en}{tab.id==='queue'&&queueCount!==null&&queueCount>0&&<span className="podcast-queue-count" aria-label={fa?`${queueCount} پادکست در انتظار بررسی`:`${queueCount} podcasts awaiting review`}>{new Intl.NumberFormat(fa?'fa-IR':'en-US').format(queueCount)}</span>}</Link>)}</nav>
     <div className="podcast-section-head"><div><h2>{fa?tabs.find(t=>t.id===section)?.fa:tabs.find(t=>t.id===section)?.en}</h2><p>{section==='queue'?(fa?'فقط آثار دیگران که در انتظار بررسی‌اند.':'Only other authors’ pending submissions.'):section==='all'?(fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.'):section==='upload'?(hideOwnerSubmissions?(fa?'پادکست خود را برای انتشار آماده کن.':'Prepare your podcast for publication.'):(fa?'نسخه‌های در حال آماده‌سازی یا بررسی خودت.':'Your drafts and submissions.')):(fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published podcasts.')}</p></div></div>
     {section==='upload'&&<><PodcastUploadForm owner={staffPermissions===undefined} onSubmitted={reload} />{!hideOwnerSubmissions&&<div className="podcast-working-heading"><h2>{fa?'نسخه‌های در حال بررسی':'Your submissions'}</h2><p>{fa?'نسخه‌های در انتظار یا نیازمند اصلاح در این بخش نمایش داده می‌شوند.':'Drafts and submissions appear here.'}</p></div>}</>}
     {section==='queue'&&<div className="podcast-notice" role="status">{fa?'عملیات تأیید و رد هنوز فعال نیست.':'Review actions are not yet available.'}</div>}

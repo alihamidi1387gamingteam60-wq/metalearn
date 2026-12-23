@@ -1,0 +1,21 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import ts from 'typescript';
+const require=createRequire(import.meta.url);
+test('podcast detail returns to the review queue only when opened as a working copy',()=>{
+  let working=false;
+  const mocks={
+    'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
+    'next/image':{__esModule:true,default:()=>null},'next/navigation':{useSearchParams:()=>({get:()=>working?'1':null})},
+    '@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/components/ui/audio-player/AudioPlayer':{AudioPlayer:()=>null},
+    '../admin-api':{adminGet:async()=>null},'../AccountRow':{AccountRow:()=>null},'./podcasts.css':{}
+  };
+  const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastDetailPage.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
+  const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
+  const render=()=>renderToStaticMarkup(React.createElement(record.exports.PodcastDetailPage,{id:'test'}));
+  assert.match(render(),/href="\/admin\/podcasts"/);working=true;const html=render();assert.match(html,/href="\/admin\/podcasts\/queue"/);assert.match(html,/بازگشت به لیست انتظار/);
+});
