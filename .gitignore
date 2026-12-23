@@ -26,6 +26,7 @@ Thumbs.db
 backend/uploads/
 # Legacy development upload path; never add private photos to Git.
 backend/src/uploads/
+backend/node_modules
 
 # Offline shell is generated before Next build/dev
 public/offline-game/
