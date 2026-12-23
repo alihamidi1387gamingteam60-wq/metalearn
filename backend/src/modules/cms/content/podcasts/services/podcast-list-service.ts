@@ -4,7 +4,7 @@ import { PODCAST_GRANTS } from '../policies/podcast-policy.js';
 
 export class PodcastAccessError extends Error {}
 type Actor = {userId:string;sessionId:string};
-const required:Record<PodcastView,string>={mine:PODCAST_GRANTS.create,working:PODCAST_GRANTS.create,queue:PODCAST_GRANTS.review,all:PODCAST_GRANTS.all};
+const required:Record<PodcastView,string>={mine:PODCAST_GRANTS.create,working:PODCAST_GRANTS.create,queue:PODCAST_GRANTS.review,all:PODCAST_GRANTS.all,related:PODCAST_GRANTS.create};
 /** Revalidate membership, active session and current grant in the same transaction as the read. */
 export function createPodcastListService(pool:Pool) {
   return {

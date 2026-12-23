@@ -12,7 +12,7 @@ test('upload form supports local file selection and tag validation without claim
   for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','KeyboardEvent','Event']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const {createRoot}=await import('react-dom/client');
-  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})}};
+  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null}};
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastUploadForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
@@ -24,7 +24,10 @@ test('upload form supports local file selection and tag validation without claim
     assert.equal(document.querySelector('progress').value,0);assert.match(document.body.textContent,/هنوز شروع نشده/);assert.ok([...document.querySelectorAll('button')].find(e=>e.textContent==='ارسال پادکست').disabled);
     const files=document.querySelectorAll('input[type=file]');await file(files[0],{name:'audio.exe',size:10});assert.match(document.body.textContent,/فقط فایل MP3 یا M4A/);
     await file(files[0],{name:'audio.mp3',size:101*1024*1024});assert.match(document.body.textContent,/حداکثر ۱۰۰ مگابایت باشد/);
-    await file(files[0],{name:'podcast.MP3',size:2048});assert.match(document.body.textContent,/podcast.MP3/);await file(files[1],{name:'cover.png',size:512});assert.match(document.body.textContent,/cover.png/);
+    await file(files[0],{name:'podcast.MP3',size:2048});assert.match(document.body.textContent,/podcast.MP3/);await file(files[1],{name:'cover.png',type:'image/png',size:512});assert.match(document.body.textContent,/cover.png/);
+    await file(files[1],{name:'large.png',type:'image/png',size:4*1024*1024});assert.match(document.body.textContent,/حداکثر ۳ مگابایت باشد/);
+    await file(files[1],{name:'fake.png',type:'image/gif',size:512});assert.match(document.body.textContent,/فقط تصویر JPG/);
+    assert.doesNotMatch(document.body.textContent,/دوبار روی تگ/);
     const tag=document.querySelector('[aria-label="تگ جدید"]'),add=[...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن');
     await input(tag,'برنامه نویسی');await click(add);assert.match(document.body.textContent,/تگ باید با # شروع شود/);
     await input(tag,'#برنامه نویسی');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#برنامه نویسی/);

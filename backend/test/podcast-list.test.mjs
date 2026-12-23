@@ -14,12 +14,13 @@ test('podcast list rechecks active session and independent grants and limits rev
     throw Error('unexpected authorization query');
   },async query(q,a){if(q.includes('COUNT(*)')){assert.match(q,/FROM podcast_publications/);assert.doesNotMatch(q,/working/);return [[{total:42}]]}queryCount++;sql=q;args=a;return [[{id:'1',title:'Title',authorName:'Author',status:'pending',feedback:'private',audioKey:'secret'}]]}};
   const service=createPodcastListService({async getConnection(){return conn}});
-  for(const view of ['mine','working','queue','all'])await assert.rejects(service.list(actor,view,null));assert.equal(queryCount,0);
+  for(const view of ['mine','working','queue','all','related'])await assert.rejects(service.list(actor,view,null));assert.equal(queryCount,0);
   grants.add('podcasts:update');let page=await service.list(actor,'mine',null);assert.match(sql,/JOIN podcast_publications/);assert.match(sql,/p.author_id=\?/);assert.deepEqual(args,['actor',null,null,8]);assert.equal(page.items[0].audioKey,undefined);assert.equal(page.totalPublished,42);
+  await service.list(actor,'related',null);assert.match(sql,/JOIN podcast_publications/);assert.doesNotMatch(sql,/JOIN podcast_working_copies/);assert.deepEqual(args,[null,null,8]);await assert.rejects(service.list(actor,'all',null));
   await service.list(actor,'working',null);assert.match(sql,/w.feedback/);assert.match(sql,/p.author_id=\?/);await assert.rejects(service.list(actor,'queue',null));
   grants.clear();grants.add('podcasts:approve');await service.list(actor,'queue',null);assert.match(sql,/p.author_id<>\?/);assert.match(sql,/w.status='pending'/);assert.match(sql,/NULL AS feedback/);await assert.rejects(service.list(actor,'all',null));
   grants.clear();grants.add('podcasts:all:read');await service.list(actor,'all',null);assert.match(sql,/JOIN podcast_publications/);assert.doesNotMatch(sql,/JOIN podcast_working_copies/);assert.deepEqual(args,[null,null,8]);
-  active=false;await assert.rejects(service.list(actor,'all',null));active=true;owner=true;grants.clear();for(const view of ['mine','working','queue','all'])await service.list(actor,view,null);
+  active=false;await assert.rejects(service.list(actor,'all',null));active=true;owner=true;grants.clear();for(const view of ['mine','working','queue','all','related'])await service.list(actor,view,null);
 });
 test('podcast endpoints require a live principal, validate inputs and do not cache',async()=>{
   let valid=true;const calls=[];

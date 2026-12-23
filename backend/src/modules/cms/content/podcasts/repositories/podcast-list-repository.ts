@@ -1,6 +1,6 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 
-export type PodcastView = 'mine'|'working'|'queue'|'all';
+export type PodcastView = 'mine'|'working'|'queue'|'all'|'related';
 export type PodcastListItem = { id:string; title:string; authorName:string; status:string; feedback:string|null };
 interface ItemRow extends RowDataPacket { id:string; title:string; authorName:string; status:string; feedback:string|null }
 
@@ -11,7 +11,7 @@ export async function listPodcastMetadata(conn:PoolConnection, view:PodcastView,
     ? 'JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=w.revision_id AND r.podcast_id=p.id'
     : 'JOIN podcast_publications pub ON pub.podcast_id=p.id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id';
   const scope = view === 'mine' ? 'p.author_id=?' : view === 'working' ? "p.author_id=? AND w.status IN ('draft','pending','changes_requested')" : view === 'queue' ? "p.author_id<>? AND w.status='pending'" : '1=1';
-  const values: (string|null|number)[] = view === 'all' ? [] : [userId];
+  const values: (string|null|number)[] = view === 'all' || view === 'related' ? [] : [userId];
   values.push(after,after,8);
   const [rows] = await conn.query<ItemRow[]>(`SELECT p.id, r.title, u.display_name AS authorName,
     ${working ? 'w.status' : "'published'"} AS status, ${view === 'working' ? 'w.feedback' : 'NULL'} AS feedback
