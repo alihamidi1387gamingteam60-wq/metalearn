@@ -10,8 +10,9 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
   const { section = [] } = await params;
   const validAccountDetail = section.length === 2 && ['users', 'admins', 'audit'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
-  if ((!validAccountDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit'].includes(section[0]))) notFound();
-  const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit';
+  const validPodcastSection = section[0] === 'podcasts' && (section.length === 1 || (section.length === 2 && ['upload','queue','all'].includes(section[1])));
+  if ((!validAccountDetail && !validPodcastSection && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit', 'podcasts'].includes(section[0]))) notFound();
+  const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit' | 'podcasts';
   const origin = new URL(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:4000');
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid backend origin');
   const jar = await cookies();
@@ -39,8 +40,9 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
   } catch { status = 503; }
   if (status !== 200) return <AdminGate status={status} />;
   if (staffPermissions) {
-    const allowed = tab === 'users' || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
+    const podcastGrant = section[1] === 'queue' ? 'podcasts:approve' : section[1] === 'all' ? 'podcasts:all:read' : 'podcasts:update';
+    const allowed = (tab === 'podcasts' && staffPermissions.includes(podcastGrant)) || tab === 'users' || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
     if (!allowed) return <AdminGate status={403} />;
   }
-  return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} staffPermissions={staffPermissions ?? undefined} />;
+  return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} podcastSection={tab === 'podcasts' ? (section[1] ?? 'mine') as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;
 }

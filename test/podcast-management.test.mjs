@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {JSDOM} from 'jsdom';
+import React,{act} from 'react';
+import {createRoot} from 'react-dom/client';
+import ts from 'typescript';
+const require=createRequire(import.meta.url);
+test('podcast views show only permitted tabs and use the matching scoped endpoint',async()=>{
+  const dom=new JSDOM('<div id="root"></div>'), originals={};for(const k of ['window','document','HTMLElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+  const calls=[];
+  const mocks={
+    'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
+    '@/hooks/use-locale':{useLocale:()=>({language:'en'})},
+    '@/components/ui/pagination/CursorPagination':{CursorPagination:()=>null},
+    '@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},
+    '../admin-api':{adminGet:async path=>{calls.push(path);return {items:[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}],nextCursor:null}}},
+    './podcasts.css':{}
+  };
+  const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastsPage.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
+  const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
+  const root=createRoot(document.getElementById('root'));
+  try {
+    await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{section:'queue',staffPermissions:['podcasts:approve']}));await new Promise(r=>setTimeout(r,0))});
+    assert.deepEqual(calls,['podcasts/queue']);assert.equal(document.querySelectorAll('nav a').length,1);assert.equal(document.querySelector('nav a').getAttribute('href'),'/admin/podcasts/queue');assert.match(document.body.textContent,/A podcast/);assert.match(document.body.textContent,/Review actions are not yet available/);
+    await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'upload',section:'upload'}));await new Promise(r=>setTimeout(r,0))});
+    assert.equal(calls.at(-1),'podcasts/working');assert.equal(document.querySelectorAll('nav a').length,4);assert.match(document.body.textContent,/Uploading and submission are not yet available/);
+  } finally {await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
+});

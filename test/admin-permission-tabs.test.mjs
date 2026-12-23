@@ -33,7 +33,7 @@ test('permission tabs follow backend defaults and retain independent edits acros
     await click(tab('Admin & access'));assert.equal(switches().length,2);await click(switches()[0]);
     await click(tab('Finance'));assert.equal(switches().length,1);await click(switches()[0]);
     await click(tab('Review & approval'));assert.equal(switches().length,1);
-    await click(tab('Content'));assert.equal(switches().length,2);assert.match(document.querySelector('[role=tabpanel]').textContent,/not yet operational/);await click(switches()[0]);
+    await click(tab('Content'));assert.equal(switches().length,2);assert.match(document.querySelector('[role=tabpanel]').textContent,/currently read-only/);assert.match(document.querySelector('[role=tabpanel]').textContent,/not yet operational/);await click(switches()[0]);
     await click(tab('Other'));assert.match(document.querySelector('[role=tabpanel]').textContent,/future:read/);
     await click(tab('Admin & access'));assert.equal(switches()[0].checked,true);assert.equal(switches()[1].checked,false);
     await act(async()=>tab('Admin & access').dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true})));assert.equal(document.activeElement,tab('Default'));

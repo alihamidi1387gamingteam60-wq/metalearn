@@ -1,0 +1,45 @@
+'use client';
+import Link from 'next/link';
+import {useCallback,useEffect,useState} from 'react';
+import {useLocale} from '@/hooks/use-locale';
+import {CursorPagination} from '@/components/ui/pagination/CursorPagination';
+import {DashboardIcon} from '@/features/dashboard/dashboard-icons';
+import {adminGet} from '../admin-api';
+import './podcasts.css';
+
+type Section='mine'|'upload'|'queue'|'all';
+type Item={id:string;title:string;authorName:string;status:'draft'|'pending'|'changes_requested'|'published';feedback:string|null};
+type Page={items:Item[];nextCursor:string|null};
+const tabs:{id:Section;fa:string;en:string;href:string}[]=[
+  {id:'mine',fa:'پادکست‌های من',en:'My podcasts',href:'/admin/podcasts'},
+  {id:'upload',fa:'آپلود پادکست',en:'Upload',href:'/admin/podcasts/upload'},
+  {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/podcasts/queue'},
+  {id:'all',fa:'همه پادکست‌ها',en:'All podcasts',href:'/admin/podcasts/all'}
+];
+export function PodcastsPage({section,staffPermissions}:{section:Section;staffPermissions?:string[]}) {
+  const {language}=useLocale(),fa=language==='fa';
+  const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
+  const visible=tabs.filter(t=>has(t.id==='queue'?'podcasts:approve':t.id==='all'?'podcasts:all:read':'podcasts:update'));
+  const [pages,setPages]=useState<Page[]>([]);
+  const [index,setIndex]=useState(0);
+  const [state,setState]=useState<'loading'|'ready'|'error'>('loading');
+  const [nextBusy,setNextBusy]=useState(false);
+  const view=section==='upload'?'working':section;
+  const load=useCallback(async()=>{setState('loading');try {const data=await adminGet<Page>(`podcasts/${view}`);setPages([data]);setIndex(0);setState('ready')}catch{setState('error')}},[view,setIndex]);
+  useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active)void load()});return()=>{active=false}},[load]);
+  async function next() {
+    const cursor=pages[index]?.nextCursor;if(!cursor||nextBusy)return;
+    if(pages[index+1]){setIndex(index+1);return}
+    setNextBusy(true);try {const page=await adminGet<Page>(`podcasts/${view}?after=${encodeURIComponent(cursor)}`);setPages(old=>[...old,page]);setIndex(i=>i+1)}catch{setState('error')}finally{setNextBusy(false)}
+  }
+  const statuses:Record<Item['status'],string>=fa?{draft:'پیش‌نویس',pending:'در انتظار بررسی',changes_requested:'نیازمند اصلاح',published:'منتشرشده'}:{draft:'Draft',pending:'Awaiting review',changes_requested:'Changes requested',published:'Published'};
+  return <section className="administration-card podcast-management">
+    <header className="podcast-hero"><span className="users-header__icon" aria-hidden="true"><DashboardIcon name="spark" /></span><div><h1>{fa?'مدیریت پادکست‌ها':'Podcast management'}</h1><p>{fa?'محتوای صوتی و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your audio content and publication status.'}</p></div></header>
+    <nav className="podcast-tabs" aria-label={fa?'بخش‌های پادکست':'Podcast sections'}>{visible.map(tab=><Link key={tab.id} href={tab.href} aria-current={section===tab.id?'page':undefined}>{fa?tab.fa:tab.en}</Link>)}</nav>
+    <div className="podcast-section-head"><div><h2>{fa?tabs.find(t=>t.id===section)?.fa:tabs.find(t=>t.id===section)?.en}</h2><p>{section==='queue'?(fa?'فقط آثار دیگران که در انتظار بررسی‌اند.':'Only other authors’ pending submissions.'):section==='all'?(fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.'):section==='upload'?(fa?'نسخه‌های در حال آماده‌سازی یا بررسی خودت.':'Your drafts and submissions.'):(fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published podcasts.')}</p></div></div>
+    {section==='upload'&&<div className="podcast-notice" role="status">{fa?'بارگذاری و ارسال برای بررسی هنوز فعال نیست.':'Uploading and submission are not yet available.'}</div>}
+    {section==='queue'&&<div className="podcast-notice" role="status">{fa?'عملیات تأیید و رد هنوز فعال نیست.':'Review actions are not yet available.'}</div>}
+    {state==='loading'?<div className="podcast-empty" role="status">{fa?'در حال دریافت پادکست‌ها…':'Loading podcasts…'}</div>:state==='error'?<div className="podcast-empty" role="alert">{fa?'دریافت فهرست ممکن نشد. مجوز یا اتصال خود را بررسی کن.':'Could not load podcasts. Check your access or connection.'} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Try again'}</button></div>:pages[index]?.items.length?<div className="podcast-grid">{pages[index].items.map(item=><article className="podcast-card" key={item.id}><div className="podcast-art" aria-hidden="true"><DashboardIcon name="spark" /></div><div className="podcast-card__body"><span className={`podcast-status podcast-status--${item.status}`}>{statuses[item.status]}</span><h3 dir="auto">{item.title}</h3><p>{fa?'سازنده: ':'By: '}<bdi>{item.authorName}</bdi></p>{item.feedback&&<div className="podcast-feedback"><strong>{fa?'پیام بررسی':'Review feedback'}</strong><p dir="auto">{item.feedback}</p></div>}</div></article>)}</div>:<div className="podcast-empty"><span className="podcast-empty__icon" aria-hidden="true"><DashboardIcon name="spark" /></span><strong>{fa?'هنوز پادکستی اینجا نیست':'No podcasts here yet'}</strong><p>{fa?'وقتی محتوایی در این بخش باشد، اینجا نمایش داده می‌شود.':'Content in this section will appear here.'}</p></div>}
+    {state==='ready'&&pages[index]&&<CursorPagination index={index} hasNext={!!pages[index].nextCursor} busy={nextBusy} onPrevious={()=>setIndex(i=>i-1)} onNext={()=>void next()} label={fa?'صفحه‌بندی پادکست‌ها':'Podcast pagination'} className="users-pagination" />}
+  </section>;
+}
