@@ -29,3 +29,4 @@ backend/src/uploads/
 
 # Offline shell is generated before Next build/dev
 public/offline-game/
+backend/node_modules
