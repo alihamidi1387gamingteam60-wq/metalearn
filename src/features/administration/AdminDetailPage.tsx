@@ -11,11 +11,11 @@ import { ConfirmUserAction } from './ConfirmUserAction';
 
 const groups: Record<string, string> = { admins:'ادمین‌ها', 'access-audit':'گزارش دسترسی', users:'کاربران', teachers:'مدرسان', courses:'دوره‌ها', articles:'مقالات', podcasts:'پادکست‌ها', website:'وب‌سایت', media:'رسانه', tickets:'تیکت‌ها', roadmaps:'نقشه راه', reports:'گزارش‌ها', orders:'سفارش‌ها', payments:'پرداخت‌ها', wallets:'کیف پول', notifications:'اعلان‌ها', 'teacher-content':'محتوای مدرس' };
 const labels: Record<string, string> = { read:'مشاهده', update:'ویرایش', suspend:'تعلیق و فعال‌سازی', revoke:'لغو نشست‌ها', delete:'حذف', review:'بررسی', approve:'تأیید', manage:'مدیریت', reply:'پاسخ', send:'ارسال', delegate:'واگذاری', contacts:'اطلاعات تماس', sessions:'نشست‌ها' };
-export function labelPermission(value: string) { const podcastLabels: Record<string,string> = { 'podcasts:update':'پادکست‌ها — مدیریت و آپلود', 'podcasts:approve':'پادکست‌ها — بررسی محتوای دیگران', 'podcasts:delete':'پادکست‌ها — حذف منتشرشده دیگران' }; if(podcastLabels[value]) return podcastLabels[value]; if(value==='users:sessions:revoke') return 'نشست‌ها — حذف'; const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
+export function labelPermission(value: string) { const podcastLabels: Record<string,string> = { 'podcasts:update':'پادکست‌ها — مدیریت و آپلود', 'podcasts:approve':'پادکست‌ها — بررسی صف انتظار', 'podcasts:delete':'پادکست‌ها — حذف منتشرشده دیگران' }; if(podcastLabels[value]) return podcastLabels[value]; if(value==='users:sessions:revoke') return 'نشست‌ها — حذف'; const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
 
 const podcastDescriptions: Record<string, {fa:string; en:string}> = {
   'podcasts:update': {fa:'مشاهده پادکست‌های منتشرشده و ارسال پادکست خود برای بررسی.', en:'View published podcasts and submit your own for review.'},
-  'podcasts:approve': {fa:'بررسی آثار دیگران، بدون امکان بررسی اثر خود.', en:'Review others’ submissions, never your own.'},
+  'podcasts:approve': {fa:'دسترسی به صف انتظار و بررسی آثار دیگران؛ بررسی اثر خود مجاز نیست.', en:'Access the review queue for others’ submissions, never your own.'},
   'podcasts:delete': {fa:'حذف آثار منتشرشده دیگران؛ حذف اثر خود مجاز نیست.', en:'Delete others’ published podcasts, not your own.'}
 };
 const permissionGroups = [

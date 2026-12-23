@@ -7,11 +7,21 @@ import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 
 type Actor={userId:string;sessionId:string};
 export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'UNCERTAIN'){super(code)}}
-async function requireOwner(conn:PoolConnection,actor:Actor) {
+async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boolean) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
   if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
   const [owner]=await conn.execute<RowDataPacket[]>(`SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
-  if(owner.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+  if(owner.length===1)return true;
+  const [admins]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' JOIN admin_permission_grants g ON g.user_id=u.id AND g.permission=? WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[working?'podcasts:approve':'podcasts:update',actor.userId,actor.sessionId]);
+  if(admins.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+  return false;
+}
+async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:boolean) {
+  const owner=await requireDetailAccess(conn,actor,working);
+  const item=await ownerPodcast(conn,id,true,working);
+  if(!item)return null;
+  if(!owner&&(working?(item.status!=='pending'||item.authorId===actor.userId):item.status!=='published'))return null;
+  return {item,owner};
 }
 async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
@@ -25,10 +35,10 @@ async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
 export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
   return {
     async detail(actor:Actor,id:string,working=false) {
-      const conn=await pool.getConnection();try{await conn.beginTransaction();try{await requireOwner(conn,actor);const item=await ownerPodcastDetail(conn,id,working);await conn.commit();return item}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();return item&&!target?.owner&&!working?{...item,feedback:null}:item}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     async media(actor:Actor,id:string,working=false) {
-      const conn=await pool.getConnection();try{await conn.beginTransaction();try{await requireOwner(conn,actor);const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);if(!target){await conn.commit();return null}const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     async remove(actor:Actor,id:string,confirmTitle:string) {
       const conn=await pool.getConnection();let committing=false;
