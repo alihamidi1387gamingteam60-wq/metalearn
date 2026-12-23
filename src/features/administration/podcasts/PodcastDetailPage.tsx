@@ -4,6 +4,7 @@ import {useSearchParams} from 'next/navigation';
 import {useCallback,useEffect,useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {adminGet} from '../admin-api';
+import {PodcastAudio} from './PodcastAudio';
 import './podcasts.css';
 type Detail={id:string;title:string;description:string|null;authorId:string;authorName:string;publisherId:string|null;publisherName:string|null;publishedAt:string|null;audioFormat:string|null;audioBytes:number|null;status:string;feedback:string|null;tags:string[];related:{id:string;title:string}[]};
 export function PodcastDetailPage({id}:{id:string}) {
@@ -16,7 +17,7 @@ export function PodcastDetailPage({id}:{id:string}) {
       {/* The owner-only media endpoint resolves the selected revision and never reveals file keys. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="podcast-detail__cover" src={`${media}/cover${query}`} alt={fa?`کاور ${item.title}`:`Cover for ${item.title}`} />
-      <audio className="podcast-detail__audio" controls preload="metadata" src={`${media}/audio${query}`} aria-label={fa?`پخش ${item.title}`:`Play ${item.title}`} />
+      <PodcastAudio className="podcast-detail__audio" controls preload="metadata" src={`${media}/audio${query}`} aria-label={fa?`پخش ${item.title}`:`Play ${item.title}`} />
       <div className="podcast-detail__content"><h1 dir="auto">{item.title}</h1><p>{fa?'سازنده:':'Author:'} <Link href={`/admin/users/${encodeURIComponent(item.authorId)}`}>{item.authorName}</Link></p><p>{fa?'منتشرکننده:':'Published by:'} {item.publisherId?<Link href={`/admin/users/${encodeURIComponent(item.publisherId)}`}>{item.publisherName}</Link>:(fa?'هنوز منتشر نشده':'Not published')}</p>
       {item.publishedAt&&!Number.isNaN(Date.parse(item.publishedAt))&&<p>{fa?'زمان انتشار:':'Published:'} {new Intl.DateTimeFormat(fa?'fa-IR':'en-US',{dateStyle:'medium',timeStyle:'short'}).format(new Date(item.publishedAt))}</p>}
       {item.audioFormat&&item.audioBytes!=null&&<p>{fa?'فایل صوتی:':'Audio:'} {item.audioFormat.toUpperCase()} · {new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(item.audioBytes/1024/1024)} {fa?'مگابایت':'MiB'}</p>}
