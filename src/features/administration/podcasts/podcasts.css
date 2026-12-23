@@ -89,3 +89,5 @@
 .podcast-picker__search { width:min(360px,calc(100% - 44px)); margin:0 auto 12px; flex-shrink:0; }
 .podcast-picker__pagination { margin:12px 22px 0; flex-shrink:0; }
 .podcast-picker__search input { text-align:start; }
+.podcast-detail__file-info { display:inline-flex; align-items:baseline; justify-content:center; gap:.35em; }
+.podcast-detail__file-size { white-space:nowrap; }
