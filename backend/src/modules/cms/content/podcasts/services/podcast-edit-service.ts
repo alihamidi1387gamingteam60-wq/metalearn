@@ -15,19 +15,9 @@ export class PodcastEditError extends Error {
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Internal writer only. Replacement media must be generated and owned by server-side intake;
- * HTTP clients must never be allowed to supply storage keys. */
-export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
-  return {async submit(actor:Actor,podcastId:string,expectedRevision:string,rawInput:unknown,replacement:Replacement={}) {
-    const validated=createPodcastSchema.validate(rawInput);
-    if(validated.error||!uuid.test(podcastId)||!uuid.test(expectedRevision))throw new PodcastEditError('INVALID');
-    const input=validated.value as PodcastCreateInput;
-    const conn=await pool.getConnection();let committing=false,journal:string|undefined;
-    let oldMedia:{audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}[]=[];
-    let status:'published'|'pending'='pending';
-    try {
-      await conn.beginTransaction();
-      try {
+
+/** Lock all permission and target rows for a fresh decision. */
+async function lockEditTarget(conn:import('mysql2/promise').PoolConnection,actor:Actor,podcastId:string) {
         const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
         if(owners.length!==1)throw new PodcastEditError('FORBIDDEN');
         const [accounts]=await conn.execute<RowDataPacket[]>(`SELECT u.id,
@@ -38,15 +28,41 @@ export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DI
           AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
         if(accounts.length!==1)throw new PodcastEditError('FORBIDDEN');
         const [rows]=await conn.execute<RowDataPacket[]>(`SELECT p.author_id AS authorId,pub.revision_id AS revisionId,
-          r.audio_key AS audioKey,r.audio_format AS audioFormat,r.audio_bytes AS audioBytes,r.cover_key AS coverKey
+          r.title,r.description,r.audio_key AS audioKey,r.audio_format AS audioFormat,r.audio_bytes AS audioBytes,r.cover_key AS coverKey
           FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id
           JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id WHERE p.id=? FOR UPDATE`,[podcastId]);
         if(rows.length!==1)throw new PodcastEditError('NOT_FOUND');
         const account=accounts[0],previous=rows[0],owner=Number(account.isOwner)===1;
         if(!owner&&!(Number(account.isAdmin)===1&&(previous.authorId===actor.userId||Number(account.canEditOthers)===1)))throw new PodcastEditError('FORBIDDEN');
-        if(input.confirmation!==(owner?'تایید نهایی':'ارسال برای بررسی'))throw new PodcastEditError('CONFIRMATION');
         const [working]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_working_copies WHERE podcast_id=? FOR UPDATE',[podcastId]);
-        if(working.length||String(previous.revisionId).toLowerCase()!==expectedRevision.toLowerCase())throw new PodcastEditError('CONFLICT');
+        return {previous,owner,hasPending:working.length>0};
+}
+/** Internal writer only. Replacement media must be generated and owned by server-side intake;
+ * HTTP clients must never be allowed to supply storage keys. */
+export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR) {
+  return {
+  async detail(actor:Actor,podcastId:string) {
+    if(!uuid.test(podcastId))throw new PodcastEditError('INVALID');
+    const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+      const {previous,owner,hasPending}=await lockEditTarget(conn,actor,podcastId);
+      const [tags]=await conn.execute<RowDataPacket[]>('SELECT t.name FROM podcast_revision_tags rt JOIN podcast_tags t ON t.id=rt.tag_id WHERE rt.revision_id=? ORDER BY t.name',[previous.revisionId]);
+      const [related]=await conn.execute<RowDataPacket[]>(`SELECT p.id,r.title,u.display_name AS authorName FROM podcast_related rel JOIN podcast_publications pub ON pub.podcast_id=rel.related_podcast_id JOIN podcasts p ON p.id=pub.podcast_id JOIN users u ON u.id=p.author_id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id WHERE rel.revision_id=? ORDER BY rel.position`,[previous.revisionId]);
+      await conn.commit();return {revisionId:previous.revisionId,title:previous.title,description:previous.description,tags:tags.map(t=>t.name),related:related.map(({id,title,authorName})=>({id,title,authorName})),hasPending,owner};
+    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+  },
+  async submit(actor:Actor,podcastId:string,expectedRevision:string,rawInput:unknown,replacement:Replacement={}) {
+    const validated=createPodcastSchema.validate(rawInput);
+    if(validated.error||!uuid.test(podcastId)||!uuid.test(expectedRevision))throw new PodcastEditError('INVALID');
+    const input=validated.value as PodcastCreateInput;
+    const conn=await pool.getConnection();let committing=false,journal:string|undefined;
+    let oldMedia:{audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}[]=[];
+    let status:'published'|'pending'='pending';
+    try {
+      await conn.beginTransaction();
+      try {
+        const {previous,owner,hasPending}=await lockEditTarget(conn,actor,podcastId);
+        if(input.confirmation!==(owner?'تایید نهایی':'ارسال برای بررسی'))throw new PodcastEditError('CONFIRMATION');
+        if(hasPending||String(previous.revisionId).toLowerCase()!==expectedRevision.toLowerCase())throw new PodcastEditError('CONFLICT');
         const media={audioKey:replacement.audio?.audioKey??previous.audioKey,audioFormat:replacement.audio?.audioFormat??previous.audioFormat,audioBytes:replacement.audio?.audioBytes??previous.audioBytes,coverKey:replacement.coverKey??previous.coverKey};
         const checked=storedPodcastMediaSchema.validate(media,{convert:false});if(checked.error)throw new PodcastEditError('INVALID');
         const revisionId=await insertPodcastRevision(conn,podcastId,input,checked.value as StoredPodcastMedia);

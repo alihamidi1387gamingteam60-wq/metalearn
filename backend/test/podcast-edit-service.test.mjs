@@ -13,7 +13,7 @@ function fixture({owner=false,author='author',otherGrant=false,pending=false,act
   if(sql.startsWith('SELECT u.id,'))return [active?[{isOwner:Number(owner),isAdmin:1,canEditOthers:Number(otherGrant)}]:[]];
   if(sql.startsWith('SELECT p.author_id AS authorId'))return [[{authorId:author,revisionId:revision,audioKey:audio,audioFormat:'mp3',audioBytes:12,coverKey:cover}]];
   if(sql.startsWith('SELECT revision_id AS revisionId FROM podcast_working_copies'))return [pending?[{revisionId:'pending'}]:[]];
-  if(sql.startsWith('SELECT id FROM podcast_tags')||sql.startsWith('SELECT tag_id AS id'))return [[]];
+  if(sql.startsWith('SELECT id FROM podcast_tags')||sql.startsWith('SELECT tag_id AS id')||sql.startsWith('SELECT t.name')||sql.startsWith('SELECT p.id,r.title'))return [[]];
   if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')||sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
  }};return {events,pool:{async getConnection(){return conn},async execute(sql,args){events.push([sql,args]);return [[{id:'referenced'}]]}}};
 }
@@ -31,4 +31,10 @@ test('owner publishes atomically, journals old media and keeps referenced files'
 test('uncertain commit never cleans old media and leaves the journal',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'edit-uncertain-'));try{const f=fixture({owner:true,uncertain:true});await assert.rejects(createPodcastEditor(f.pool,dir).submit(actor,podcast,revision,{...input,confirmation:'تایید نهایی'}));assert.equal((await readdir(join(dir,'deletion-journal'))).length,1);assert.ok(!f.events.some(([sql])=>sql.startsWith('SELECT id FROM podcast_revisions WHERE')));
  }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+
+test('edit detail revalidates access and exposes no storage keys',async()=>{
+ const f=fixture({pending:true});const value=await createPodcastEditor(f.pool).detail(actor,podcast);assert.equal(value.hasPending,true);assert.equal(value.revisionId,revision);assert.equal('audioKey' in value,false);assert.equal('coverKey' in value,false);
+ const denied=fixture({author:'other'});await assert.rejects(createPodcastEditor(denied.pool).detail(actor,podcast),{code:'FORBIDDEN'});
 });

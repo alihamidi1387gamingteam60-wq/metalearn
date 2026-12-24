@@ -14,6 +14,7 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
   const cleanup=setInterval(()=>void temporary.clean().catch(()=>{}),60*60*1000);cleanup.unref();void temporary.clean().catch(()=>{});
   return {
     temporary,mediaDirectory:directory,
+    editDetail:(actor:Actor,id:string)=>editor.detail(actor,id),
     async reviewAudio(actor:Actor,id:string) {
       const [rows]=await pool.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,NULL AS coverKey
         FROM podcasts p JOIN podcast_working_copies w ON w.podcast_id=p.id AND w.status='pending'
