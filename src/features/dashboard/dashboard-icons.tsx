@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 export type DashboardIconName =
+  | 'bell'
   | 'home'
   | 'book'
   | 'wallet'
@@ -17,6 +18,7 @@ export type DashboardIconName =
   | 'camera'
   | 'logout';
 const icons: Record<DashboardIconName, ReactNode> = {
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9ZM10 20h4" /></>,
   home: (
     <>
       <path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />

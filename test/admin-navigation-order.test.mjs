@@ -11,8 +11,8 @@ test('podcasts precede audit without changing independent menu permissions',()=>
  for(const [path,name] of [['./AdministrationPage','AdministrationPage'],['./UsersPage','UsersPage'],['./UserDetailPage','UserDetailPage'],['./AdminRosterDetail','AdminRosterDetail'],['./AdminDetailPage','AdminDetailPage'],['./AuditDetailPage','AuditDetailPage'],['./podcasts/PodcastEditPage','PodcastEditPage'],['./podcasts/PodcastDetailPage','PodcastDetailPage'],['./podcasts/PodcastsPage','PodcastsPage']])mocks[path]={[name]:()=>null};
  const code=ts.transpileModule(readFileSync('src/features/administration/AdminWorkspace.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',code)(name=>name in mocks?mocks[name]:require(name),mod,mod.exports);
  const render=permissions=>renderToStaticMarkup(React.createElement(mod.exports.AdminWorkspace,{tab:'podcasts',staffPermissions:permissions}));
- const owner=render(undefined);assert.ok(owner.indexOf('href="/admin/podcasts"')<owner.indexOf('href="/admin/audit"'));
+ const owner=render(undefined);assert.ok(owner.includes('href="/dashboard/notifications"')); assert.ok(owner.indexOf('href="/admin/podcasts"')<owner.indexOf('href="/admin/audit"'));
  const both=render(['podcasts:approve','access-audit:read']);assert.ok(both.includes('href="/admin/podcasts/queue"'));assert.ok(both.indexOf('href="/admin/podcasts/queue"')<both.indexOf('href="/admin/audit"'));
- const audit=render(['access-audit:read']);assert.ok(audit.includes('href="/admin/audit"'));assert.ok(audit.includes('href="/admin/podcasts/mine"'));assert.ok(!audit.includes('href="/admin/podcasts/queue"'));
+ const audit=render(['access-audit:read']);assert.ok(audit.includes('href="/dashboard/notifications"'));assert.ok(audit.includes('href="/admin/audit"'));assert.ok(audit.includes('href="/admin/podcasts/mine"'));assert.ok(!audit.includes('href="/admin/podcasts/queue"'));
  const podcasts=render(['podcasts:update']);assert.ok(podcasts.includes('href="/admin/podcasts"'));assert.ok(!podcasts.includes('href="/admin/audit"'));
 });

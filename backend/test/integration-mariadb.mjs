@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
+import {createNotificationService} from '../dist/modules/notifications/services/notification-service.js';
 import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
 import { listPodcastMetadata } from '../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js';
 import { createPodcastEditor } from '../dist/modules/cms/content/podcasts/services/podcast-edit-service.js';
@@ -291,8 +292,8 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const [gone]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[rejected.id]);assert.equal(gone.length,0);
         await assert.rejects(readFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`)),{code:'ENOENT'});
         await assert.rejects(readFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`)),{code:'ENOENT'});
-        const notices=await rejection.notifications(actor,0);assert.ok(notices.some(n=>n.message.includes('Rejected sample')&&n.message.includes('reason')));
-        assert.ok(!(await rejection.notifications(ownerActor,0)).some(n=>n.message.includes('Rejected sample')));
+        const notifications=createNotificationService(pool),notices=await notifications.list(actor,null);assert.ok(notices.items.some(n=>n.message.includes('Rejected sample')&&n.message.includes('reason')));
+        assert.ok(!(await notifications.list(ownerActor,null)).items.some(n=>n.message.includes('Rejected sample')));
       } finally {await rm(rejectDir,{recursive:true,force:true})}
 
       await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
@@ -576,6 +577,19 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [rows] = await pool.execute('SELECT created_at, last_seen_at FROM auth_sessions WHERE id = ?', [session.sessionId]);
       assert.equal(rows[0].created_at.getTime(), now.getTime());
       assert.equal(rows[0].last_seen_at.getTime(), now.getTime() + 60000);
+    });
+    await t.test('creator inbox reads only targeted notifications and denies ordinary accounts', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const teacher=randomUUID(),ordinary=randomUUID(),teacherSession=randomUUID(),ordinarySession=randomUUID(),mine=randomUUID(),other=randomUUID(),broadcast=randomUUID();
+      for(const [id,name] of [[teacher,'Synthetic teacher'],[ordinary,'Synthetic reader']])await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,?,'active')",[id,name]);
+      await pool.execute("INSERT INTO user_role_assignments (user_id,role_id) VALUES (?,'teacher'),(?,'user')",[teacher,ordinary]);
+      for(const [session,user] of [[teacherSession,teacher],[ordinarySession,ordinary]])await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[session,user,new Date(),new Date(Date.now()+3600000)]);
+      for(const [id,audience,message] of [[mine,'targeted','teacher only'],[other,'targeted','other only'],[broadcast,'public','not enabled']])await pool.execute('INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,?,?,?,?)',[id,audience,owner.user_id,'Owner',message]);
+      await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?),(?,?)',[mine,teacher,other,ordinary]);
+      const inbox=createNotificationService(pool),result=await inbox.list({userId:teacher,sessionId:teacherSession},null);
+      assert.ok(result.items.some(n=>n.id===mine));assert.ok(!result.items.some(n=>n.id===other||n.id===broadcast));
+      await assert.rejects(inbox.list({userId:ordinary,sessionId:ordinarySession},null));
+      await pool.execute("DELETE FROM user_role_assignments WHERE user_id=? AND role_id='teacher'",[teacher]);await assert.rejects(inbox.list({userId:teacher,sessionId:teacherSession},null));
     });
     await t.test('two workers claim a password notice once and use only verified phones', async () => {
       const userId = randomUUID(), eventId = randomUUID(), now = new Date(), sent = [];

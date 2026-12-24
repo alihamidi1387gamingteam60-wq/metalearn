@@ -1,3 +1,4 @@
+import {createNotificationService} from './modules/notifications/services/notification-service.js';
 import { createPodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastUploadService } from './modules/cms/content/podcasts/services/podcast-upload-service.js';
 import { createPodcastListService } from './modules/cms/content/podcasts/services/podcast-list-service.js';
@@ -90,6 +91,6 @@ const purgePending = () => {
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { podcastOwner: createPodcastOwnerService(pool), podcastPublicMediaPool: pool, podcastList: createPodcastListService(pool), podcastUpload: createPodcastUploadService(pool, key), administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { notifications: createNotificationService(pool), podcastOwner: createPodcastOwnerService(pool), podcastPublicMediaPool: pool, podcastList: createPodcastListService(pool), podcastUpload: createPodcastUploadService(pool, key), administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

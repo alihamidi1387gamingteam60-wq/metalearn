@@ -143,10 +143,6 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
       }catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
       return cleanupPodcastMedia(pool,directory,media,journal);
     },
-    async notifications(actor:Actor,offset:number) {
-      const [rows]=await pool.execute<RowDataPacket[]>(`SELECT n.id,n.message,n.sender_name AS senderName,n.created_at AS createdAt FROM notifications n JOIN notification_recipients r ON r.notification_id=n.id JOIN users u ON u.id=r.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE r.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) ORDER BY n.created_at DESC,n.id DESC LIMIT 8 OFFSET ?`,[actor.userId,actor.sessionId,offset]);
-      return rows;
-    },
     async remove(actor:Actor,id:string,confirmTitle:string) {
       const conn=await pool.getConnection();let committing=false;
       let media:Awaited<ReturnType<typeof deletePodcastRows>>;let journal:string|undefined;

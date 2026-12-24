@@ -1,8 +1,0 @@
-.podcast-notifications { margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--border, #34342b); border-radius: 1rem; background: var(--surface, #191a17); color: inherit; overflow-wrap: anywhere; }
-.podcast-notifications h2 { margin: 0 0 1rem; font-size: 1rem; }
-.podcast-notifications__item { padding: .8rem 0; border-top: 1px solid rgba(150,150,130,.2); }
-.podcast-notifications__item p { margin: 0 0 .4rem; }
-.podcast-notifications__item small { opacity: .7; }
-.podcast-notifications__pagination { display: flex; gap: .5rem; margin-top: .75rem; }
-.podcast-notifications__pagination button { padding: .45rem .75rem; border: 1px solid #555549; border-radius: .5rem; color: inherit; background: transparent; cursor: pointer; }
-.podcast-notifications__pagination button:disabled { opacity: .45; cursor: default; }
