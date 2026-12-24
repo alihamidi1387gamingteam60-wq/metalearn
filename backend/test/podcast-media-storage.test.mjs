@@ -46,3 +46,16 @@ test('podcast covers accept valid images over the avatar limit and reject more t
     await assert.rejects(storage.stageValidatedMedia(source,'mp3',Buffer.alloc(10*1024*1024+1)),InvalidPhotoError);
   } finally {await rm(root,{recursive:true,force:true})}
 });
+
+test('audio and cover replacements can be stored and discarded independently',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'podcast-replace-'));try {
+  const source=join(root,'input');await writeFile(source,'validated audio');const dir=join(root,'media'),storage=createPodcastMediaStorage(dir);
+  const audio=await storage.stageAudio(source,'mp3'),cover=await storage.stageCover(await image());
+  const a=join(dir,'audio',`${audio.audioKey}.mp3`),c=join(dir,'covers',`${cover}.webp`);
+  assert.equal((await readFile(a)).toString(),'validated audio');assert.equal((await sharp(await readFile(c)).metadata()).format,'webp');
+  await assert.rejects(storage.discard({...audio,coverKey:'../invalid'}),InvalidPodcastMedia);assert.equal((await readFile(a)).toString(),'validated audio');
+  await storage.discardCover(cover);await assert.rejects(readFile(c),{code:'ENOENT'});assert.equal((await readFile(a)).toString(),'validated audio');
+  await storage.discardAudio(audio);await assert.rejects(readFile(a),{code:'ENOENT'});
+  await assert.rejects(storage.discardCover('../escape'),InvalidPodcastMedia);
+ }finally{await rm(root,{recursive:true,force:true})}
+});

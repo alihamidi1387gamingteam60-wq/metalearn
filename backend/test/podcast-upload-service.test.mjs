@@ -51,3 +51,23 @@ test('unknown commit outcome preserves media rather than deleting a possibly pub
     assert.equal((await readdir(join(dir,'audio'))).length,1);assert.equal((await readdir(join(dir,'covers'))).length,1);
   }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('edit intake stages only replacements and removes them after a definite denial, not an uncertain commit',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'edit-intake-'));const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',rev='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',oldAudio='cccccccc-cccc-4ccc-8ccc-cccccccccccc',oldCover='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ try {
+  const inputCover=join(root,'cover.png');await writeFile(inputCover,await sharp({create:{width:8,height:8,channels:3,background:'#0aa'}}).png().toBuffer());
+  let active=true,failCommit=false;const writes=[];
+  const conn={async beginTransaction(){},async rollback(){},async commit(){if(failCommit)throw Error('commit lost')},release(){},async execute(sql,args){
+   if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+   if(sql.startsWith('SELECT u.id,'))return [active?[{isOwner:0,isAdmin:1,canEditOthers:0}]:[]];
+   if(sql.startsWith('SELECT p.author_id AS authorId'))return [[{authorId:'user',revisionId:rev,audioKey:oldAudio,audioFormat:'mp3',audioBytes:8,coverKey:oldCover}]];
+   if(sql.startsWith('SELECT revision_id AS revisionId FROM podcast_working_copies')||sql.startsWith('SELECT id FROM podcast_tags'))return [[]];
+   if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')){writes.push([sql,args]);return [{affectedRows:1}]};throw Error(sql);
+  }};
+  const dir=join(root,'media'),service=createPodcastUploadService({async getConnection(){return conn}},Buffer.alloc(32,1),dir),data={...metadata,confirmation:'ارسال برای بررسی'};
+  const unchanged=await service.submitEdit(actor,id,rev,data,null,null);assert.equal(unchanged.status,'pending');
+  const first=writes.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'));assert.equal(first[1][4],oldCover);assert.equal(first[1][5],oldAudio);
+  active=false;await assert.rejects(service.submitEdit(actor,id,rev,data,audio,inputCover),{code:'FORBIDDEN'});assert.deepEqual(await readdir(join(dir,'audio')),[]);assert.deepEqual(await readdir(join(dir,'covers')),[]);
+  active=true;failCommit=true;await assert.rejects(service.submitEdit(actor,id,rev,data,audio,inputCover));assert.equal((await readdir(join(dir,'audio'))).length,1);assert.equal((await readdir(join(dir,'covers'))).length,1);
+ }finally{await rm(root,{recursive:true,force:true})}
+});

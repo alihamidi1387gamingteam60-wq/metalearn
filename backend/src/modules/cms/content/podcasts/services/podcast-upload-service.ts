@@ -3,13 +3,14 @@ import {createTemporaryAudioStore} from './podcast-temporary-audio.js';
 import type {Pool,RowDataPacket} from 'mysql2/promise';
 import {consumeRateLimit} from '../../../../security/mysql-rate-limit.js';
 import {validatePodcastAudio} from './podcast-audio-validation.js';
+import {createPodcastEditor,PodcastEditError} from './podcast-edit-service.js';
 import {createPodcastWriter,PodcastCreateError} from './podcast-create-service.js';
 import {createPodcastMediaStorage,DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 import {createPodcastSchema} from '../validators/podcast-create-validators.js';
 
 type Actor={userId:string;sessionId:string};
 export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DEFAULT_PODCAST_MEDIA_DIR) {
-  const writer=createPodcastWriter(pool),storage=createPodcastMediaStorage(directory),temporary=createTemporaryAudioStore(directory);
+  const writer=createPodcastWriter(pool),editor=createPodcastEditor(pool,directory),storage=createPodcastMediaStorage(directory),temporary=createTemporaryAudioStore(directory);
   const cleanup=setInterval(()=>void temporary.clean().catch(()=>{}),60*60*1000);cleanup.unref();void temporary.clean().catch(()=>{});
   return {
     temporary,mediaDirectory:directory,
@@ -35,6 +36,29 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
     async allow(actor:Actor) {
       if(!await this.authorized(actor))return 'forbidden' as const;
       return await consumeRateLimit({pool,key:rateKey,scope:'podcast-upload-user',identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
+    },
+    /** Internal entry point: paths must come from private, server-owned upload intake. */
+    async submitEdit(actor:Actor,id:string,expectedRevision:string,rawInput:unknown,audioPath:string|null,coverPath:string|null) {
+      const input=createPodcastSchema.validate(rawInput);if(input.error)throw new PodcastEditError('INVALID');
+      let audio:Awaited<ReturnType<typeof storage.stageAudio>>|undefined,coverKey:string|undefined;
+      try {
+        if(audioPath)audio=await storage.stageAudio(audioPath,await validatePodcastAudio(audioPath));
+        if(coverPath)coverKey=await storage.stageCover(await readFile(coverPath));
+      } catch(error) {
+        if(audio)await storage.discardAudio(audio).catch(()=>{});
+        if(coverKey)await storage.discardCover(coverKey).catch(()=>{});
+        throw error;
+      }
+      try{return await editor.submit(actor,id,expectedRevision,input.value,{audio,coverKey})}
+      catch(error) {
+        // Only documented domain errors guarantee rollback. An uncertain or unknown
+        // commit must keep the newly staged files for manual reconciliation.
+        if(error instanceof PodcastEditError) {
+          if(audio)await storage.discardAudio(audio).catch(()=>{});
+          if(coverKey)await storage.discardCover(coverKey).catch(()=>{});
+        }
+        throw error;
+      }
     },
     async submit(actor:Actor,rawInput:unknown,audioPath:string,coverPath:string) {
       const input=createPodcastSchema.validate(rawInput);
