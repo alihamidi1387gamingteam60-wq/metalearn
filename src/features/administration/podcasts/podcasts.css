@@ -93,3 +93,5 @@
 .podcast-detail__file-size { white-space:nowrap; }
 
 .podcast-edit-action{display:inline-flex;align-items:center;justify-content:center;border:1px solid #56c987!important;color:#73e3a4!important;text-decoration:none;background:rgba(35,126,76,.1)!important}.podcast-edit-action:hover,.podcast-edit-action:focus-visible{background:rgba(35,126,76,.25)!important}.podcast-edit-action:focus-visible{outline:2px solid #73e3a4;outline-offset:2px}
+
+.podcast-edit-heading { margin-bottom: 24px; }

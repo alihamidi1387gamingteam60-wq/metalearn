@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import {parseDatetimeKeysetCursor} from '../../../support/datetime-keyset-cursor.js';
 import { ADMIN_PERMISSIONS } from '../policies/catalog.js';
 
 const uuid = Joi.string()
@@ -31,4 +32,9 @@ export const auditSchema = Joi.object({
     .max(256)
     .pattern(/^[A-Za-z0-9_-]+$/)
     .optional()
+}).unknown(false);
+
+export const adminListSchema = Joi.object({
+  limit: Joi.number().integer().min(1).max(100).default(50),
+  after: Joi.string().custom((value:string,helpers)=>parseDatetimeKeysetCursor(value)?value:helpers.error('any.invalid'))
 }).unknown(false);

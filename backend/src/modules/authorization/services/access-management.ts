@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import {parseDatetimeKeysetCursor} from '../../../support/datetime-keyset-cursor.js';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions, type AdminPermission } from '../policies/catalog.js';
 
@@ -23,7 +24,7 @@ export interface AccessManagement {
   appoint(actor: Actor, target: string, reason: string | null): Promise<AdminSnapshot>;
   update(actor: Actor, target: string, version: string, permissions: AdminPermission[], confirmRemoval: boolean, reason: string | null): Promise<AdminSnapshot | null>;
 }
-interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; }
+interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; cursor_created:string; }
 interface Grant extends RowDataPacket { permission: string; }
 interface IdRow extends RowDataPacket { id: string; }
 
@@ -63,6 +64,17 @@ async function readGrants(conn: PoolConnection, target: string): Promise<AdminPe
   if (!normalized) throw new Error('Unknown persisted admin permission; access change blocked.');
   return normalized;
 }
+async function listAdmins(conn:PoolConnection,limit:number,after:string|null,staffId?:string) {
+  const cursor=after?parseDatetimeKeysetCursor(after):null;
+  if(after&&!cursor)throw new AccessError('BAD_REQUEST');
+  const where=staffId?'u.id<>? AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)':'1=1';
+  const args:(string|number)[]=staffId?[staffId]:[];
+  if(cursor)args.push(cursor.createdAt,cursor.createdAt,cursor.id);
+  args.push(limit+1);
+  const [rows]=await conn.query<Row[]>(`SELECT u.id, u.display_name, DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s.%f') AS cursor_created${staffId?'':', (SELECT COUNT(*) FROM admin_permission_grants g WHERE g.user_id=u.id) AS permission_count'} FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE ${where} ${cursor?'AND (a.created_at < ? OR (a.created_at = ? AND u.id < ?))':''} ORDER BY a.created_at DESC, u.id DESC LIMIT ?`,args);
+  const page=rows.slice(0,limit),last=page.at(-1);
+  return {rows:page,nextCursor:rows.length>limit&&last?`${last.cursor_created}~${last.id}`:null};
+}
 export function createAccessManagement(pool: Pool): AccessManagement {
   return {
     async effective(actor) {
@@ -85,20 +97,15 @@ export function createAccessManagement(pool: Pool): AccessManagement {
     async list(actor, limit, after) {
       return transaction(pool, async conn => {
         await lockOwner(conn, actor);
-        const [rows] = await conn.query<Row[]>("SELECT u.id, u.display_name, (SELECT COUNT(*) FROM admin_permission_grants g WHERE g.user_id=u.id) AS permission_count FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE (? IS NULL OR u.id>?) ORDER BY u.id LIMIT ?", [after, after, limit + 1]);
-        const page = rows.slice(0, limit);
-        return { items: page.map(row => ({userId:row.id, displayName:row.display_name, permissionCount:Number(row.permission_count)})), nextCursor: rows.length > limit ? page[page.length - 1].id : null };
+        const page=await listAdmins(conn,limit,after);
+        return {items:page.rows.map(row=>({userId:row.id,displayName:row.display_name,permissionCount:Number(row.permission_count)})),nextCursor:page.nextCursor};
       });
     },
     async staffList(actor, limit, after) {
       return transaction(pool, async conn => {
         await lockStaffRead(conn, actor, 'admins:read');
-        const [rows] = await conn.query<Row[]>(`SELECT u.id, u.display_name FROM admin_access a
-          JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
-          WHERE u.id<>? AND NOT EXISTS (SELECT 1 FROM platform_owner p WHERE p.user_id=u.id)
-          AND (? IS NULL OR u.id>?) ORDER BY u.id LIMIT ?`, [actor.userId, after, after, limit + 1]);
-        const page = rows.slice(0, limit);
-        return {items: page.map(row => ({userId: row.id, displayName: row.display_name})), nextCursor: rows.length > limit ? page[page.length - 1].id : null};
+        const page=await listAdmins(conn,limit,after,actor.userId);
+        return {items:page.rows.map(row=>({userId:row.id,displayName:row.display_name})),nextCursor:page.nextCursor};
       });
     },
     async staffDetail(actor, target) {

@@ -8,6 +8,8 @@ interface ItemRow extends RowDataPacket { id:string; title:string; authorName:st
 /** Only selected revision metadata is returned: never storage keys, unpublished revisions or contacts. */
 export async function listPodcastMetadata(conn:PoolConnection, view:PodcastView, userId:string, after:string|null, query='') {
   const working = view === 'working' || view === 'queue';
+  // Queue items are ordered by submission time, not the age of the original podcast.
+  const sortTime = view === 'queue' ? 'COALESCE(w.submitted_at, w.updated_at, p.created_at)' : 'p.created_at';
   const revisionJoin = working
     ? 'JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=w.revision_id AND r.podcast_id=p.id'
     : 'JOIN podcast_publications pub ON pub.podcast_id=p.id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id';
@@ -19,10 +21,10 @@ export async function listPodcastMetadata(conn:PoolConnection, view:PodcastView,
   const cursor=after?parsePodcastCursor(after):null;if(after&&!cursor)throw new Error('Invalid podcast cursor');
   if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
   values.push(8);
-  const [rows] = await conn.query<ItemRow[]>(`SELECT p.id, p.author_id AS authorId, r.title, u.display_name AS authorName, DATE_FORMAT(p.created_at, '%Y-%m-%d %H:%i:%s.%f') AS sortCreated,
+  const [rows] = await conn.query<ItemRow[]>(`SELECT p.id, p.author_id AS authorId, r.title, u.display_name AS authorName, DATE_FORMAT(${sortTime}, '%Y-%m-%d %H:%i:%s.%f') AS sortCreated,
     ${working ? 'w.status' : "'published'"} AS status, ${view === 'working' ? 'w.feedback' : 'NULL'} AS feedback, ${view === 'queue' ? 'EXISTS(SELECT 1 FROM podcast_publications existing WHERE existing.podcast_id=p.id)' : '0'} AS isEdit
     FROM podcasts p ${revisionJoin} JOIN users u ON u.id=p.author_id
-    WHERE ${scope} ${search ? "AND (r.title LIKE ? ESCAPE '=' OR r.description LIKE ? ESCAPE '=')" : ''} ${cursor ? 'AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))' : ''} ORDER BY p.created_at DESC, p.id DESC LIMIT ?`,values);
+    WHERE ${scope} ${search ? "AND (r.title LIKE ? ESCAPE '=' OR r.description LIKE ? ESCAPE '=')" : ''} ${cursor ? `AND (${sortTime} < ? OR (${sortTime} = ? AND p.id < ?))` : ''} ORDER BY ${sortTime} DESC, p.id DESC LIMIT ?`,values);
   const page=rows.slice(0,7);
   return {items:page.map(({id,title,authorId,authorName,status,feedback,isEdit})=>({id,title,authorName,status,feedback,isEdit:!!isEdit,isOwn:authorId===userId})),nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null};
 }
