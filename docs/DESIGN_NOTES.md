@@ -53,3 +53,6 @@ The fourth game is a lightweight original Canvas flying game inspired by a side-
 The flying game is named “A hero’s flight” and displays the stage 198 challenge beside the score. The challenge is display text only; the game remains score-based.
 
 Localhost development also installs and updates the public offline game bundle after an online visit; other development hosts do not. Bundle versions include the worker script, and a new worker takes over only after a complete install. One previous public bundle is retained to allow an already-open game to load its versioned chunks. This does not cache private pages or account data and does not change permissions.
+
+### Permission-denied game screen
+Explicit administration routes denied by the existing server-side role/permission gate show the same shared four-game chooser as the offline screen, with a dashboard exit. Explicit user-list routes require the existing `users:read` grant; the administration landing remains reachable so staff can navigate to their permitted sections. A missing session and an unavailable authorization service remain distinct from a confirmed denial. The game screen is presentation only: backend authorization remains authoritative, and individual API/action errors are not treated as route denials.

@@ -43,3 +43,6 @@ html[dir="ltr"] .error-snake--fullscreen .error-snake__controls{left:auto;right:
 
 .full-screen-error__offline-note{margin:-14px 0 22px;color:#c6c8c8;font-size:12px;line-height:1.8}
 @media(max-height:450px){.full-screen-error__offline-note{margin:0 0 8px;font-size:10px}}
+
+.full-screen-error__direct-action{margin-top:20px}
+@media(max-height:450px){.full-screen-error__direct-action{margin-top:8px}}

@@ -42,7 +42,7 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
   if (status !== 200) return <AdminGate status={status} />;
   if (staffPermissions) {
     const podcastGrant = section[1] === 'queue' ? 'podcasts:approve' : 'podcasts:update';
-    const allowed = (tab === 'podcasts' && (podcastDetail ? ['podcasts:update','podcasts:approve'].some(p=>staffPermissions.includes(p)) : staffPermissions.includes(podcastGrant))) || tab === 'users' || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
+    const allowed = (tab === 'podcasts' && (podcastDetail ? ['podcasts:update','podcasts:approve'].some(p=>staffPermissions.includes(p)) : staffPermissions.includes(podcastGrant))) || (tab === 'users' && (!section.length || staffPermissions.includes('users:read'))) || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
     if (!allowed) return <AdminGate status={403} />;
   }
   return <AdminWorkspace tab={tab} userId={validAccountDetail ? section[1] : undefined} podcastId={podcastDetail ? section[2] : undefined} podcastSection={tab === 'podcasts' ? (podcastDetail ? 'all' : (section[1] ?? 'all')) as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;

@@ -81,3 +81,24 @@ test('offline and 404 chooser connect the fourth option to fantasy flight', asyn
  if(!direct)await act(async()=>document.querySelector('.full-screen-error__play').click());const choices=document.querySelectorAll('.full-screen-error__choice');assert.equal(choices.length,4);assert.match(choices[3].textContent,/A hero’s flight/);await act(async()=>choices[3].click());assert.equal(document.querySelector('[data-kind]').dataset.kind,'flying');}
  }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(original))globalThis[key]=original[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
+
+test('403 uses the shared direct chooser with a dashboard exit; failures and sign-in are not presented as forbidden', async () => {
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}), original={};
+ for(const key of ['window','document','HTMLElement','CustomEvent']){original[key]=globalThis[key];globalThis[key]=dom.window[key]}
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ const compile=(file,mocks)=>{const code=ts.transpileModule(readFileSync(file,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;const record={exports:{}};new Function('require','module','exports',code)(name=>name in mocks?mocks[name]:name.endsWith('.css')?{}:nativeRequire(name),record,record.exports);return record.exports};
+ const locale={'useLocale':()=>({language:'fa'})};
+ const {FullScreenError}=compile('src/features/error-game/FullScreenError.tsx',{'@/hooks/use-locale':locale,'./ErrorGame':{ErrorGame:props=>React.createElement('div',{'data-kind':props.game})}});
+ const Link=({href,children,...props})=>React.createElement('a',{href,...props},children);
+ const {ForbiddenScreen}=compile('src/features/error-game/ForbiddenScreen.tsx',{'next/link':{default:Link},'@/hooks/use-locale':locale,'./FullScreenError':{FullScreenError}});
+ const {AdminGate}=compile('src/features/administration/AdminGate.tsx',{'next/link':{default:Link},'next/navigation':{useRouter:()=>({refresh(){}})},'@/features/auth/auth-api':{currentUser:async()=>null},'@/hooks/use-locale':locale,'@/features/error-game/ForbiddenScreen':{ForbiddenScreen}});
+ const root=createRoot(document.getElementById('root'));
+ try {
+  await act(async()=>root.render(React.createElement(AdminGate,{status:403})));
+  const dialog=document.querySelector('[role=dialog]');assert.match(dialog.textContent,/اینجا مناسب تو نیست، برو بازیت رو انجام بده/);assert.match(dialog.textContent,/مجوز لازم را نداری/);
+  assert.equal(dialog.querySelectorAll('.full-screen-error__choice').length,4);assert.equal(dialog.querySelector('a').getAttribute('href'),'/dashboard');assert.equal(document.querySelector('[data-kind]'),null);
+  await act(async()=>dialog.querySelectorAll('.full-screen-error__choice')[3].click());assert.equal(document.querySelector('[data-kind]').dataset.kind,'flying');assert.equal(document.querySelector('[role=dialog]'),null);
+  await act(async()=>root.render(React.createElement(AdminGate,{key:'error',status:503})));assert.equal(document.querySelector('[role=dialog]'),null);assert.match(document.body.textContent,/بررسی دسترسی ممکن نشد/);
+  await act(async()=>root.render(React.createElement(AdminGate,{key:'login',status:401})));assert.equal(document.querySelector('[role=dialog]'),null);assert.equal(document.querySelector('a').getAttribute('href'),'/login');
+ }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(original))globalThis[key]=original[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
+});

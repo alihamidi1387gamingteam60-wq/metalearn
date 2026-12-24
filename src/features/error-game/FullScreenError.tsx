@@ -91,6 +91,7 @@ export function FullScreenError({ code, title, description, action, intro }: {
               <span>{language === 'fa' ? 'پرواز یک قهرمان' : 'A hero’s flight'}</span>
             </button>
           </div>
+          {intro.chooseDirect && action && <div className="full-screen-error__direct-action">{action}</div>}
           {!intro.chooseDirect && <button type="button" className="full-screen-error__back" onClick={() => setDialogStep('intro')}>{language === 'fa' ? 'بازگشت' : 'Back'}</button>}
         </>}
       </div>
