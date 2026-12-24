@@ -73,20 +73,29 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);if(!target){await conn.commit();return null}const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     async approve(actor:Actor,id:string,revisionId:string) {
-      const conn=await pool.getConnection();let committing=false;
+      const conn=await pool.getConnection();let committing=false,journal:string|undefined;
+      let media:Awaited<ReturnType<typeof deletePodcastRows>>=[];
       try {await conn.beginTransaction();try {
         await requireDetailAccess(conn,actor,true);
         const item=await ownerPodcast(conn,id,true,true);
         if(!item)throw new OwnerPodcastError('NOT_FOUND');
         if(item.authorId===actor.userId||item.submitterId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
-        // Do not publish a dangling audio reference. This check does not make disk and DB atomic.
         const [audio]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,audio_bytes AS audioBytes FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
         if(audio.length!==1||await inspectPodcastAudio(join(directory,'audio'),audio[0] as {audioKey:string|null;audioFormat:string|null;audioBytes:number|null})!=='ok')throw new OwnerPodcastError('MEDIA_UNAVAILABLE');
+        const [old]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[id]);
+        if(old.length && old[0].revisionId===revisionId)throw new OwnerPodcastError('CONFLICT');
         await conn.execute(`INSERT INTO podcast_publications (podcast_id,revision_id,published_by,published_at) VALUES (?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE revision_id=VALUES(revision_id),published_by=VALUES(published_by),published_at=VALUES(published_at)`,[id,revisionId,actor.userId]);
         await conn.execute("DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=? AND status='pending'",[id,revisionId]);
-        committing=true;await conn.commit();return {status:'published' as const};
-      } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}throw error}}finally{conn.release()}
+        if(old.length) {
+          media=await deleteWorkingPodcastRevision(conn,id,old[0].revisionId);
+          const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
+          const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
+        }
+        committing=true;await conn.commit();
+      } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+      const cleanup=journal?await cleanupPodcastMedia(pool,directory,media,journal):{cleanupComplete:true};
+      return {status:'published' as const,cleanupComplete:cleanup.cleanupComplete};
     },
     async reject(actor:Actor,id:string,revisionId:string,reason:string) {
       const conn=await pool.getConnection();let committing=false,journal:string|undefined;

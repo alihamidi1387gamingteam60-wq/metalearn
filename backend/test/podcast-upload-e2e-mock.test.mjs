@@ -22,6 +22,7 @@ test('multipart upload to published playback and private admin submission with m
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'user'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [owner&&allow?[{user_id:'user'}]:[]];
     if(sql.startsWith('SELECT u.id FROM users u JOIN auth_sessions'))return [!owner&&allow?[{id:'user'}]:[]];
+    if(sql.startsWith('SELECT revision_id AS revisionId FROM podcast_publications'))return [published.has(args[0])?[{revisionId:published.get(args[0])}]:[]];
     if(sql.startsWith('SELECT audio_key AS audioKey'))return [revisions.has(args[0])?[revisions.get(args[0])]:[]];
     if(sql.startsWith('INSERT INTO podcasts ')){authors.set(args[0],args[1]);return [{affectedRows:1}]}
     if(sql.startsWith('INSERT INTO podcast_working_copies')){working.set(args[0],args[1]);return [{affectedRows:1}]}
@@ -60,7 +61,7 @@ test('multipart upload to published playback and private admin submission with m
     response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:badAudio});assert.equal(response.status,400);assert.equal((await response.json()).error.code,'INVALID_AUDIO');
     const video=await readFile(join(dirname(fileURLToPath(import.meta.url)),'fixtures/podcast-audio/video.mp4'));const badVideo=new FormData();badVideo.set('audio',new Blob([video]),'video.m4a');response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:badVideo});assert.equal(response.status,400);assert.equal((await response.json()).error.code,'INVALID_AUDIO');
     const emptyStage=new FormData();response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:emptyStage});assert.equal(response.status,400);assert.equal((await response.json()).error.code,'INVALID_UPLOAD');
-    const stageForm=new FormData();stageForm.set('audio',new Blob([audio]),'input.mp3');response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm});assert.equal(response.status,201);const staged=(await response.json()).data.id;
+    const stageForm=new FormData();stageForm.set('audio',new Blob([audio]),'input.mp3');response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm});if(response.status===503){await new Promise(resolve=>setTimeout(resolve,50));response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm})}assert.equal(response.status,201);const staged=(await response.json()).data.id;
     assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);
     const pendingForm=form('ارسال برای بررسی');pendingForm.delete('audio');pendingForm.set('stagedAudio',staged);
     owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:pendingForm});

@@ -13,6 +13,7 @@ function fixture({allowed=true,admin=false,grants=[],authorId='author',submitter
     if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
     if(sql.startsWith('SELECT r.audio_key AS audioKey'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
     if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId,submitterId,feedback:'private review'}]];
+    if(sql.startsWith('SELECT revision_id AS revisionId'))return [[]];
     if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5,coverKey:cover}]];
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
     if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
@@ -88,7 +89,7 @@ test('approval rechecks grant, author, pending state and exact revision in the l
   await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),'x');
   const wrongSize=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});await assert.rejects(createPodcastOwnerService(wrongSize.pool,dir).approve(adminActor,'id','rev'),{code:'MEDIA_UNAVAILABLE'});assert.ok(!wrongSize.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
   await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
-  const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool,dir).approve(adminActor,'id','rev'),{status:'published'});
+  const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool,dir).approve(adminActor,'id','rev'),{status:'published',cleanupComplete:true});
   assert.ok(f.events.findIndex(e=>e.startsWith('INSERT INTO podcast_publications'))<f.events.findIndex(e=>e.startsWith('DELETE FROM podcast_working_copies')));assert.ok(f.events.includes('commit'));
   const u=fixture({uncertain:true,status:'pending'});await assert.rejects(createPodcastOwnerService(u.pool,dir).approve(actor,'id','rev'),{code:'UNCERTAIN'});
  }finally{await rm(dir,{recursive:true,force:true})}
@@ -135,4 +136,30 @@ test('new podcast rejection removes data and unshared files; notification failur
 test('an editor cannot approve or reject their own submission to another author’s podcast',async()=>{
  const user={userId:'editor',sessionId:'session'};
  for(const op of ['approve','reject']){const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending',submitterId:'editor'});const service=createPodcastOwnerService(f.pool);await assert.rejects(op==='approve'?service.approve(user,'id','rev'):service.reject(user,'id','rev','reason'),{code:'FORBIDDEN'});assert.ok(f.events.includes('rollback'));assert.ok(!f.events.some(q=>q.startsWith('INSERT INTO')));}
+});
+
+test('approving an edit removes only the superseded revision and reports post-commit cleanup failures',async()=>{
+ const {readdir}=await import('node:fs/promises');const oldAudio='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ for(const fail of [false,true]) {
+  const dir=await mkdtemp(join(tmpdir(),'approve-edit-')),events=[];let published='old-rev';
+  try {
+   await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
+   if(fail)await mkdir(join(dir,'audio',`${oldAudio}.mp3`));else await writeFile(join(dir,'audio',`${oldAudio}.mp3`),'old');
+   await writeFile(join(dir,'covers',`${cover}.webp`),'shared');
+   const conn={async beginTransaction(){},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql){events.push(sql);
+    if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{id:'owner'}]];
+    if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'Edit',authorId:'author',status:'pending'}]];
+    if(sql.startsWith('SELECT audio_key AS')&&sql.includes('audio_bytes'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5}]];
+    if(sql.startsWith('SELECT revision_id AS revisionId'))return [[{revisionId:published}]];
+    if(sql.startsWith('INSERT INTO podcast_publications')){published='rev';return [{affectedRows:1}]}
+    if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:oldAudio,audioFormat:'mp3',coverKey:cover}]];
+    if(sql.startsWith('SELECT tag_id AS'))return [[]];
+    if(sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
+   }};const pool={async getConnection(){return conn},async execute(sql,args){events.push('reference check');return [args[0]===cover?[{id:'shared'}]:[]]}};
+   assert.deepEqual(await createPodcastOwnerService(pool,dir).approve(actor,'id','rev'),{status:'published',cleanupComplete:!fail});
+   assert.ok(events.indexOf('commit')<events.indexOf('reference check'));assert.ok(events.some(s=>s.startsWith('DELETE FROM podcast_revisions WHERE id=?')));
+   assert.equal((await readFile(join(dir,'covers',`${cover}.webp`))).toString(),'shared');assert.equal((await readdir(join(dir,'deletion-journal'))).length,fail?1:0);
+   if(!fail)await assert.rejects(readFile(join(dir,'audio',`${oldAudio}.mp3`)),{code:'ENOENT'});
+  } finally {await rm(dir,{recursive:true,force:true})}
+ }
 });
