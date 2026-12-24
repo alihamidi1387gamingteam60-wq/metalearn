@@ -11,7 +11,7 @@ import {PodcastApproveDialog} from './PodcastApproveDialog';
 import {PodcastRejectDialog} from './PodcastRejectDialog';
 import {AccountRow} from '../AccountRow';
 import './podcasts.css';
-type Detail={id:string;title:string;description:string|null;authorId:string;authorName:string;publisherId:string|null;publisherName:string|null;publishedAt:string|null;audioFormat:string|null;audioBytes:number|null;status:string;feedback:string|null;reviewRevisionId?:string|null;tags:string[];related:{id:string;title:string;authorName:string}[]};
+type Detail={id:string;title:string;description:string|null;authorId:string;authorName:string;publisherId:string|null;publisherName:string|null;publishedAt:string|null;audioFormat:string|null;audioBytes:number|null;status:string;feedback:string|null;reviewRevisionId?:string|null;comparisonRevisionId?:string|null;tags:string[];related:{id:string;title:string;authorName:string}[]};
 type Comparison={before:Detail;after:Detail;mediaChanged:{audio:boolean;cover:boolean}};
 type Side='before'|'after';
 /** Bounded token LCS: large descriptions fall back to marking the entire changed value. */
@@ -41,12 +41,13 @@ export function PodcastDetailPage({id}:{id:string}) {
     catch{setConfirmReject(false);setApproveError(fa?'رد انجام نشد یا نتیجه نامشخص است. پیش از تلاش دوباره صف و فایل‌ها را برسی کن.':'Rejection failed or its outcome is uncertain. Check the queue and files before retrying.')}
     finally{submitLock.current=false;setApproving(false)}
   }
-  const load=useCallback(async()=>{setState('loading');setComparison(null);setComparisonError(false);setSide('after');try{const detail=await adminGet<Detail>(`podcasts/detail/${encodeURIComponent(id)}${working?'?working=1':''}`);setItem(detail);setState('ready');if(working&&detail.reviewRevisionId){try{const result=await adminGet<Comparison|null>(`podcasts/review/${encodeURIComponent(id)}/comparison?revision=${encodeURIComponent(detail.reviewRevisionId)}`);if(result?.before&&result.after&&result.mediaChanged)setComparison(result)}catch{setComparisonError(true)}}}catch{setState('error')}},[id,working]);
+  const load=useCallback(async()=>{setState('loading');setComparison(null);setComparisonError(false);setSide('after');try{const detail=await adminGet<Detail>(`podcasts/detail/${encodeURIComponent(id)}${working?'?working=1':''}`);setItem(detail);setState('ready');const comparisonRevision=detail.comparisonRevisionId??detail.reviewRevisionId;if(working&&comparisonRevision){try{const result=await adminGet<Comparison|null>(`podcasts/review/${encodeURIComponent(id)}/comparison?revision=${encodeURIComponent(comparisonRevision)}`);if(result?.before&&result.after&&result.mediaChanged)setComparison(result)}catch{setComparisonError(true)}}}catch{setState('error')}},[id,working]);
   useEffect(()=>{let active=true;void Promise.resolve().then(()=>{if(active)void load()});return()=>{active=false}},[load]);
   const media=`/api/v1/admin/podcasts/detail/${encodeURIComponent(id)}/media`, query=working?'?working=1':'';
   const shown=comparison?(side==='before'?comparison.before:comparison.after):item;
-  const comparisonMedia=comparison&&item?.reviewRevisionId?`/api/v1/admin/podcasts/review/${encodeURIComponent(id)}/comparison/${side}`:null;
-  const mediaUrl=(kind:'audio'|'cover')=>comparisonMedia?`${comparisonMedia}/${kind}?revision=${encodeURIComponent(item!.reviewRevisionId!)}`:`${media}/${kind}${query}`;
+  const comparisonRevision=item?.comparisonRevisionId??item?.reviewRevisionId;
+  const comparisonMedia=comparison&&comparisonRevision?`/api/v1/admin/podcasts/review/${encodeURIComponent(id)}/comparison/${side}`:null;
+  const mediaUrl=(kind:'audio'|'cover')=>comparisonMedia?`${comparisonMedia}/${kind}?revision=${encodeURIComponent(comparisonRevision!)}`:`${media}/${kind}${query}`;
   const text=(field:'title'|'description')=>comparison?markedText(comparison.before[field]??'',comparison.after[field]??'',side):shown?.[field]||'—';
   const statuses:Record<string,string>=fa?{published:'منتشرشده',pending:'در انتظار برسی',draft:'پیش‌نویس',changes_requested:'نیازمند اصلاح'}:{published:'Published',pending:'Pending',draft:'Draft',changes_requested:'Changes requested'};
   return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail">

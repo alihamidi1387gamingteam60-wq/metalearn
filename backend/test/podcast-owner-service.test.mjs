@@ -67,9 +67,10 @@ test('admin details recheck separate permissions and never expose other private 
  assert.equal((await access({grants:['podcasts:approve'],status:'pending'}).media(adminActor,'id',true)).audioKey,audio);
  assert.equal((await access({grants:['podcasts:update']}).media(adminActor,'id')).coverKey,cover);
  assert.equal(await access({grants:['podcasts:update'],status:'pending'}).media(adminActor,'id',true),null);
- const own=access({grants:['podcasts:update'],status:'pending',authorId:'admin'});assert.equal((await own.detail(adminActor,'id',true)).reviewRevisionId,null);assert.equal((await own.media(adminActor,'id',true)).audioKey,audio);
+ const own=access({grants:['podcasts:update'],status:'pending',authorId:'admin'});const ownDetail=await own.detail(adminActor,'id',true);assert.equal(ownDetail.reviewRevisionId,null);assert.equal(ownDetail.comparisonRevisionId,'rev');assert.equal((await own.media(adminActor,'id',true)).audioKey,audio);
  assert.equal(await access({grants:['podcasts:update'],status:'draft',authorId:'admin'}).detail(adminActor,'id',true),null);
  assert.equal((await access({grants:['podcasts:update','podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true)).reviewRevisionId,null);
+ const submitted=await access({grants:['podcasts:update'],status:'pending',submitterId:'admin'}).detail(adminActor,'id',true);assert.equal(submitted.comparisonRevisionId,'rev');assert.equal(submitted.reviewRevisionId,null);
  assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true),null);
  assert.equal(await access({grants:['podcasts:approve'],status:'draft'}).detail(adminActor,'id',true),null);
  assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).media(adminActor,'id',true),null);

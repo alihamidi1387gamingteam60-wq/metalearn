@@ -67,7 +67,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
   return {
     mediaDirectory:directory,
     async detail(actor:Actor,id:string,working=false) {
-      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId&&target.item.submitterId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,comparisonRevisionId:working&&target.item.status==='pending'?target.item.revisionId:null,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId&&target.item.submitterId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     // Compare only a still-pending revision with its current publication under the same access lock.
     async comparison(actor:Actor,id:string,expected:string) {

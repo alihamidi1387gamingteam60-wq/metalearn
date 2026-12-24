@@ -91,3 +91,11 @@ test('review queue orders newly submitted edits before old submissions and uses 
   const first=await listPodcastMetadata(conn,'queue','reviewer',null);assert.equal(first.items[0].title,'Edit of older podcast');assert.equal(first.items[0].isEdit,true);assert.match(sql,/ORDER BY COALESCE\(w.submitted_at, w.updated_at, p.created_at\) DESC/);assert.match(sql,/w.submitted_by IS NULL OR w.submitted_by<>\?/);assert.deepEqual(args,['reviewer','reviewer',8]);
   await listPodcastMetadata(conn,'queue','reviewer',first.nextCursor);assert.match(sql,/COALESCE\(w.submitted_at, w.updated_at, p.created_at\) < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
 });
+
+test('personal submissions include only owned work or own pending submissions, newest submission first',async()=>{
+  const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');let sql,args;
+  const rows=Array.from({length:8},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,title:`Item ${i}`,authorId:i===0?'other':'actor',authorName:'Author',status:'pending',isEdit:i===0?1:0,sortCreated:`2026-12-${String(20-i).padStart(2,'0')} 10:00:00.000000`}));
+  const conn={async query(q,a){sql=q;args=a;return [rows]}};const page=await listPodcastMetadata(conn,'working','actor',null);
+  assert.match(sql,/p.author_id=\? OR \(w.submitted_by=\? AND w.status='pending'\)/);assert.match(sql,/ORDER BY COALESCE\(w.submitted_at, w.updated_at, p.created_at\) DESC, p.id DESC/);assert.match(sql,/EXISTS\(SELECT 1 FROM podcast_publications/);assert.deepEqual(args,['actor','actor',8]);assert.equal(page.items[0].isEdit,true);assert.equal(page.items[0].isOwn,false);
+  await listPodcastMetadata(conn,'working','actor',page.nextCursor);assert.match(sql,/COALESCE\(w.submitted_at, w.updated_at, p.created_at\) < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
+});
