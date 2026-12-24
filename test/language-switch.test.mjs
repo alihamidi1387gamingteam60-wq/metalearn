@@ -173,9 +173,9 @@ test('dashboard admin link is last and appears only for owner or admin', async (
       dashboardRoles=roles;await act(async()=>root.render(React.createElement(DashboardShell,null,'content')));
       const nav=document.querySelector('#dashboard-menu .dashboard-nav');const link=nav.querySelector('a[href="/admin"]');
       assert.equal(!!link,expected);if(link){assert.equal(nav.lastElementChild,link);assert.equal(link.textContent,'پنل ادمین');}
-      assert.equal(!!nav.querySelector('a[href="/dashboard/notifications"]'),expected);assert.equal(!!document.querySelector('.dashboard-toolbar a[href="/dashboard/notifications"]'),expected);
+      assert.equal(!!nav.querySelector('a[href="/dashboard/notifications"]'),false);assert.equal(!!document.querySelector('.dashboard-toolbar a[href="/dashboard/notifications"]'),false);
     }
-    dashboardRoles=['user','teacher'];await act(async()=>root.render(React.createElement(DashboardShell,null,'content')));assert.ok(document.querySelector('#dashboard-menu a[href="/dashboard/notifications"]'));assert.equal(document.querySelector('#dashboard-menu a[href="/admin"]'),null);
+    dashboardRoles=['user','teacher'];await act(async()=>root.render(React.createElement(DashboardShell,null,'content')));assert.equal(document.querySelector('#dashboard-menu a[href="/dashboard/notifications"]'),null);assert.equal(document.querySelector('#dashboard-menu a[href="/admin"]'),null);
   } finally {dashboardRoles=['user'];await act(async()=>root.unmount());dom.window.close();for(const name of Object.keys(originals))globalThis[name]=originals[name];delete globalThis.IS_REACT_ACT_ENVIRONMENT;}
 });
 

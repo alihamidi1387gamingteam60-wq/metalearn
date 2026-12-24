@@ -31,3 +31,5 @@
 .notification-send-dialog button:disabled { opacity:.5; cursor:not-allowed; }
 .notifications-list .users-actions { justify-content:flex-end; }
 .notifications-list .users-actions .notification-delete-button { border-color:color-mix(in srgb,#e77 40%,var(--line)); color:#f09c9c; }
+/* The detail surface shares the management-card ring; keep the corner halo above the base surface. */
+.notifications-page.notification-detail { background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 93%,var(--text)); }

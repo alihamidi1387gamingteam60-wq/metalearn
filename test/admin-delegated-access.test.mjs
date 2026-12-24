@@ -27,6 +27,7 @@ test('server gate grants independent read-only staff pages and still blocks appo
   try {
     globalThis.fetch=async url=>String(url).includes('/catalog')?new Response('',{status:403}):Response.json({data:{roles:['user','admin'],adminPermissions:permissions}});
     const page=async (...section)=>adminPageModule.default({params:Promise.resolve({section})});
+    assert.equal((await page('notifications')).type,AdminWorkspace);assert.equal((await page('notifications','44444444-4444-4444-8444-444444444444')).props.notificationId,'44444444-4444-4444-8444-444444444444');await assert.rejects(page('notifications','invalid'),/not found/);
     assert.equal((await page('admins')).type,AdminGate);assert.equal((await page('audit')).type,AdminGate);
     assert.equal((await page()).type,AdminWorkspace);assert.equal((await page('users')).props.status,403);assert.equal((await page('users','44444444-4444-4444-8444-444444444444')).type,AdminGate);
     permissions=['users:read'];assert.equal((await page('users')).type,AdminWorkspace);assert.equal((await page('users','44444444-4444-4444-8444-444444444444')).type,AdminWorkspace);
@@ -34,6 +35,8 @@ test('server gate grants independent read-only staff pages and still blocks appo
     permissions=['podcasts:approve'];assert.equal((await page('podcasts','detail','11111111-1111-4111-8111-111111111111')).type,AdminWorkspace);assert.equal((await page('podcasts','queue')).type,AdminWorkspace);assert.equal((await page('podcasts')).type,AdminGate);assert.equal((await page('podcasts','all')).type,AdminGate);
     permissions=['podcasts:all:read'];assert.equal((await page('podcasts')).type,AdminGate);
     permissions=['podcasts:update'];assert.equal((await page('podcasts')).type,AdminWorkspace);assert.equal((await page('podcasts','all')).type,AdminWorkspace);assert.equal((await page('podcasts','detail','11111111-1111-4111-8111-111111111111')).type,AdminWorkspace);assert.equal((await page('podcasts','mine')).type,AdminWorkspace);assert.equal((await page('podcasts','upload')).type,AdminWorkspace);assert.equal((await page('podcasts','queue')).type,AdminGate);
+    globalThis.fetch=async url=>String(url).includes('/catalog')?new Response('',{status:403}):Response.json({data:{roles:['user','teacher'],adminPermissions:[]}});assert.equal((await page('notifications')).type,AdminGate);
+    globalThis.fetch=async url=>String(url).includes('/catalog')?new Response('',{status:403}):Response.json({data:{roles:['user','admin'],adminPermissions:permissions}});
     permissions=['access-audit:read'];assert.equal((await page('audit')).type,AdminWorkspace);assert.equal((await page('audit','44444444-4444-4444-8444-444444444444')).type,AdminWorkspace);assert.equal((await page('admins')).type,AdminGate);assert.equal((await page('candidates')).type,AdminGate);
   } finally {globalThis.fetch=oldFetch;}
 });

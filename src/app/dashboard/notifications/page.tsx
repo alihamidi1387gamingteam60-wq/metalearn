@@ -1,2 +1,2 @@
-import {NotificationsPage} from '@/features/notifications/NotificationsPage';
-export default function Page(){return <NotificationsPage />}
+import {redirect} from 'next/navigation';
+export default function Page(){redirect('/admin/notifications')}

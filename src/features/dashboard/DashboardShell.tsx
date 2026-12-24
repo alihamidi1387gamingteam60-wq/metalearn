@@ -31,7 +31,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const fa = language === 'fa';
-  const canSeeNotifications = profile.roles.some(role => role === 'owner' || role === 'admin' || role === 'teacher');
   async function logout() {
     if (busy) return;
     setBusy(true);
@@ -138,7 +137,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                     </button>
                   ),
                 )}
-                {canSeeNotifications && <Link href="/dashboard/notifications" onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${pathname === '/dashboard/notifications' ? ' is-active' : ''}`} aria-current={pathname === '/dashboard/notifications' ? 'page' : undefined}><DashboardIcon name="bell" /><span>{fa ? 'اعلان‌ها' : 'Notifications'}</span>{pathname === '/dashboard/notifications' && <i />}</Link>}
                 {(profile.roles.includes('owner') || profile.roles.includes('admin')) && (
                   <Link href="/admin" className="dashboard-nav__item" onClick={() => setMenuOpen(false)}>
                     <DashboardIcon name="shield" />
@@ -169,7 +167,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 <button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button>
                 <button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان به انگلیسی' : 'Switch language to Persian'} title={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button>
                 <button type="button" disabled aria-label={fa ? 'سبد خرید (به‌زودی)' : 'Cart (coming soon)'} title={fa ? 'سبد خرید به‌زودی' : 'Cart coming soon'}><Icon name="cart" /></button>
-                {canSeeNotifications && <Link className="dashboard-toolbar__link" href="/dashboard/notifications" aria-label={fa ? 'اعلان‌ها' : 'Notifications'} title={fa ? 'اعلان‌ها' : 'Notifications'}><DashboardIcon name="bell" /></Link>}
               </div>
             </header>
             {children}
