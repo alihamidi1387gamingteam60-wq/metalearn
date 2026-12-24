@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {insertPodcastRevision,RelatedPodcastUnavailable} from '../dist/modules/cms/content/podcasts/repositories/podcast-create-repository.js';
 import {createPodcastWriter} from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import {createPodcastSchema,storedPodcastMediaSchema} from '../dist/modules/cms/content/podcasts/validators/podcast-create-validators.js';
 
@@ -47,4 +48,15 @@ test('invalid or unavailable related data and write failures cannot commit parti
   const f=fixture({owner:true,publicRelated:false});await assert.rejects(f.writer.create(actor,input,media),{code:'RELATED_UNAVAILABLE'});assert.ok(!f.events.some(([q])=>q.startsWith('INSERT INTO')));assert.ok(f.events.some(([q])=>q==='rollback'));
   const g=fixture({owner:true,failInsert:true});await assert.rejects(g.writer.create(actor,input,media),/injected/);assert.ok(g.events.some(([q])=>q==='rollback'));assert.ok(!g.events.some(([q])=>q==='commit'));
   const bad=fixture({owner:true});await assert.rejects(bad.writer.create(actor,{...input,unknown:true},media),{code:'INVALID'});assert.equal(bad.events.length,0);
+});
+
+
+test('shared revision writer rejects self-related podcasts before writing and checks public links under lock',async()=>{
+  const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',events=[];
+  const conn={async execute(sql,args){events.push([sql,args]);if(sql.startsWith('SELECT podcast_id FROM podcast_publications'))return [[{podcast_id:c}]];if(sql.startsWith('SELECT id FROM podcast_tags'))return [[]];return [{affectedRows:1}];}};
+  await assert.rejects(insertPodcastRevision(conn,id,{...input,related:[id.toUpperCase()]},media),RelatedPodcastUnavailable);assert.equal(events.length,0);
+  const revisionId=await insertPodcastRevision(conn,id,input,media);
+  assert.match(revisionId,/^[0-9a-f-]{36}$/);assert.match(events[0][0],/FOR UPDATE/);
+  assert.equal(events.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'))[1][1],id);
+  assert.ok(!events.some(([sql])=>sql.startsWith('INSERT INTO podcasts ')||sql.startsWith('INSERT INTO podcast_publications')||sql.startsWith('INSERT INTO podcast_working_copies')));
 });
