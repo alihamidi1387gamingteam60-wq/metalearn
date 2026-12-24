@@ -16,3 +16,11 @@ test('review comparison switches entire versions and marks textual, tag, related
   own=true;await act(async()=>{root.render(React.createElement(mod.exports.PodcastDetailPage,{id:'p',key:'own'}));await new Promise(r=>setTimeout(r,0))});assert.equal(document.querySelectorAll('.podcast-compare__tabs button').length,2);assert.equal(document.querySelector('.podcast-review-actions'),null);assert.equal(document.querySelector('.admin-detail-back').getAttribute('href'),'/admin/podcasts/upload');assert.match(document.querySelector('audio').getAttribute('src'),/comparison\/after\/audio\?revision=revision/);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(old))globalThis[key]=old[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
+
+test('comparison uses text colour without coloured highlight backgrounds',()=>{
+ const css=readFileSync('src/features/administration/podcasts/podcasts.css','utf8');
+ assert.match(css,/\.podcast-detail del,\.podcast-detail ins\s*\{[^}]*background:transparent/);
+ assert.match(css,/\.podcast-detail del,\.podcast-compare__before\s*\{\s*color:#[0-9a-f]+;\s*\}/i);
+ assert.match(css,/\.podcast-detail ins,\.podcast-compare__after\s*\{\s*color:#[0-9a-f]+;\s*\}/i);
+ assert.match(css,/\.podcast-tag\.podcast-compare__before,\.podcast-tag\.podcast-compare__after\s*\{[^}]*background:transparent/);
+});

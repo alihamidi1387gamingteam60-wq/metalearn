@@ -74,3 +74,5 @@ For a pending edit with an existing publication, the reviewer can switch between
 
 ### Personal pending edit comparison
 The upload view lists authored work and pending edits submitted by the current administrator, ordered by submission time and ID, and labels edits separately. Pending detail supplies a comparison revision token independently of the review-action token, so the author or submitting editor can see the same before/after comparison while still being unable to approve or reject their own submission. The working-list and detail endpoints continue to revalidate the existing `podcasts:update` access and active session; no new grant or schema change was added. MariaDB integration remains opt-in and has not been run against a real database.
+
+Podcast comparison changes use red and green text without coloured highlight backgrounds or comparison borders; existing labels and signs remain to convey meaning beyond colour. This presentation-only change does not affect access or review behavior.
