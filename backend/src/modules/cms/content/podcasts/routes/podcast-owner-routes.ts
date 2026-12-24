@@ -12,6 +12,19 @@ export function createPodcastOwnerRoutes(authorization:Authorization,service:Pod
     const {id,kind}=req.params;if(typeof id!=='string'||typeof kind!=='string'||ownerPodcastParams.validate({id}).error||!['audio','cover'].includes(kind))return res.sendStatus(404);
     const p=principalFrom(res);try{const media=await service.media({userId:p.user.id,sessionId:p.sessionId},id,req.query.working==='1');if(!media)return res.sendStatus(404);return sendPodcastMedia(req,res,next,media as PublishedMedia,kind,service.mediaDirectory)}catch(e){if(e instanceof OwnerPodcastError&&e.code==='FORBIDDEN')return res.sendStatus(403);return next(e)}
   });
+  router.get('/review/:id/comparison',authorization.requireAuthenticated(),async(req,res,next)=>{
+    const params=ownerPodcastParams.validate(req.params),revision=approvePodcastSchema.extract('revisionId').validate(req.query.revision);
+    if(params.error||revision.error)return res.sendStatus(400);
+    res.set('Cache-Control','private, no-store');const p=principalFrom(res);
+    try{return res.json({data:await service.comparison({userId:p.user.id,sessionId:p.sessionId},params.value.id,revision.value)})}
+    catch(error){if(error instanceof OwnerPodcastError)return res.sendStatus(error.code==='FORBIDDEN'?403:409);return next(error)}
+  });
+  router.get('/review/:id/comparison/:side/:kind',authorization.requireAuthenticated(),async(req,res,next)=>{
+    const {id,side,kind}=req.params,revision=approvePodcastSchema.extract('revisionId').validate(req.query.revision);
+    if(typeof id!=='string'||ownerPodcastParams.validate({id}).error||revision.error||(side!=='before'&&side!=='after')||(kind!=='audio'&&kind!=='cover'))return res.sendStatus(400);
+    const p=principalFrom(res);try{const media=await service.comparisonMedia({userId:p.user.id,sessionId:p.sessionId},id,revision.value,side);if(!media)return res.sendStatus(404);return sendPodcastMedia(req,res,next,media as PublishedMedia,kind,service.mediaDirectory)}
+    catch(error){if(error instanceof OwnerPodcastError)return res.sendStatus(error.code==='FORBIDDEN'?403:409);return next(error)}
+  });
   router.put('/review/:id/approve',authorization.requireAuthenticated(),async(req,res,next)=>{
     const params=ownerPodcastParams.validate(req.params),body=approvePodcastSchema.validate(req.body);
     if(params.error||body.error)return res.status(400).json({error:{code:'BAD_REQUEST'}});

@@ -69,6 +69,26 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
     async detail(actor:Actor,id:string,working=false) {
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId&&target.item.submitterId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
+    // Compare only a still-pending revision with its current publication under the same access lock.
+    async comparison(actor:Actor,id:string,expected:string) {
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+        const target=await detailTarget(conn,actor,id,true);
+        if(!target||target.item.status!=='pending'||target.item.revisionId!==expected)throw new OwnerPodcastError('CONFLICT');
+        const [rows]=await conn.execute<RowDataPacket[]>(`SELECT pub.revision_id AS publishedRevision, prior.audio_key = proposed.audio_key AND prior.audio_format = proposed.audio_format AS sameAudio, prior.cover_key = proposed.cover_key AS sameCover FROM podcast_publications pub JOIN podcast_revisions prior ON prior.id=pub.revision_id AND prior.podcast_id=pub.podcast_id JOIN podcast_revisions proposed ON proposed.id=? AND proposed.podcast_id=pub.podcast_id WHERE pub.podcast_id=?`,[expected,id]);
+        if(!rows.length){await conn.commit();return null}
+        const before=await ownerPodcastDetail(conn,id,false);const after=await ownerPodcastDetail(conn,id,true);
+        if(!before||!after)throw new OwnerPodcastError('CONFLICT');
+        await conn.commit();return {before,after,mediaChanged:{audio:!rows[0].sameAudio,cover:!rows[0].sameCover}};
+      }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+    },
+    async comparisonMedia(actor:Actor,id:string,expected:string,side:'before'|'after') {
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+        const target=await detailTarget(conn,actor,id,true);
+        if(!target||target.item.status!=='pending'||target.item.revisionId!==expected)throw new OwnerPodcastError('CONFLICT');
+        const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcast_publications pub JOIN podcast_revisions r ON r.id=${side==='before'?'pub.revision_id':'?'} AND r.podcast_id=pub.podcast_id WHERE pub.podcast_id=?`,side==='before'?[id]:[expected,id]);
+        await conn.commit();return rows[0]??null;
+      }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+    },
     async media(actor:Actor,id:string,working=false) {
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);if(!target){await conn.commit();return null}const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },

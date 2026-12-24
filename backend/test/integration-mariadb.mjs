@@ -247,6 +247,7 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.filter(x=>x.status==='rejected').length,1);
         const [[workingEdit]]=await pool.execute('SELECT revision_id,submitted_by FROM podcast_working_copies WHERE podcast_id=?',[pending.id]);assert.equal(workingEdit.submitted_by,staff);
         const [[oldPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(oldPublic.revision_id,snapshot.revisionId);
+        const compare=await review.comparison(ownerActor,pending.id,workingEdit.revision_id);assert.equal(compare.before.title,'Pending approval integration');assert.equal(compare.after.title,'Edited once');assert.deepEqual(compare.mediaChanged,{audio:false,cover:false});assert.ok((await review.comparisonMedia(ownerActor,pending.id,workingEdit.revision_id,'before')).audioKey);await assert.rejects(review.comparison(ownerActor,pending.id,snapshot.revisionId),{code:'CONFLICT'});
         assert.ok((await list.list(ownerActor,'queue',null)).items.some(x=>x.id===pending.id&&x.isEdit));
         await assert.rejects(review.approve(actor,pending.id,workingEdit.revision_id),{code:'FORBIDDEN'});
         assert.deepEqual(await review.approve(ownerActor,pending.id,workingEdit.revision_id),{status:'published',cleanupComplete:true});
