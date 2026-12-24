@@ -39,12 +39,12 @@ export function createNotificationService(pool:Pool) {
    const cursor=after?parseDatetimeKeysetCursor(after):null;if(after&&!cursor)throw new NotificationCursorError();
    const conn=await pool.getConnection();
    try {await conn.beginTransaction();try {
-    const {canSend}=await lockActor(conn,actor);
+    const {canSend,canDelete}=await lockActor(conn,actor);
     const args:(string|number)[]=[actor.userId];if(cursor)args.push(cursor.createdAt,cursor.createdAt,cursor.id);args.push(8);
     // Public broadcasts apply to all currently eligible roles, including future appointments.
     const [rows]=await conn.query<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName, DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt, DATE_FORMAT(n.created_at,'%Y-%m-%d %H:%i:%s.%f') AS cursorTime FROM notifications n WHERE (n.audience='public' OR (n.audience='targeted' AND EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?))) ${cursor?'AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))':''} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`,args);
     const page=rows.slice(0,7),last=page.at(-1);await conn.commit();
-    return {items:page.map(({id,audience,message,senderName})=>({id,title:decodeMessage(String(audience),String(message)).title,senderName})),nextCursor:rows.length>7&&last?`${last.cursorTime}~${last.id}`:null,canSend};
+    return {items:page.map(({id,audience,message,senderName})=>({id,title:decodeMessage(String(audience),String(message)).title,senderName})),nextCursor:rows.length>7&&last?`${last.cursorTime}~${last.id}`:null,canSend,canDelete};
    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
   },
   async detail(actor:Actor,id:string) {

@@ -3,6 +3,7 @@ import {useRef,useState,type FormEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {AuthApiError} from '@/features/auth/auth-api';
 import {notificationWrite} from './notification-api';
+import {NotificationSendDialog} from './NotificationSendDialog';
 import {showToast} from '@/components/ui/toast/toast';
 
 export function NotificationComposer({onSent,onBusyChange}:{onSent:()=>void;onBusyChange?:(busy:boolean)=>void}){
@@ -23,6 +24,8 @@ export function NotificationComposer({onSent,onBusyChange}:{onSent:()=>void;onBu
   <label>{fa?'عنوان اعلان':'Title'}<input type="text" maxLength={120} value={title} onChange={event=>setTitle(event.target.value)} disabled={busy||confirm} autoComplete="off" required /></label>
   <label>{fa?'متن اعلان':'Message'}<textarea maxLength={3000} value={message} onChange={event=>setMessage(event.target.value)} disabled={busy||confirm} rows={7} required /></label>
   {error&&<p className="notification-compose__error" role="alert">{error}</p>}
-  {confirm?<div className="notification-compose__confirm" role="group" aria-label={fa?'تأیید ارسال اعلان':'Confirm notification'}><p>{fa?'اعلان برای همهٔ دریافت‌کنندگان واجد شرایط قابل مشاهده خواهد بود. ارسال شود؟':'This notification will be visible to all eligible recipients. Send it?'}</p><div><button type="button" disabled={busy} onClick={()=>setConfirm(false)}>{fa?'انصراف':'Cancel'}</button><button type="button" className="notification-compose__submit" disabled={busy} onClick={()=>void send()}>{busy?(fa?'در حال ارسال…':'Sending…'):(fa?'تأیید و ارسال':'Confirm and send')}</button></div></div>:<div className="notification-compose__footer"><button type="submit" className="notification-compose__submit" disabled={!valid||busy}>{fa?'ارسال اعلان':'Send notification'}</button></div>}
+  <div className="notification-compose__footer"><button type="submit" className="notification-compose__submit" disabled={!valid||busy||confirm}>{fa?'ارسال اعلان':'Send notification'}</button></div>
+  {confirm&&<NotificationSendDialog busy={busy} onCancel={()=>setConfirm(false)} onConfirm={()=>void send()} />}
+
  </form>;
 }
