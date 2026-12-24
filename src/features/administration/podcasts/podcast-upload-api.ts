@@ -21,3 +21,11 @@ export async function uploadPodcast(data:{stagedAudio:string;cover:File;title:st
   const response=await fetch('/api/v1/admin/podcasts/submit',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token},body:form});const status=(await response.json())?.data?.status;
   if(response.status!==201||(status!=='published'&&status!=='pending'))throw new Error('Submission rejected or uncertain');return {status};
 }
+
+export async function editPodcast(data:{id:string;revisionId:string;stagedAudio:string|null;cover:File|null;title:string;description:string;tags:string[];related:string[];confirmation:string}):Promise<{status:'published'|'pending';cleanupComplete:boolean}> {
+  const token=await csrfToken(),form=new FormData();form.append('metadata',JSON.stringify({title:data.title,description:data.description,tags:data.tags,related:data.related,confirmation:data.confirmation}));form.append('expectedRevision',data.revisionId);
+  if(data.stagedAudio)form.append('stagedAudio',data.stagedAudio);if(data.cover)form.append('cover',data.cover);
+  const response=await fetch(`/api/v1/admin/podcasts/edit/${encodeURIComponent(data.id)}`,{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token},body:form});
+  const body=await response.json().catch(()=>null);if(!response.ok)throw new Error(body?.error?.code||'EDIT_FAILED');
+  if(!['published','pending'].includes(body?.data?.status)||typeof body?.data?.cleanupComplete!=='boolean')throw new Error('EDIT_UNCERTAIN');return body.data;
+}

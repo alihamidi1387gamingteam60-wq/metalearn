@@ -7,7 +7,7 @@ type Actor = {userId:string;sessionId:string};
 const required:Record<PodcastView,string>={mine:PODCAST_GRANTS.create,working:PODCAST_GRANTS.create,queue:PODCAST_GRANTS.review,all:PODCAST_GRANTS.all,related:PODCAST_GRANTS.create};
 /** Revalidate the active session, role and current grant while holding the shared access lock. */
 export function createPodcastListService(pool:Pool) {
-  async function authorizedRead<T>(actor:Actor,permission:string,read:(conn:PoolConnection)=>Promise<T>):Promise<T> {
+  async function authorizedRead<T>(actor:Actor,permission:string,read:(conn:PoolConnection)=>Promise<T>,view?:PodcastView):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -23,7 +23,16 @@ export function createPodcastListService(pool:Pool) {
             JOIN admin_permission_grants g ON g.user_id=u.id AND g.permission=?
             WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active'
             AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[permission,actor.userId,actor.sessionId]);
-          if(!admin.length)throw new PodcastAccessError();
+          if(!admin.length) {
+            if(view==='mine' || view==='related') {
+              const [self]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
+                WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
+              if(!self.length)throw new PodcastAccessError();
+            } else if(view==='all') {
+              const [editors]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' JOIN admin_permission_grants g ON g.user_id=u.id AND g.permission=? WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,['podcasts:edit-others',actor.userId,actor.sessionId]);
+              if(!editors.length)throw new PodcastAccessError();
+            } else throw new PodcastAccessError();
+          }
         }
         const result=await read(conn);await conn.commit();return result;
       } catch(error) {await conn.rollback();throw error;}
@@ -35,7 +44,7 @@ export function createPodcastListService(pool:Pool) {
         const result=await listPodcastMetadata(conn,view,actor.userId,after,query);
         const totalPublished=await countPublicPodcasts(conn);
         return {...result,totalPublished};
-      });
+      },view);
     },
     async countQueue(actor:Actor) {
       return authorizedRead(actor,PODCAST_GRANTS.review,async conn=>{

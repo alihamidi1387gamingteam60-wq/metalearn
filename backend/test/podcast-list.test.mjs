@@ -58,7 +58,7 @@ test('admin list HTTP path enforces current grants and session even when the pag
   const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.includes('SELECT p.user_id FROM platform_owner'))return [[]];
-    if(sql.includes('JOIN admin_permission_grants g')){assert.deepEqual(args,['podcasts:update','admin','session']);return [active&&granted?[{id:'admin'}]:[]]}
+    if(sql.includes('JOIN admin_permission_grants g')){assert.ok(['podcasts:update','podcasts:edit-others'].includes(args[0]));assert.deepEqual(args.slice(1),['admin','session']);return [active&&granted&&args[0]==='podcasts:update'?[{id:'admin'}]:[]]}
     throw Error(sql);
   },async query(sql){queries++;if(dbFailure)throw Error('database unavailable');if(sql.includes('COUNT(*)'))return [[{total:1}]];return [[{id:'podcast',title:'Published',authorId:'author',authorName:'Author',status:'published',feedback:null,sortCreated:'2026-12-20 10:00:00.123000'}]]}};
   const pool={async getConnection(){return conn}};

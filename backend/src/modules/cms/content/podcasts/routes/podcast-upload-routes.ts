@@ -7,6 +7,8 @@ import type {Authorization} from '../../../../authorization/middleware/authoriza
 import {principalFrom} from '../../../../authorization/middleware/authorization.js';
 import {InvalidPhotoError} from '../../../../auth/services/avatar-photo.js';
 import {InvalidPodcastAudio} from '../services/podcast-audio-validation.js';
+import {PodcastEditError} from '../services/podcast-edit-service.js';
+import {ownerPodcastParams} from '../validators/podcast-owner-validators.js';
 import {PodcastCreateError} from '../services/podcast-create-service.js';
 import {InvalidPodcastMedia} from '../services/podcast-media-storage.js';
 import type {PodcastUploadService} from '../services/podcast-upload-service.js';
@@ -36,6 +38,34 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
   router.get('/review/:id/audio',authorization.requireAuthenticated(),async(req,res,next)=>{
     const id=String(req.params.id);if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return res.sendStatus(404);
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};try{const media=await service.reviewAudio(actor,id);if(!media)return res.sendStatus(404);return sendPodcastMedia(req,res,next,media as PublishedMedia,'audio',service.mediaDirectory)}catch(error){return next(error)}
+  });
+  const editError=(error:unknown,res:import('express').Response,next:import('express').NextFunction)=>{
+    if(error instanceof PodcastEditError) return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'||error.code==='RELATED_UNAVAILABLE'?409:error.code==='MEDIA_UNAVAILABLE'?422:400).json({error:{code:error.code}});
+    if(error instanceof InvalidPodcastAudio||error instanceof InvalidPodcastMedia||error instanceof InvalidPhotoError)return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
+    return next(error);
+  };
+  router.get('/edit/:id',authorization.requireAuthenticated(),async(req,res,next)=>{
+    const params=ownerPodcastParams.validate(req.params);if(params.error)return res.sendStatus(400);
+    res.set('Cache-Control','private, no-store');const p=principalFrom(res);
+    try{return res.json({data:await service.editDetail({userId:p.user.id,sessionId:p.sessionId},params.value.id)})}catch(error){return editError(error,res,next)}
+  });
+  router.post('/edit/:id',authorization.requireAuthenticated(),async(req,res,next)=>{
+    const params=ownerPodcastParams.validate(req.params);if(params.error)return res.sendStatus(400);
+    const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};let temp:string|undefined;
+    try {
+      const allowed=await service.allowEdit(actor,params.value.id);if(req.aborted||res.destroyed)return;
+      if(allowed==='limited')return res.sendStatus(429);if(active>=2)return res.sendStatus(503);active++;
+      try {
+        const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'edit-'));
+        const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:MAX_PODCAST_COVER_BYTES,files:1,fields:3,fieldSize:16384,parts:4}}).single('cover');
+        const parsed=await new Promise<unknown>(resolve=>{let done=false;const finish=(error:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(error)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
+        if(parsed||typeof req.body.metadata!=='string'||typeof req.body.expectedRevision!=='string'||Object.keys(req.body).some(k=>!['metadata','expectedRevision','stagedAudio'].includes(k))||(req.body.stagedAudio!==undefined&&typeof req.body.stagedAudio!=='string'))return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
+        let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID_UPLOAD'}})}
+        const claimed=req.body.stagedAudio?await service.temporary.claim(actor,req.body.stagedAudio):null;
+        if(req.body.stagedAudio&&!claimed)return res.sendStatus(404);
+        try{return res.status(200).json({data:await service.submitEdit(actor,params.value.id,req.body.expectedRevision,metadata,claimed?.path??null,req.file?.path??null)})}finally{if(claimed)await claimed.dispose().catch(()=>{})}
+      }finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(()=>{});active--}
+    }catch(error){return editError(error,res,next)}
   });
   router.post('/submit',authorization.requireAuthenticated(),async(req,res,next)=>{
     const principal=principalFrom(res),actor={userId:principal.user.id,sessionId:principal.sessionId};

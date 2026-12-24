@@ -56,3 +56,15 @@ export async function auditPodcastAudio(pool:Pick<Pool,'query'>,directory:string
     details:checked
   };
 }
+
+/** Validate that a referenced cover is a readable regular WebP file without following links. */
+export async function inspectPodcastCover(dir:string,key:unknown):Promise<boolean> {
+  if(typeof key!=='string'||!keyPattern.test(key))return false;
+  let file;
+  try {
+    const path=join(dir,`${key}.webp`),before=await lstat(path);if(!before.isFile()||before.isSymbolicLink())return false;
+    file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);const info=await file.stat();if(!info.isFile()||info.size<12)return false;
+    const header=Buffer.alloc(12);const {bytesRead}=await file.read(header,0,12,0);
+    return bytesRead===12&&header.toString('ascii',0,4)==='RIFF'&&header.toString('ascii',8,12)==='WEBP';
+  }catch{return false}finally{await file?.close()}
+}

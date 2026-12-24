@@ -7,7 +7,7 @@ import {adminGet} from '../admin-api';
 
 export type RelatedPodcast={id:string;title:string;authorName:string};
 type Page={items:RelatedPodcast[];nextCursor:string|null};
-export function RelatedPodcastPicker({selected,onCancel,onSave}:{selected:RelatedPodcast[];onCancel:()=>void;onSave:(items:RelatedPodcast[])=>void}) {
+export function RelatedPodcastPicker({selected,onCancel,onSave,excludeId}:{selected:RelatedPodcast[];onCancel:()=>void;onSave:(items:RelatedPodcast[])=>void;excludeId?:string}) {
   const {language}=useLocale(),fa=language==='fa';
   const [chosen,setChosen]=useState(selected),[search,setSearch]=useState('');
   const [pages,setPages]=useState<Page[]>([]),[index,setIndex]=useState(0);
@@ -21,7 +21,7 @@ export function RelatedPodcastPicker({selected,onCancel,onSave}:{selected:Relate
   async function next(){const cursor=pages[index]?.nextCursor;if(!cursor||loading)return;if(pages[index+1]){setIndex(index+1);return}const token=request.current;setLoading(true);setError(false);try{const page=await adminGet<Page>(endpoint(cursor));if(request.current!==token)return;setPages(old=>[...old,page]);setIndex(i=>i+1)}catch{if(request.current===token)setError(true)}finally{if(request.current===token)setLoading(false)}}
   function updateSearch(value:string){++request.current;setSearch(value);setPages([]);setIndex(0);setError(false);setLoading(true)}
   function toggle(item:RelatedPodcast){setChosen(old=>old.some(entry=>entry.id===item.id)?old.filter(entry=>entry.id!==item.id):old.length<4?[...old,item]:old)}
-  const items=pages[index]?.items??[];
+  const items=(pages[index]?.items??[]).filter(item=>item.id!==excludeId);
   return <dialog ref={dialog} {...dismiss} className="podcast-picker" aria-labelledby="related-picker-title" onCancel={event=>{event.preventDefault();onCancel()}}>
     <div className="podcast-picker__head"><div><h2 id="related-picker-title">{fa?'انتخاب پادکست‌های مرتبط':'Choose related podcasts'}</h2><p>{fa?'فقط پادکست‌های منتشرشده قابل انتخاب‌اند.':'Only published podcasts can be selected.'}</p></div><button type="button" onClick={onCancel} aria-label={fa?'بستن':'Close'}>×</button></div>
     <div className="podcast-picker__count">{fa?'انتخاب‌شده':'Selected'}: {new Intl.NumberFormat(fa?'fa-IR':'en-US').format(chosen.length)} / {fa?'۴':'4'}</div>

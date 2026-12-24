@@ -11,11 +11,12 @@ import { ConfirmUserAction } from './ConfirmUserAction';
 
 const groups: Record<string, string> = { admins:'ادمین‌ها', 'access-audit':'گزارش دسترسی', users:'کاربران', teachers:'مدرسان', courses:'دوره‌ها', articles:'مقالات', podcasts:'پادکست‌ها', website:'وب‌سایت', media:'رسانه', tickets:'تیکت‌ها', roadmaps:'نقشه راه', reports:'گزارش‌ها', orders:'سفارش‌ها', payments:'پرداخت‌ها', wallets:'کیف پول', notifications:'اعلان‌ها', 'teacher-content':'محتوای مدرس' };
 const labels: Record<string, string> = { read:'مشاهده', update:'ویرایش', suspend:'تعلیق و فعال‌سازی', revoke:'لغو نشست‌ها', delete:'حذف', review:'بررسی', approve:'تأیید', manage:'مدیریت', reply:'پاسخ', send:'ارسال', delegate:'واگذاری', contacts:'اطلاعات تماس', sessions:'نشست‌ها' };
-export function labelPermission(value: string) { const podcastLabels: Record<string,string> = { 'podcasts:update':'پادکست‌ها — مدیریت و آپلود', 'podcasts:approve':'پادکست‌ها — بررسی صف انتظار', 'podcasts:delete':'پادکست‌ها — حذف منتشرشده دیگران' }; if(podcastLabels[value]) return podcastLabels[value]; if(value==='users:sessions:revoke') return 'نشست‌ها — حذف'; const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
+export function labelPermission(value: string) { const podcastLabels: Record<string,string> = { 'podcasts:update':'پادکست‌ها — مدیریت و آپلود', 'podcasts:approve':'پادکست‌ها — بررسی صف انتظار', 'podcasts:delete':'پادکست‌ها — حذف منتشرشده دیگران', 'podcasts:edit-others':'پادکست‌ها — ویرایش آثار دیگران' }; if(podcastLabels[value]) return podcastLabels[value]; if(value==='users:sessions:revoke') return 'نشست‌ها — حذف'; const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
 
 const podcastDescriptions: Record<string, {fa:string; en:string}> = {
   'podcasts:update': {fa:'مشاهده پادکست‌های منتشرشده و ارسال پادکست خود برای بررسی.', en:'View published podcasts and submit your own for review.'},
   'podcasts:approve': {fa:'مشاهده و تأیید یا رد آثار ارسالی دیگران؛ رد باعث حذف نسخهٔ ارسالی می‌شود. بررسی اثر خود مجاز نیست.', en:'View, approve or reject others’ submissions; rejection removes the submitted revision. Self-review is forbidden.'},
+  'podcasts:edit-others': {fa:'ارسال ویرایش پادکست‌های دیگران برای برسی؛ انتشار مستقیم مجاز نیست.', en:'Submit edits to other authors’ podcasts for review; direct publication is not allowed.'},
   'podcasts:delete': {fa:'حذف آثار منتشرشده دیگران؛ حذف اثر خود مجاز نیست.', en:'Delete others’ published podcasts, not your own.'}
 };
 const permissionGroups = [

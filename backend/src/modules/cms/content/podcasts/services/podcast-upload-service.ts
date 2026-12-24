@@ -31,8 +31,13 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
         WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
         AND (EXISTS(SELECT 1 FROM platform_owner p WHERE p.singleton=1 AND p.user_id=u.id)
           OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-          AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='podcasts:update')))`,[actor.userId,actor.sessionId]);
+          AND (EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('podcasts:update','podcasts:edit-others')) OR EXISTS(SELECT 1 FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.author_id=u.id))))`,[actor.userId,actor.sessionId]);
       return rows.length===1;
+    },
+    async allowEdit(actor:Actor,id:string) {
+      const detail=await editor.detail(actor,id);
+      if(detail.hasPending)throw new PodcastEditError('CONFLICT');
+      return await consumeRateLimit({pool,key:rateKey,scope:'podcast-upload-user',identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
     },
     async allow(actor:Actor) {
       if(!await this.authorized(actor))return 'forbidden' as const;

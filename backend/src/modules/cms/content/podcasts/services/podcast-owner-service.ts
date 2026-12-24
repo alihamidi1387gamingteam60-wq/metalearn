@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {deletePodcastRows,deleteWorkingPodcastRevision,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
-import {inspectPodcastAudio} from './podcast-media-audit.js';
+import {inspectPodcastAudio,inspectPodcastCover} from './podcast-media-audit.js';
 
 type Actor={userId:string;sessionId:string};
 export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'|'MEDIA_UNAVAILABLE'){super(code)}}
@@ -81,8 +81,8 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         if(!item)throw new OwnerPodcastError('NOT_FOUND');
         if(item.authorId===actor.userId||item.submitterId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
-        const [audio]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,audio_bytes AS audioBytes FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
-        if(audio.length!==1||await inspectPodcastAudio(join(directory,'audio'),audio[0] as {audioKey:string|null;audioFormat:string|null;audioBytes:number|null})!=='ok')throw new OwnerPodcastError('MEDIA_UNAVAILABLE');
+        const [audio]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,audio_bytes AS audioBytes,cover_key AS coverKey FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
+        if(audio.length!==1||await inspectPodcastAudio(join(directory,'audio'),audio[0] as {audioKey:string|null;audioFormat:string|null;audioBytes:number|null})!=='ok'||!await inspectPodcastCover(join(directory,'covers'),audio[0].coverKey))throw new OwnerPodcastError('MEDIA_UNAVAILABLE');
         const [old]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[id]);
         if(old.length && old[0].revisionId===revisionId)throw new OwnerPodcastError('CONFLICT');
         await conn.execute(`INSERT INTO podcast_publications (podcast_id,revision_id,published_by,published_at) VALUES (?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE revision_id=VALUES(revision_id),published_by=VALUES(published_by),published_at=VALUES(published_at)`,[id,revisionId,actor.userId]);

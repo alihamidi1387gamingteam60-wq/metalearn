@@ -12,6 +12,7 @@ import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
+import { createPodcastEditor } from '../dist/modules/cms/content/podcasts/services/podcast-edit-service.js';
 import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
@@ -234,12 +235,25 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         assert.equal((await review.detail(actor,pending.id,true)).reviewRevisionId,null);
         const ownerQueue=await list.list(ownerActor,'queue',null);assert.ok(ownerQueue.items.some(item=>item.id===pending.id));
         await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'MEDIA_UNAVAILABLE'});
-        await mkdir(join(reviewDir,'audio'));await writeFile(join(reviewDir,'audio',`${media.audioKey}.mp3`),'0123456789');
+        await mkdir(join(reviewDir,'audio'));await mkdir(join(reviewDir,'covers'));await writeFile(join(reviewDir,'audio',`${media.audioKey}.mp3`),'0123456789');await writeFile(join(reviewDir,'covers',`${media.coverKey}.webp`),await sharp({create:{width:8,height:8,channels:3,background:'#0aa'}}).webp().toBuffer());
         await review.approve(ownerActor,pending.id,pending.revisionId);
         assert.ok(!(await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
         assert.ok((await list.list(actor,'mine',null)).items.some(item=>item.id===pending.id));
         assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
         await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
+        const editor=createPodcastEditor(pool,reviewDir),snapshot=await editor.detail(actor,pending.id);
+        const editInput={title:'Edited once',description:'Updated',tags:['#edited'],related:[],confirmation:'ارسال برای بررسی'};
+        const attempts=await Promise.allSettled([editor.submit(actor,pending.id,snapshot.revisionId,editInput),editor.submit(actor,pending.id,snapshot.revisionId,editInput)]);
+        assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.filter(x=>x.status==='rejected').length,1);
+        const [[workingEdit]]=await pool.execute('SELECT revision_id,submitted_by FROM podcast_working_copies WHERE podcast_id=?',[pending.id]);assert.equal(workingEdit.submitted_by,staff);
+        const [[oldPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(oldPublic.revision_id,snapshot.revisionId);
+        assert.ok((await list.list(ownerActor,'queue',null)).items.some(x=>x.id===pending.id&&x.isEdit));
+        await assert.rejects(review.approve(actor,pending.id,workingEdit.revision_id),{code:'FORBIDDEN'});
+        assert.deepEqual(await review.approve(ownerActor,pending.id,workingEdit.revision_id),{status:'published',cleanupComplete:true});
+        const [[newPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(newPublic.revision_id,workingEdit.revision_id);
+        const [oldRevision]=await pool.execute('SELECT id FROM podcast_revisions WHERE id=?',[snapshot.revisionId]);assert.equal(oldRevision.length,0);
+        assert.equal((await readFile(join(reviewDir,'audio',`${media.audioKey}.mp3`))).toString(),'0123456789');
+
       } finally {await rm(reviewDir,{recursive:true,force:true})}
 
       const rejectDir=await mkdtemp(join(tmpdir(),'podcast-reject-db-'));

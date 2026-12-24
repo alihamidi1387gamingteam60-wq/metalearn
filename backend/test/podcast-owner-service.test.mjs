@@ -86,7 +86,7 @@ test('approval rechecks grant, author, pending state and exact revision in the l
  }
  const dir=await mkdtemp(join(tmpdir(),'approve-podcast-'));try {
   const missing=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});await assert.rejects(createPodcastOwnerService(missing.pool,dir).approve(adminActor,'id','rev'),{code:'MEDIA_UNAVAILABLE'});assert.ok(missing.events.includes('rollback'));assert.ok(!missing.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
-  await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),'x');
+  await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'covers',`${cover}.webp`),Buffer.from('RIFF0000WEBP'));await writeFile(join(dir,'audio',`${audio}.mp3`),'x');
   const wrongSize=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});await assert.rejects(createPodcastOwnerService(wrongSize.pool,dir).approve(adminActor,'id','rev'),{code:'MEDIA_UNAVAILABLE'});assert.ok(!wrongSize.events.some(e=>e.startsWith('INSERT INTO podcast_publications')));
   await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
   const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending'});assert.deepEqual(await createPodcastOwnerService(f.pool,dir).approve(adminActor,'id','rev'),{status:'published',cleanupComplete:true});
@@ -145,11 +145,11 @@ test('approving an edit removes only the superseded revision and reports post-co
   try {
    await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
    if(fail)await mkdir(join(dir,'audio',`${oldAudio}.mp3`));else await writeFile(join(dir,'audio',`${oldAudio}.mp3`),'old');
-   await writeFile(join(dir,'covers',`${cover}.webp`),'shared');
+   await writeFile(join(dir,'covers',`${cover}.webp`),'RIFF0000WEBP');
    const conn={async beginTransaction(){},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql){events.push(sql);
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{id:'owner'}]];
     if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'Edit',authorId:'author',status:'pending'}]];
-    if(sql.startsWith('SELECT audio_key AS')&&sql.includes('audio_bytes'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5}]];
+    if(sql.startsWith('SELECT audio_key AS')&&sql.includes('audio_bytes'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5,coverKey:cover}]];
     if(sql.startsWith('SELECT revision_id AS revisionId'))return [[{revisionId:published}]];
     if(sql.startsWith('INSERT INTO podcast_publications')){published='rev';return [{affectedRows:1}]}
     if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:oldAudio,audioFormat:'mp3',coverKey:cover}]];
@@ -158,7 +158,7 @@ test('approving an edit removes only the superseded revision and reports post-co
    }};const pool={async getConnection(){return conn},async execute(sql,args){events.push('reference check');return [args[0]===cover?[{id:'shared'}]:[]]}};
    assert.deepEqual(await createPodcastOwnerService(pool,dir).approve(actor,'id','rev'),{status:'published',cleanupComplete:!fail});
    assert.ok(events.indexOf('commit')<events.indexOf('reference check'));assert.ok(events.some(s=>s.startsWith('DELETE FROM podcast_revisions WHERE id=?')));
-   assert.equal((await readFile(join(dir,'covers',`${cover}.webp`))).toString(),'shared');assert.equal((await readdir(join(dir,'deletion-journal'))).length,fail?1:0);
+   assert.equal((await readFile(join(dir,'covers',`${cover}.webp`))).toString(),'RIFF0000WEBP');assert.equal((await readdir(join(dir,'deletion-journal'))).length,fail?1:0);
    if(!fail)await assert.rejects(readFile(join(dir,'audio',`${oldAudio}.mp3`)),{code:'ENOENT'});
   } finally {await rm(dir,{recursive:true,force:true})}
  }
