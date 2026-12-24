@@ -15,7 +15,7 @@ import {PodcastNotifications} from './PodcastNotifications';
 import './podcasts.css';
 
 type Section='mine'|'upload'|'queue'|'all';
-type Item={id:string;title:string;authorName:string;status:'draft'|'pending'|'changes_requested'|'published';feedback:string|null;isOwn:boolean};
+type Item={id:string;title:string;authorName:string;status:'draft'|'pending'|'changes_requested'|'published';feedback:string|null;isOwn:boolean;isEdit?:boolean};
 type Page={items:Item[];nextCursor:string|null;totalPublished:number};
 const tabs:{id:Section;fa:string;en:string;href:string}[]=[
   {id:'all',fa:'همه پادکست‌ها',en:'All podcasts',href:'/admin/podcasts'},
@@ -74,7 +74,7 @@ export function PodcastsPage({section,staffPermissions}:{section:Section;staffPe
       const owner=staffPermissions===undefined;
       const canDelete=(owner&&section!=='queue')||(section==='all'&&!!staffPermissions?.includes('podcasts:delete')&&!item.isOwn&&item.status==='published');
       return <div key={item.id}>
-        <AccountRow name={item.title} subtitle={<small>{fa?'ضبط‌کننده: ':'Recorded by: '}<bdi>{item.authorName}</bdi> · {statuses[item.status]}</small>} icon="podcast" label={fa?`جزئیات ${item.title}`:`Details for ${item.title}`} href={owner||item.status==='published'||section==='queue'||(section==='upload'&&item.isOwn&&item.status==='pending')?`/admin/podcasts/detail/${encodeURIComponent(item.id)}${section==='queue'?'?working=1':section==='upload'?'?working=1&from=upload':''}`:undefined} actions={canDelete?<button type="button" className="users-action users-action--delete" disabled={deleteBusy} onClick={()=>setDeleteItem(item)}>{fa?'حذف دائمی':'Delete permanently'}</button>:undefined} />
+        <AccountRow name={item.title} subtitle={<small>{fa?'ضبط‌کننده: ':'Recorded by: '}<bdi>{item.authorName}</bdi> · {statuses[item.status]}{section==='queue'&&item.isEdit&&<> · <span className="podcast-status">{fa?'درخواست ویرایش':'Edit request'}</span></>}</small>} icon="podcast" label={fa?`جزئیات ${item.title}`:`Details for ${item.title}`} href={owner||item.status==='published'||section==='queue'||(section==='upload'&&item.isOwn&&item.status==='pending')?`/admin/podcasts/detail/${encodeURIComponent(item.id)}${section==='queue'?'?working=1':section==='upload'?'?working=1&from=upload':''}`:undefined} actions={canDelete?<button type="button" className="users-action users-action--delete" disabled={deleteBusy} onClick={()=>setDeleteItem(item)}>{fa?'حذف دائمی':'Delete permanently'}</button>:undefined} />
         {item.feedback&&<div className="podcast-feedback"><strong>{fa?'پیام برسی':'Review feedback'}</strong><p dir="auto">{item.feedback}</p></div>}
       </div>})}</div>:<div className="podcast-empty"><span className="podcast-empty__icon" aria-hidden="true"><DashboardIcon name="podcast" /></span><strong>{query?(fa?'پادکستی پیدا نشد':'No podcasts found'):(fa?'هنوز پادکستی اینجا نیست':'No podcasts here yet')}</strong><p>{query?(fa?'عبارت جست‌وجو را تغییر بده.':'Try another search term.'):(fa?'وقتی محتوایی در این بخش باشد، اینجا نمایش داده می‌شود.':'Content in this section will appear here.')}</p></div>)}
     {deleteError&&<p role="alert" className="administration-message">{deleteError}</p>}

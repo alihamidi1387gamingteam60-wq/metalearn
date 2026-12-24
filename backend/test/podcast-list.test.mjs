@@ -81,5 +81,5 @@ test('queue count is separately authorized, excludes the reviewer, and never cou
     if(sql.startsWith('SELECT COUNT(*) AS total FROM podcast_working_copies')){assert.match(sql,/w.status='pending'/);assert.match(sql,/p.author_id<>\?/);queryArgs=args;return [[{total:13}]]}
     throw Error(sql)
   }};const service=createPodcastListService({async getConnection(){return conn}});
-  await assert.rejects(service.countQueue(actor));assert.equal(queryArgs,null);allowed=true;assert.equal(await service.countQueue(actor),13);assert.deepEqual(queryArgs,['actor']);active=false;await assert.rejects(service.countQueue(actor));
+  await assert.rejects(service.countQueue(actor));assert.equal(queryArgs,null);allowed=true;assert.equal(await service.countQueue(actor),13);assert.deepEqual(queryArgs,['actor','actor']);active=false;await assert.rejects(service.countQueue(actor));
 });

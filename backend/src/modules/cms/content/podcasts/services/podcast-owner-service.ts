@@ -31,8 +31,8 @@ async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:bo
     if(!working&&item.status!=='published')return null;
     if(working) {
       if(item.status!=='pending')return null;
-      if(item.authorId!==actor.userId&&!canReview)return null;
-      if(item.authorId===actor.userId&&canReview) {
+      if(item.authorId!==actor.userId&&item.submitterId!==actor.userId&&!canReview)return null;
+      if((item.authorId===actor.userId||item.submitterId===actor.userId)&&canReview) {
         try {await requireDetailAccess(conn,actor,false)}catch(error){if(error instanceof OwnerPodcastError&&error.code==='FORBIDDEN')return null;throw error}
       }
     }
@@ -67,7 +67,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
   return {
     mediaDirectory:directory,
     async detail(actor:Actor,id:string,working=false) {
-      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
+      const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);const item=target?await ownerPodcastDetail(conn,id,working):null;await conn.commit();if(!item||!target)return item;return {...item,feedback:!target.owner&&!working?null:item.feedback,reviewRevisionId:working&&target.item.status==='pending'&&target.item.authorId!==actor.userId&&target.item.submitterId!==actor.userId?target.item.revisionId:null}}catch(e){await conn.rollback();throw e}}finally{conn.release()}
     },
     async media(actor:Actor,id:string,working=false) {
       const conn=await pool.getConnection();try{await conn.beginTransaction();try{const target=await detailTarget(conn,actor,id,working);if(!target){await conn.commit();return null}const [rows]=await conn.execute<RowDataPacket[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey FROM podcasts p LEFT JOIN podcast_publications pub ON pub.podcast_id=p.id LEFT JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=${working?'COALESCE(w.revision_id,pub.revision_id)':'COALESCE(pub.revision_id,w.revision_id)'} AND r.podcast_id=p.id WHERE p.id=?`,[id]);await conn.commit();return rows[0]??null}catch(e){await conn.rollback();throw e}}finally{conn.release()}
@@ -78,7 +78,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         await requireDetailAccess(conn,actor,true);
         const item=await ownerPodcast(conn,id,true,true);
         if(!item)throw new OwnerPodcastError('NOT_FOUND');
-        if(item.authorId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
+        if(item.authorId===actor.userId||item.submitterId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
         // Do not publish a dangling audio reference. This check does not make disk and DB atomic.
         const [audio]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,audio_bytes AS audioBytes FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
@@ -95,13 +95,13 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         await requireDetailAccess(conn,actor,true);
         const item=await ownerPodcast(conn,id,true,true);
         if(!item)throw new OwnerPodcastError('NOT_FOUND');
-        if(item.authorId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
+        if(item.authorId===actor.userId||item.submitterId===actor.userId)throw new OwnerPodcastError('FORBIDDEN');
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
         const [sender]=await conn.execute<RowDataPacket[]>('SELECT display_name AS name FROM users WHERE id=? FOR UPDATE',[actor.userId]);
         if(sender.length!==1)throw new OwnerPodcastError('FORBIDDEN');
         const notificationId=randomUUID();
         await conn.execute("INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,'targeted',?,?,?)",[notificationId,actor.userId,sender[0].name,`پادکست «${item.title}» رد شد.\nدلیل رد: ${reason}`]);
-        await conn.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[notificationId,item.authorId]);
+        for(const recipient of new Set([item.authorId,item.submitterId].filter((id):id is string=>Boolean(id))))await conn.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[notificationId,recipient]);
         const [published]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[id]);
         if(!published.length) media=await deletePodcastRows(conn,id);
         else {

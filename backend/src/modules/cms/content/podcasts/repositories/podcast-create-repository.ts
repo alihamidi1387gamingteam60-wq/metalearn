@@ -7,7 +7,7 @@ export async function insertPodcast(conn:PoolConnection,authorId:string,owner:bo
   const id=randomUUID();
   const revisionId=await insertPodcastRevision(conn,id,input,media,async()=>{await conn.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[id,authorId])});
   if(owner)await conn.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?)',[id,revisionId,authorId]);
-  else await conn.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_at) VALUES (?,?,'pending',CURRENT_TIMESTAMP(3))",[id,revisionId]);
+  else await conn.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_at,submitted_by) VALUES (?,?,'pending',CURRENT_TIMESTAMP(3),?)",[id,revisionId,authorId]);
   return {id,revisionId,status:owner?'published' as const:'pending' as const};
 }
 

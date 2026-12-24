@@ -39,7 +39,7 @@ export function createPodcastListService(pool:Pool) {
     },
     async countQueue(actor:Actor) {
       return authorizedRead(actor,PODCAST_GRANTS.review,async conn=>{
-        const [rows]=await conn.execute<RowDataPacket[]>("SELECT COUNT(*) AS total FROM podcast_working_copies w JOIN podcasts p ON p.id=w.podcast_id WHERE w.status='pending' AND p.author_id<>?",[actor.userId]);
+        const [rows]=await conn.execute<RowDataPacket[]>("SELECT COUNT(*) AS total FROM podcast_working_copies w JOIN podcasts p ON p.id=w.podcast_id WHERE w.status='pending' AND p.author_id<>? AND (w.submitted_by IS NULL OR w.submitted_by<>?)",[actor.userId,actor.userId]);
         return Number(rows[0].total);
       });
     }

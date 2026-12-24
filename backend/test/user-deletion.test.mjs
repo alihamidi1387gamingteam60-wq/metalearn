@@ -10,7 +10,7 @@ import { createAuthorization } from '../dist/modules/authorization/middleware/au
 const owner='11111111-1111-4111-8111-111111111111', target='22222222-2222-4222-8222-222222222222', photo='33333333-3333-4333-8333-333333333333';
 function fixture(options={}) {
   const log=[];
-  const conn={async beginTransaction(){log.push('begin')},async commit(){log.push('commit');if(options.commitFail)throw Error('commit failed')},async rollback(){log.push('rollback')},release(){log.push('release')},async execute(sql,args){log.push([sql,args]);if(sql.startsWith('SELECT p.user_id'))return [options.noOwner?[]:[{user_id:owner}]];if(sql.startsWith('SELECT display_name'))return [options.missing?[]:[{display_name:'Target',avatar_photo_key:options.photo?photo:null}]];if(options.sqlFail && sql.includes(options.sqlFail))throw Error('database failure');if(sql.startsWith('SELECT id FROM podcasts'))return [[]];return [{affectedRows:1}];}};
+  const conn={async beginTransaction(){log.push('begin')},async commit(){log.push('commit');if(options.commitFail)throw Error('commit failed')},async rollback(){log.push('rollback')},release(){log.push('release')},async execute(sql,args){log.push([sql,args]);if(sql.startsWith('SELECT p.user_id'))return [options.noOwner?[]:[{user_id:owner}]];if(sql.startsWith('SELECT display_name'))return [options.missing?[]:[{display_name:'Target',avatar_photo_key:options.photo?photo:null}]];if(options.sqlFail && sql.includes(options.sqlFail))throw Error('database failure');if(sql.startsWith('SELECT w.podcast_id AS podcastId'))return [[]];if(sql.startsWith('SELECT id FROM podcasts'))return [[]];return [{affectedRows:1}];}};
   const photos={async remove(key){log.push(['photo',key]);if(options.photoFail)throw Error('disk failure')}};
   return {log,remove:createUserDeletion({async getConnection(){return conn}},options.noStorage?undefined:photos)};
 }
@@ -51,7 +51,7 @@ test('account deletion removes owned revisions and unshared media but preserves 
    if(fail)await mkdir(join(dir,'covers',`${cover}.webp`));else await writeFile(join(dir,'covers',`${cover}.webp`),'cover');
    const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql,args){events.push([sql,args]);
     if(sql.startsWith('SELECT p.user_id'))return [[{user_id:owner}]];if(sql.startsWith('SELECT display_name'))return [[{display_name:'Target',avatar_photo_key:null}]];
-    if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
+    if(sql.startsWith('SELECT w.podcast_id AS podcastId'))return [[]];if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[]];return [{affectedRows:1}];
    }};
    const pool={async getConnection(){return conn},async execute(sql,args){events.push([sql,args]);return [args[0]===audio?[{id:'shared'}]:[]]}};
@@ -72,11 +72,30 @@ test('uncertain commit leaves owned podcast media and recovery journal untouched
   await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');let checked=false;
   const conn={async beginTransaction(){},async commit(){throw Error('uncertain')},async rollback(){throw Error('must not rollback uncertain commit')},release(){},async execute(sql){
    if(sql.startsWith('SELECT p.user_id'))return [[{user_id:owner}]];if(sql.startsWith('SELECT display_name'))return [[{display_name:'Target',avatar_photo_key:null}]];
-   if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:null}]];
+   if(sql.startsWith('SELECT w.podcast_id AS podcastId'))return [[]];if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:null}]];
    if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[]];return [{affectedRows:1}];
   }};
   const pool={async getConnection(){return conn},async execute(){checked=true;return [[]]}};
   await assert.rejects(createUserDeletion(pool,undefined,dir)({userId:owner,sessionId:owner},target,'Target'),/uncertain/);
   assert.equal(checked,false);assert.equal((await readdir(join(dir,'deletion-journal'))).length,1);assert.equal((await readFile(join(dir,'audio',`${audio}.mp3`))).toString(),'audio');
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test('deleting an editor removes their pending revision without deleting another author’s podcast or publication',async()=>{
+ const podcast='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',revision='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',events=[];
+ const conn={async beginTransaction(){},async commit(){events.push(['commit'])},async rollback(){events.push(['rollback'])},release(){},async execute(sql,args){events.push([sql,args]);
+  if(sql.startsWith('SELECT p.user_id'))return [[{user_id:owner}]];
+  if(sql.startsWith('SELECT display_name'))return [[{display_name:'Target',avatar_photo_key:null}]];
+  if(sql.startsWith('SELECT id FROM podcasts'))return [[]];
+  if(sql.startsWith('SELECT w.podcast_id AS podcastId'))return [[{podcastId:podcast,revisionId:revision}]];
+  if(sql.startsWith('SELECT revision_id AS revisionId'))return [[{revisionId:'public-revision'}]];
+  if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:null,audioFormat:null,coverKey:null}]];
+  if(sql.startsWith('SELECT tag_id AS id'))return [[]];
+  return [{affectedRows:1}];
+ }};
+ const dir=await mkdtemp(join(tmpdir(),'editor-delete-'));
+ try{const pool={async getConnection(){return conn},async execute(){return [[]]}};assert.equal(await createUserDeletion(pool,undefined,dir)({userId:owner,sessionId:owner},target,'Target'),'ok');
+ assert.ok(events.some(([sql,args])=>sql==='DELETE FROM podcast_revisions WHERE id=? AND podcast_id=?'&&args[0]===revision&&args[1]===podcast));
+ assert.ok(!events.some(([sql])=>sql==='DELETE FROM podcasts WHERE id=?'||sql==='DELETE FROM podcast_publications WHERE podcast_id=?'));
  }finally{await rm(dir,{recursive:true,force:true})}
 });

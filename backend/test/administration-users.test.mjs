@@ -151,7 +151,7 @@ test('staff sensitive operations recheck permission, session and protected targe
     if(sql.startsWith('SELECT u.id FROM users u WHERE')) return [visible?[{id:target}]:[]];
     if(sql.startsWith('SELECT display_name, account_status')) return [[{display_name:'Target',account_status:'active'}]];
     if(sql.startsWith('SELECT display_name, avatar_photo_key')) return [[{display_name:'Target',avatar_photo_key:null}]];
-    if(sql.startsWith('SELECT id FROM podcasts')) return [[]];
+    if(sql.startsWith('SELECT id FROM podcasts') || sql.startsWith('SELECT w.podcast_id AS podcastId')) return [[]];
     return [{}];
   }};
   const users=createAdministrationUsers({async getConnection(){return conn}}),actor={userId:id,sessionId:id};

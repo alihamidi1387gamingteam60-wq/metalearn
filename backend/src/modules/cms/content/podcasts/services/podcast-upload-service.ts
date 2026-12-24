@@ -19,7 +19,7 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
         JOIN podcast_revisions r ON r.id=w.revision_id AND r.podcast_id=p.id
         JOIN users u ON u.id=? AND u.account_status='active'
         JOIN auth_sessions s ON s.user_id=u.id AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
-        WHERE p.id=? AND p.author_id<>u.id AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
+        WHERE p.id=? AND p.author_id<>u.id AND (w.submitted_by IS NULL OR w.submitted_by<>u.id) AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
           OR (EXISTS(SELECT 1 FROM user_role_assignments a WHERE a.user_id=u.id AND a.role_id='admin')
           AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='podcasts:approve')))`,[actor.userId,actor.sessionId,id]);
       return rows[0]??null;

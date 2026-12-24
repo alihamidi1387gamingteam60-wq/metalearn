@@ -5,14 +5,14 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 const audio='11111111-1111-4111-8111-111111111111',cover='22222222-2222-4222-8222-222222222222',actor={userId:'owner',sessionId:'session'};
-function fixture({allowed=true,admin=false,grants=[],authorId='author',status='published',shared=false,uncertain=false}={}) {
+function fixture({allowed=true,admin=false,grants=[],authorId='author',submitterId=null,status='published',shared=false,uncertain=false}={}) {
   const events=[];const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit');if(uncertain)throw Error('lost')},async rollback(){events.push('rollback')},release(){events.push('release')},async execute(sql,args){events.push(sql);
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
     if(sql.includes('g.permission=?'))return [grants.includes(args[0])?[{id:'admin'}]:[]];
     if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
     if(sql.startsWith('SELECT r.audio_key AS audioKey'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
-    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId,feedback:'private review'}]];
+    if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId,submitterId,feedback:'private review'}]];
     if(sql.startsWith('SELECT audio_key AS'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5,coverKey:cover}]];
     if(sql.startsWith('SELECT DISTINCT rt.tag_id'))return [[{id:'tag'}]];
     if(sql.startsWith('SELECT t.name'))return [[{name:'#one'}]];
@@ -129,4 +129,10 @@ test('new podcast rejection removes data and unshared files; notification failur
   try{const promise=createPodcastOwnerService(pool,dir).reject(actor,'id','rev','reason');if(fail){await assert.rejects(promise);assert.ok(events.includes('rollback'));assert.ok(!events.includes('reference check'));assert.equal((await readFile(join(dir,'audio',`${audio}.mp3`))).toString(),'audio')}else{assert.deepEqual(await promise,{cleanupComplete:true});assert.ok(events.some(s=>s.startsWith('DELETE FROM podcasts WHERE')));assert.ok(events.indexOf('commit')<events.indexOf('reference check'));await assert.rejects(readFile(join(dir,'audio',`${audio}.mp3`)),{code:'ENOENT'});await assert.rejects(readFile(join(dir,'covers',`${cover}.webp`)),{code:'ENOENT'})}}
   finally{await rm(dir,{recursive:true,force:true})}
  }
+});
+
+
+test('an editor cannot approve or reject their own submission to another author’s podcast',async()=>{
+ const user={userId:'editor',sessionId:'session'};
+ for(const op of ['approve','reject']){const f=fixture({allowed:false,grants:['podcasts:approve'],status:'pending',submitterId:'editor'});const service=createPodcastOwnerService(f.pool);await assert.rejects(op==='approve'?service.approve(user,'id','rev'):service.reject(user,'id','rev','reason'),{code:'FORBIDDEN'});assert.ok(f.events.includes('rollback'));assert.ok(!f.events.some(q=>q.startsWith('INSERT INTO')));}
 });

@@ -9,7 +9,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 test('podcast views show only permitted tabs and use the matching scoped endpoint',async()=>{
   const dom=new JSDOM('<div id="root"></div>'), originals={};for(const k of ['window','document','HTMLElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  const calls=[];let failure=null;let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null}];
+  const calls=[];let failure=null;let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null,isEdit:true}];
   class AuthApiError extends Error {constructor(status){super();this.status=status}}
   const mocks={'@/features/auth/auth-api':{AuthApiError},
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
@@ -30,7 +30,7 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
   const root=createRoot(document.getElementById('root'));
   try {
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{section:'queue',staffPermissions:['podcasts:approve']}));await new Promise(r=>setTimeout(r,0))});
-    assert.deepEqual(calls,['podcasts/queue/count','podcasts/queue']);assert.equal(document.querySelector('.podcast-queue-count').textContent,'12');assert.equal(document.querySelectorAll('nav a').length,1);assert.equal(document.querySelector('nav a').getAttribute('href'),'/admin/podcasts/queue');assert.match(document.body.textContent,/A podcast/);assert.match(document.body.textContent,/42/);assert.match(document.body.textContent,/Published podcasts/);assert.doesNotMatch(document.body.textContent,/Rejection and feedback are not yet available/);
+    assert.deepEqual(calls,['podcasts/queue/count','podcasts/queue']);assert.equal(document.querySelector('.podcast-queue-count').textContent,'12');assert.equal(document.querySelectorAll('nav a').length,1);assert.equal(document.querySelector('nav a').getAttribute('href'),'/admin/podcasts/queue');assert.match(document.body.textContent,/A podcast/);assert.match(document.body.textContent,/Edit request/);assert.match(document.body.textContent,/42/);assert.match(document.body.textContent,/Published podcasts/);assert.doesNotMatch(document.body.textContent,/Rejection and feedback are not yet available/);
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'upload',section:'upload'}));await new Promise(r=>setTimeout(r,0))});
     assert.deepEqual([...document.querySelectorAll('nav a')].map(a=>a.getAttribute('href')),['/admin/podcasts','/admin/podcasts/mine','/admin/podcasts/upload','/admin/podcasts/queue']);assert.equal(calls.at(-1),'podcasts/mine');assert.doesNotMatch(document.body.textContent,/Your submissions|A podcast/);assert.equal(document.querySelectorAll('nav a').length,4);assert.match(document.body.textContent,/Upload form/);
     await act(async()=>{root.render(React.createElement(record.exports.PodcastsPage,{key:'all',section:'all'}));await new Promise(r=>setTimeout(r,0))});assert.equal(calls.at(-1),'podcasts/all');assert.equal(document.querySelector('nav a[aria-current=page]').getAttribute('href'),'/admin/podcasts');assert.match(document.querySelector('.users-list').textContent,/Delete permanently/);assert.equal(document.querySelector('.users-list a').getAttribute('href'),'/admin/podcasts/detail/one');assert.equal(document.querySelector('.podcast-card'),null);

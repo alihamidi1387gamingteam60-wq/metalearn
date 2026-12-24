@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdir,open,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import {deletePodcastRows,type MediaRow} from '../../cms/content/podcasts/repositories/podcast-owner-repository.js';
+import {deletePodcastRows,deleteWorkingPodcastRevision,type MediaRow} from '../../cms/content/podcasts/repositories/podcast-owner-repository.js';
 import {cleanupPodcastMedia} from '../../cms/content/podcasts/services/podcast-owner-service.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from '../../cms/content/podcasts/services/podcast-media-storage.js';
 import type { AvatarPhotos } from '../../auth/services/avatar-photo.js';
@@ -35,6 +35,12 @@ export function createUserDeletion(pool:Pool, photos?:Pick<AvatarPhotos, 'remove
         // inside their transaction. Remove only this author's content, never another's.
         const [podcasts]=await conn.execute<RowDataPacket[]>('SELECT id FROM podcasts WHERE author_id=? ORDER BY id FOR UPDATE',[id]);
         for(const podcast of podcasts)media.push(...await deletePodcastRows(conn,podcast.id));
+        // Remove this user's pending edits of other authors' published podcasts, without
+        // deleting those podcasts or their public revisions. Media is journaled below.
+        const [submitted]=await conn.execute<RowDataPacket[]>(`SELECT w.podcast_id AS podcastId,w.revision_id AS revisionId
+          FROM podcast_working_copies w JOIN podcasts p ON p.id=w.podcast_id
+          WHERE w.submitted_by=? AND p.author_id<>? ORDER BY w.podcast_id FOR UPDATE`,[id,id]);
+        for(const row of submitted)media.push(...await deleteWorkingPodcastRevision(conn,row.podcastId,row.revisionId));
         await conn.execute('UPDATE podcast_working_copies SET reviewer_id=NULL WHERE reviewer_id=?',[id]);
         await conn.execute('UPDATE podcast_publications SET published_by=NULL WHERE published_by=?',[id]);
         // Delete messages sent by the user and targeted messages whose only recipient is
