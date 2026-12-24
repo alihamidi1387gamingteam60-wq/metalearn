@@ -39,16 +39,16 @@ test('podcast endpoints require a live principal, validate inputs and do not cac
 
 test('podcast views use a seven-item page with an eighth item only as next cursor sentinel',async()=>{
   const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');
-  let limit;const rows=Array.from({length:8},(_,i)=>({id:`id-${i}`,title:`Title ${i}`,authorName:'Author',status:'published',feedback:null,sortCreated:'2026-12-20 14:22:30.123000'}));const conn={async query(sql,args){limit=args.at(-1);assert.match(sql,/ORDER BY (?:p.created_at|COALESCE\(w.submitted_at, w.updated_at, p.created_at\)) DESC, p.id DESC LIMIT/);return [rows]}};
+  let limit;const rows=Array.from({length:8},(_,i)=>({id:`id-${i}`,title:`Title ${i}`,authorName:'Author',status:'published',feedback:null,sortCreated:'2026-12-20 14:22:30.123000'}));const conn={async query(sql,args){limit=args.at(-1);assert.match(sql,/ORDER BY (?:p.created_at|r.created_at) DESC, p.id DESC LIMIT/);return [rows]}};
   for(const view of ['all','mine','queue','working']){const result=await listPodcastMetadata(conn,view,'actor',null);assert.equal(limit,8);assert.equal(result.items.length,7);assert.equal(result.nextCursor,'2026-12-20 14:22:30.123000~id-6')}
 });
 
-test('all podcast views use descending creation-time and id keysets, including ties and a deleted anchor',async()=>{
+test('podcast views use descending revision or creation-time and id keysets, including ties and a deleted anchor',async()=>{
   const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');
   const {podcastListQuery}=await import('../dist/modules/cms/content/podcasts/validators/podcast-list-validators.js');
   const time='2026-12-20 10:00:00.123000';
   let rows=Array.from({length:10},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,title:`Item ${i+1}`,authorName:'Author',status:'published',feedback:null,sortCreated:i<8?time:'2026-12-19 10:00:00.123000'}));
-  const conn={async query(sql,args){assert.match(sql,/ORDER BY (?:p.created_at|COALESCE\(w.submitted_at, w.updated_at, p.created_at\)) DESC, p.id DESC LIMIT/);let cursor=null;if(sql.includes(' < ? OR (')){assert.match(sql,/ = \? AND p.id < \?/);cursor={created:args.at(-4),id:args.at(-2)};assert.equal(args.at(-3),cursor.created)}const sorted=[...rows].sort((a,b)=>b.sortCreated.localeCompare(a.sortCreated)||b.id.localeCompare(a.id));return [sorted.filter(row=>!cursor||row.sortCreated<cursor.created||(row.sortCreated===cursor.created&&row.id<cursor.id)).slice(0,8)]}};
+  const conn={async query(sql,args){assert.match(sql,/ORDER BY (?:p.created_at|r.created_at) DESC, p.id DESC LIMIT/);let cursor=null;if(sql.includes(' < ? OR (')){assert.match(sql,/ = \? AND p.id < \?/);cursor={created:args.at(-4),id:args.at(-2)};assert.equal(args.at(-3),cursor.created)}const sorted=[...rows].sort((a,b)=>b.sortCreated.localeCompare(a.sortCreated)||b.id.localeCompare(a.id));return [sorted.filter(row=>!cursor||row.sortCreated<cursor.created||(row.sortCreated===cursor.created&&row.id<cursor.id)).slice(0,8)]}};
   for(const view of ['all','mine','working','queue','related']){const first=await listPodcastMetadata(conn,view,'actor',null);assert.equal(first.items.length,7);assert.equal(first.items[0].title,'Item 8');assert.equal(first.items[6].title,'Item 2');assert.equal(podcastListQuery.validate({after:first.nextCursor}).error,undefined);const anchor=first.items[6].id,old=rows;rows=rows.filter(row=>row.id!==anchor);const second=await listPodcastMetadata(conn,view,'actor',first.nextCursor);assert.deepEqual(second.items.map(item=>item.title),['Item 1','Item 10','Item 9']);rows=old}
   for(const after of ['bad','2026-02-31 10:00:00.123000~11111111-1111-4111-8111-111111111111','2026-12-20 10:00:00.123000~bad'])assert.ok(podcastListQuery.validate({after}).error);
 });
@@ -88,14 +88,14 @@ test('review queue orders newly submitted edits before old submissions and uses 
   const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');let sql,args;
   const rows=Array.from({length:8},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,title:i===0?'Edit of older podcast':`Submission ${i}`,authorId:'author',authorName:'Author',status:'pending',feedback:null,isEdit:i===0?1:0,sortCreated:`2026-12-${String(20-i).padStart(2,'0')} 12:00:00.000000`}));
   const conn={async query(q,a){sql=q;args=a;return [rows]}};
-  const first=await listPodcastMetadata(conn,'queue','reviewer',null);assert.equal(first.items[0].title,'Edit of older podcast');assert.equal(first.items[0].isEdit,true);assert.match(sql,/ORDER BY COALESCE\(w.submitted_at, w.updated_at, p.created_at\) DESC/);assert.match(sql,/w.submitted_by IS NULL OR w.submitted_by<>\?/);assert.deepEqual(args,['reviewer','reviewer',8]);
-  await listPodcastMetadata(conn,'queue','reviewer',first.nextCursor);assert.match(sql,/COALESCE\(w.submitted_at, w.updated_at, p.created_at\) < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
+  const first=await listPodcastMetadata(conn,'queue','reviewer',null);assert.equal(first.items[0].title,'Edit of older podcast');assert.equal(first.items[0].isEdit,true);assert.match(sql,/ORDER BY r\.created_at DESC/);assert.match(sql,/w.submitted_by IS NULL OR w.submitted_by<>\?/);assert.deepEqual(args,['reviewer','reviewer',8]);
+  await listPodcastMetadata(conn,'queue','reviewer',first.nextCursor);assert.match(sql,/r\.created_at < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
 });
 
 test('personal submissions include only owned work or own pending submissions, newest submission first',async()=>{
   const {listPodcastMetadata}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js');let sql,args;
   const rows=Array.from({length:8},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,title:`Item ${i}`,authorId:i===0?'other':'actor',authorName:'Author',status:'pending',isEdit:i===0?1:0,sortCreated:`2026-12-${String(20-i).padStart(2,'0')} 10:00:00.000000`}));
   const conn={async query(q,a){sql=q;args=a;return [rows]}};const page=await listPodcastMetadata(conn,'working','actor',null);
-  assert.match(sql,/p.author_id=\? OR \(w.submitted_by=\? AND w.status='pending'\)/);assert.match(sql,/ORDER BY COALESCE\(w.submitted_at, w.updated_at, p.created_at\) DESC, p.id DESC/);assert.match(sql,/EXISTS\(SELECT 1 FROM podcast_publications/);assert.deepEqual(args,['actor','actor',8]);assert.equal(page.items[0].isEdit,true);assert.equal(page.items[0].isOwn,false);
-  await listPodcastMetadata(conn,'working','actor',page.nextCursor);assert.match(sql,/COALESCE\(w.submitted_at, w.updated_at, p.created_at\) < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
+  assert.match(sql,/p.author_id=\? OR \(w.submitted_by=\? AND w.status='pending'\)/);assert.match(sql,/ORDER BY r\.created_at DESC, p.id DESC/);assert.match(sql,/EXISTS\(SELECT 1 FROM podcast_publications/);assert.deepEqual(args,['actor','actor',8]);assert.equal(page.items[0].isEdit,true);assert.equal(page.items[0].isOwn,false);
+  await listPodcastMetadata(conn,'working','actor',page.nextCursor);assert.match(sql,/r\.created_at < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
 });

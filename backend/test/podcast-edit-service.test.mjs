@@ -18,7 +18,7 @@ function fixture({owner=false,author='author',otherGrant=false,pending=false,act
  }};return {events,pool:{async getConnection(){return conn},async execute(sql,args){events.push([sql,args]);return [[{id:'referenced'}]]}}};
 }
 test('author or independently granted admin may submit an edit but never publish directly',async()=>{
- for(const opts of [{},{author:'someone-else',otherGrant:true}]){const f=fixture(opts),result=await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input);assert.equal(result.status,'pending');assert.ok(f.events.some(([sql,args])=>sql.startsWith('INSERT INTO podcast_working_copies')&&args[2]===actor.userId));assert.ok(!f.events.some(([sql])=>sql.startsWith('UPDATE podcast_publications')));}
+ for(const opts of [{},{author:'someone-else',otherGrant:true}]){const f=fixture(opts),result=await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input);assert.equal(result.status,'pending');assert.ok(f.events.some(([sql,args])=>sql.startsWith('INSERT INTO podcast_working_copies')&&sql.includes('CURRENT_TIMESTAMP(3)')&&args[2]===actor.userId));assert.ok(!f.events.some(([sql])=>sql.startsWith('UPDATE podcast_publications')));}
  for(const opts of [{author:'someone-else'},{active:false}]){const f=fixture(opts);await assert.rejects(createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input),{code:'FORBIDDEN'});assert.ok(!f.events.some(([sql])=>sql.startsWith('INSERT')));}
 });
 test('pending or stale revision and incorrect confirmation fail before inserting',async()=>{

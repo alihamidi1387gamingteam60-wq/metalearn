@@ -81,7 +81,7 @@ export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DI
           const file=await open(journal,'wx',0o600);try{await file.writeFile(JSON.stringify({podcastId,media:oldMedia}));await file.sync()}finally{await file.close()}
           status='published';
         } else {
-          await conn.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_at,submitted_by) VALUES (?,?,'pending',UTC_TIMESTAMP(3),?)",[podcastId,revisionId,actor.userId]);
+          await conn.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_at,submitted_by) VALUES (?,?,'pending',CURRENT_TIMESTAMP(3),?)",[podcastId,revisionId,actor.userId]);
         }
         await conn.execute('UPDATE podcasts SET updated_at=UTC_TIMESTAMP(3) WHERE id=?',[podcastId]);
         committing=true;await conn.commit();

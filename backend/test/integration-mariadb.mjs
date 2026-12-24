@@ -12,6 +12,7 @@ import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
+import { listPodcastMetadata } from '../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js';
 import { createPodcastEditor } from '../dist/modules/cms/content/podcasts/services/podcast-edit-service.js';
 import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
@@ -246,6 +247,27 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const attempts=await Promise.allSettled([editor.submit(actor,pending.id,snapshot.revisionId,editInput),editor.submit(actor,pending.id,snapshot.revisionId,editInput)]);
         assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.filter(x=>x.status==='rejected').length,1);
         const [[workingEdit]]=await pool.execute('SELECT revision_id,submitted_by FROM podcast_working_copies WHERE podcast_id=?',[pending.id]);assert.equal(workingEdit.submitted_by,staff);
+        // A disposable transaction recreates the historic mixed local/UTC submitted_at values.
+        // Both views must sort the shared revision timestamps, across page boundaries.
+        const ordering=await pool.getConnection();
+        try {
+          await ordering.beginTransaction();
+          await ordering.execute("UPDATE podcast_revisions SET created_at='2099-01-02 00:00:00.000' WHERE id=?",[workingEdit.revision_id]);
+          await ordering.execute("UPDATE podcast_working_copies SET submitted_at='2098-01-01 00:00:00.000' WHERE podcast_id=?",[pending.id]);
+          const inserted=[];
+          for(let i=0;i<9;i++){
+            const podcast=randomUUID(),revision=randomUUID();inserted.push(podcast);
+            await ordering.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[podcast,staff]);
+            await ordering.execute('INSERT INTO podcast_revisions (id,podcast_id,title,created_at) VALUES (?,?,?,?)',[revision,podcast,`Ordering ${i}`,`2099-01-01 00:00:0${i}.000`]);
+            await ordering.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_by,submitted_at) VALUES (?,?,'pending',?,?)",[podcast,revision,staff,`2099-12-01 00:00:0${8-i}.000`]);
+          }
+          const expected=[pending.id,...inserted.reverse()];
+          for(const [view,user] of [['working',staff],['queue',owner.user_id]]){
+            const first=await listPodcastMetadata(ordering,view,user,null);assert.equal(first.items.length,7);assert.ok(first.nextCursor);
+            const second=await listPodcastMetadata(ordering,view,user,first.nextCursor);
+            assert.deepEqual([...first.items,...second.items].slice(0,10).map(item=>item.id),expected);
+          }
+        } finally {await ordering.rollback();ordering.release()}
         const myPending=await list.list(actor,'working',null);assert.ok(myPending.items.some(item=>item.id===pending.id&&item.isEdit));const myDetail=await review.detail(actor,pending.id,true);assert.equal(myDetail.reviewRevisionId,null);assert.equal(myDetail.comparisonRevisionId,workingEdit.revision_id);assert.equal((await review.comparison(actor,pending.id,workingEdit.revision_id)).after.title,'Edited once');
         const [[oldPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(oldPublic.revision_id,snapshot.revisionId);
         const compare=await review.comparison(ownerActor,pending.id,workingEdit.revision_id);assert.equal(compare.before.title,'Pending approval integration');assert.equal(compare.after.title,'Edited once');assert.deepEqual(compare.mediaChanged,{audio:false,cover:false});assert.ok((await review.comparisonMedia(ownerActor,pending.id,workingEdit.revision_id,'before')).audioKey);await assert.rejects(review.comparison(ownerActor,pending.id,snapshot.revisionId),{code:'CONFLICT'});

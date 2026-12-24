@@ -39,7 +39,7 @@ test('owner publishes only their own valid revision and validates public related
 });
 test('admin submission remains private and requires live independent permission and exact confirmation',async()=>{
   const f=fixture({admin:true});await assert.rejects(f.writer.create(actor,{...input,confirmation:'ارسال برای برسی'},media));const result=await f.writer.create(actor,{...input,confirmation:'ارسال برای بررسی'},media);
-  assert.equal(result.status,'pending');assert.ok(f.events.some(([q])=>q.startsWith('INSERT INTO podcast_working_copies')));assert.ok(!f.events.some(([q])=>q.startsWith('INSERT INTO podcast_publications')));
+  assert.equal(result.status,'pending');assert.ok(f.events.some(([q])=>q.startsWith('INSERT INTO podcast_working_copies')&&q.includes('CURRENT_TIMESTAMP(3)')));assert.ok(!f.events.some(([q])=>q.startsWith('INSERT INTO podcast_publications')));
   const noGrant=fixture();await assert.rejects(noGrant.writer.create(actor,input,media),{code:'FORBIDDEN'});assert.ok(!noGrant.events.some(([q])=>q.startsWith('INSERT INTO')));
   const wrong=fixture({admin:true});await assert.rejects(wrong.writer.create(actor,input,media),{code:'CONFIRMATION'});assert.ok(wrong.events.some(([q])=>q==='rollback'));
   f.revoke();await assert.rejects(f.writer.create(actor,{...input,confirmation:'ارسال برای بررسی'},media),{code:'FORBIDDEN'});

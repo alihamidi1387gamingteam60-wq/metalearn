@@ -8,8 +8,9 @@ interface ItemRow extends RowDataPacket { id:string; title:string; authorName:st
 /** Only selected revision metadata is returned: never storage keys, unpublished revisions or contacts. */
 export async function listPodcastMetadata(conn:PoolConnection, view:PodcastView, userId:string, after:string|null, query='') {
   const working = view === 'working' || view === 'queue';
-  // Pending work is ordered by submission time, not the age of the original podcast.
-  const sortTime = working ? 'COALESCE(w.submitted_at, w.updated_at, p.created_at)' : 'p.created_at';
+  // Pending revisions are created at submission in both workflows. Use their shared
+  // database timestamp: older submitted_at values can mix session-local time and UTC.
+  const sortTime = working ? 'r.created_at' : 'p.created_at';
   const revisionJoin = working
     ? 'JOIN podcast_working_copies w ON w.podcast_id=p.id JOIN podcast_revisions r ON r.id=w.revision_id AND r.podcast_id=p.id'
     : 'JOIN podcast_publications pub ON pub.podcast_id=p.id JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id';
