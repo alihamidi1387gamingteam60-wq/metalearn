@@ -293,7 +293,7 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         await assert.rejects(readFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`)),{code:'ENOENT'});
         await assert.rejects(readFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`)),{code:'ENOENT'});
         const notifications=createNotificationService(pool),notices=await notifications.list(actor,null);const rejectedNotice=(await Promise.all(notices.items.map(n=>notifications.detail(actor,n.id)))).find(n=>n.message.includes('Rejected sample')&&n.message.includes('reason'));assert.ok(rejectedNotice);
-        assert.ok(!(await notifications.list(ownerActor,null)).items.some(n=>n.id===rejectedNotice.id));
+        assert.equal((await notifications.detail(ownerActor,rejectedNotice.id)).message,rejectedNotice.message);
       } finally {await rm(rejectDir,{recursive:true,force:true})}
 
       await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
@@ -597,11 +597,13 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Broadcast admin','active')",[admin]);const appointed=await access.appoint(ownerActor,admin,null);
       await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[adminSession,admin,new Date(),new Date(Date.now()+3600000)]);
       await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Not yet'}));
+      const privateSent=randomUUID();await pool.execute("INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,'targeted',?,'Broadcast admin','sent privately')",[privateSent,admin]);await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[privateSent,teacher]);
+      const adminActor={userId:admin,sessionId:adminSession};assert.equal((await inbox.detail(adminActor,privateSent)).message,'sent privately');assert.equal((await inbox.detail(ownerActor,privateSent)).message,'sent privately');await assert.rejects(inbox.detail(adminActor,other));let cursor=null,foundSent=false;do{const page=await inbox.list(adminActor,cursor);foundSent ||= page.items.some(n=>n.id===privateSent);cursor=page.nextCursor}while(cursor&&!foundSent);assert.ok(foundSent);
       const granted=await access.update(ownerActor,admin,appointed.version,['notifications:send'],false,null);const sent=await inbox.send({userId:admin,sessionId:adminSession},{title:'Admin title',message:'Admin message'});assert.ok((await inbox.list({userId:teacher,sessionId:teacherSession},null)).items.some(n=>n.id===sent.id&&n.title==='Admin title'));
       const revoked=await access.update(ownerActor,admin,granted.version,['users:read'],false,null);await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Revoked'}));
       await assert.rejects(inbox.remove({userId:admin,sessionId:adminSession},publicNotice.id,{confirmation:'حذف'}));
       await access.update(ownerActor,admin,revoked.version,['notifications:delete'],false,null);await inbox.remove({userId:admin,sessionId:adminSession},publicNotice.id,{confirmation:'حذف'});await assert.rejects(inbox.detail({userId:teacher,sessionId:teacherSession},publicNotice.id));
-      await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[mine,owner.user_id]);await inbox.remove(ownerActor,mine,{confirmation:'حذف'});const [remainingRecipients]=await pool.execute('SELECT notification_id FROM notification_recipients WHERE notification_id=?',[mine]);assert.equal(remainingRecipients.length,0);
+      assert.equal((await inbox.detail(ownerActor,mine)).message,'teacher only');assert.equal((await inbox.detail(ownerActor,other)).message,'other only');await inbox.remove(ownerActor,mine,{confirmation:'حذف'});const [remainingRecipients]=await pool.execute('SELECT notification_id FROM notification_recipients WHERE notification_id=?',[mine]);assert.equal(remainingRecipients.length,0);
 
       await pool.execute("DELETE FROM user_role_assignments WHERE user_id=? AND role_id='teacher'",[teacher]);await assert.rejects(inbox.list({userId:teacher,sessionId:teacherSession},null));
     });
