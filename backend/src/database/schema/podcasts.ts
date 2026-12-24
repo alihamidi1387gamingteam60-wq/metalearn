@@ -28,12 +28,14 @@ export const podcastRevisions = mysqlTable('podcast_revisions', {
 export const podcastWorkingCopies = mysqlTable('podcast_working_copies', {
   podcastId:id('podcast_id').primaryKey().references(()=>podcasts.id), revisionId:id('revision_id').notNull(),
   status:mysqlEnum('status',['draft','pending','changes_requested']).notNull().default('draft'),
-  feedback:text('feedback'), reviewerId:id('reviewer_id').references(()=>users.id), submittedAt:datetime('submitted_at',{fsp:3}),
+  feedback:text('feedback'), reviewerId:id('reviewer_id').references(()=>users.id),
+  submittedBy:id('submitted_by').references(()=>users.id,{onDelete:'set null'}), submittedAt:datetime('submitted_at',{fsp:3}),
   updatedAt:datetime('updated_at',{fsp:3}).notNull().default(sql`CURRENT_TIMESTAMP(3)`)
 }, t=>[
   foreignKey({name:'podcast_working_revision_fk',columns:[t.revisionId,t.podcastId],foreignColumns:[podcastRevisions.id,podcastRevisions.podcastId]}),
   index('podcast_working_status_submitted_idx').on(t.status,t.submittedAt,t.podcastId),
-  index('podcast_working_reviewer_idx').on(t.reviewerId)
+  index('podcast_working_reviewer_idx').on(t.reviewerId),
+  index('podcast_working_submitter_idx').on(t.submittedBy)
 ]);
 
 /** Existence of this row denotes publication, but serving still requires application policy. */

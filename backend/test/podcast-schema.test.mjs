@@ -14,3 +14,10 @@ test('podcast schema keeps media as keys and uses separate published and working
   assert.match(sql,/enum\('draft','pending','changes_requested'\)/);assert.doesNotMatch(sql,/'rejected'/);
   assert.match(sql,/BETWEEN 1 AND 4/);assert.match(sql,/104857600/);assert.doesNotMatch(sql,/\bDROP\b/i);
 });
+
+test('pending submitter migration backfills the current author and preserves the user deletion relationship',()=>{
+  const sql=readFileSync('drizzle/0019_workable_madripoor.sql','utf8');
+  assert.match(sql,/ADD `submitted_by` char\(36\)/);
+  assert.match(sql,/SET w\.submitted_by=p\.author_id WHERE w\.status='pending'/);
+  assert.match(sql,/FOREIGN KEY \(`submitted_by`\) REFERENCES `users`\(`id`\) ON DELETE set null/i);
+});

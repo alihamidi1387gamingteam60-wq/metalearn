@@ -134,6 +134,13 @@
       "when": 1798048384584,
       "tag": "0018_curious_white_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1798087824195,
+      "tag": "0019_workable_madripoor",
+      "breakpoints": true
     }
   ]
 }

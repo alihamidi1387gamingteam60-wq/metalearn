@@ -32,3 +32,19 @@ export async function deletePodcastRows(conn:PoolConnection,id:string) {
   await conn.execute('DELETE FROM podcasts WHERE id=?',[id]);
   return media;
 }
+
+/** Delete a locked unpublished revision, retaining the podcast and its public revision.
+ * Caller must hold the podcast/working/publication locks and journal media before commit. */
+export async function deleteWorkingPodcastRevision(conn:PoolConnection,podcastId:string,revisionId:string):Promise<MediaRow[]> {
+  const [published]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[podcastId]);
+  if(published.length!==1||published[0].revisionId===revisionId)throw new Error('Cannot delete published or unowned working revision');
+  const [media]=await conn.execute<MediaRow[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,cover_key AS coverKey FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,podcastId]);
+  if(media.length!==1)throw new Error('Working revision unavailable');
+  const [tags]=await conn.execute<RowDataPacket[]>('SELECT tag_id AS id FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
+  await conn.execute('DELETE FROM podcast_related WHERE revision_id=?',[revisionId]);
+  await conn.execute('DELETE FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
+  await conn.execute('DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=?',[podcastId,revisionId]);
+  await conn.execute('DELETE FROM podcast_revisions WHERE id=? AND podcast_id=?',[revisionId,podcastId]);
+  for(const tag of tags)await conn.execute('DELETE FROM podcast_tags WHERE id=? AND NOT EXISTS (SELECT 1 FROM podcast_revision_tags WHERE tag_id=?)',[tag.id,tag.id]);
+  return media;
+}

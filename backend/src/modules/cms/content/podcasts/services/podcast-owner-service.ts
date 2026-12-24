@@ -2,7 +2,7 @@ import {mkdir,open,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
-import {deletePodcastRows,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
+import {deletePodcastRows,deleteWorkingPodcastRevision,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 import {inspectPodcastAudio} from './podcast-media-audit.js';
 
@@ -106,14 +106,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         if(!published.length) media=await deletePodcastRows(conn,id);
         else {
           if(published[0].revisionId===revisionId)throw new OwnerPodcastError('CONFLICT');
-          const [rows]=await conn.execute<RowDataPacket[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,cover_key AS coverKey FROM podcast_revisions WHERE id=? AND podcast_id=? FOR UPDATE',[revisionId,id]);
-          media=rows as typeof media;
-          const [tags]=await conn.execute<RowDataPacket[]>('SELECT tag_id AS id FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
-          await conn.execute('DELETE FROM podcast_related WHERE revision_id=?',[revisionId]);
-          await conn.execute('DELETE FROM podcast_revision_tags WHERE revision_id=?',[revisionId]);
-          await conn.execute('DELETE FROM podcast_working_copies WHERE podcast_id=? AND revision_id=?',[id,revisionId]);
-          await conn.execute('DELETE FROM podcast_revisions WHERE id=? AND podcast_id=?',[revisionId,id]);
-          for(const tag of tags)await conn.execute('DELETE FROM podcast_tags WHERE id=? AND NOT EXISTS (SELECT 1 FROM podcast_revision_tags WHERE tag_id=?)',[tag.id,tag.id]);
+          media=await deleteWorkingPodcastRevision(conn,id,revisionId);
         }
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
