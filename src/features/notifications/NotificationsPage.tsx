@@ -3,17 +3,19 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useAuthUI} from '@/features/auth/auth-ui-context';
 import {AuthApiError} from '@/features/auth/auth-api';
 import {useLocale} from '@/hooks/use-locale';
-import {formatStoredDateTime} from '@/lib/date/format-stored-date-time';
+import {AccountRow} from '@/features/administration/AccountRow';
+import '@/features/administration/administration.css';
+import {notificationGet} from './notification-api';
 import {CursorPagination} from '@/components/ui/pagination/CursorPagination';
 import {DashboardIcon} from '@/features/dashboard/dashboard-icons';
 import {NotificationComposer} from './NotificationComposer';
 import './notifications.css';
 
-type Notice={id:string;title:string|null;message:string;senderName:string;createdAt:string};
+type Notice={id:string;title:string|null;senderName:string};
 type Page={items:Notice[];nextCursor:string|null;canSend:boolean};
 async function getNotifications(cursor?:string):Promise<Page>{
- const read=async()=>{const params=new URLSearchParams();if(cursor)params.set('after',cursor);const response=await fetch(`/api/v1/notifications${cursor?`?${params}`:''}`,{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new AuthApiError(response.status,'request');return (await response.json() as {data:Page}).data};
- return read();
+ const params=new URLSearchParams();if(cursor)params.set('after',cursor);
+ return notificationGet<Page>(cursor?`?${params}`:'');
 }
 export function NotificationsPage(){
  const {profile}=useAuthUI();
@@ -32,6 +34,6 @@ function NotificationsInbox({allowed}:{allowed:boolean}){
  return <section className="notifications-page" aria-labelledby="notifications-title">
   <header className="notifications-header"><span className="notifications-header__icon" aria-hidden="true"><DashboardIcon name="bell" /></span><div><h1 id="notifications-title">{fa?'اعلان‌ها':'Notifications'}</h1><p>{fa?'پیام‌های مربوط به فعالیت‌ها و محتوای خود را اینجا ببین.':'Messages about your activity and content appear here.'}</p></div></header>
   {allowed&&state==='ready'&&page?.canSend&&<nav className="notification-tabs" aria-label={fa?'بخش‌های اعلان':'Notification sections'}><button type="button" aria-pressed={tab==='list'} disabled={sending} className={tab==='list'?'is-active':''} onClick={()=>setTab('list')}>{fa?'همهٔ اعلان‌ها':'All notifications'}</button><button type="button" aria-pressed={tab==='create'} disabled={sending} className={tab==='create'?'is-active':''} onClick={()=>setTab('create')}>{fa?'ساخت اعلان':'Create notification'}</button></nav>}
-  {allowed&&state==='ready'&&page?.canSend&&tab==='create'?<NotificationComposer onBusyChange={setSending} onSent={()=>{setTab('list');void load()}} />:!allowed?<div className="notifications-state" role="alert">{fa?'دسترسی به این بخش برای حساب شما فعال نیست.':'This section is not available for your account.'}</div>:state==='loading'?<p className="notifications-state" role="status">{fa?'در حال دریافت اعلان‌ها…':'Loading notifications…'}</p>:state==='error'?<div className="notifications-state" role="alert"><p>{errorStatus===403?(fa?'دسترسی شما به اعلان‌ها تأیید نشد.':'Access to notifications was denied.'):(fa?'دریافت اعلان‌ها ممکن نشد.':'Could not load notifications.')}</p><button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Try again'}</button></div>:page?.items.length?<><div className="notifications-list">{page.items.map(notice=><article key={notice.id} className="notifications-item"><span className="notifications-item__icon" aria-hidden="true"><DashboardIcon name="bell" /></span><div className="notifications-item__content">{notice.title&&<h2 dir="auto">{notice.title}</h2>}<p dir="auto">{notice.message}</p><div className="notifications-item__meta"><span>{fa?'فرستنده: ':'From: '}<bdi>{notice.senderName}</bdi></span><time dateTime={notice.createdAt}>{formatStoredDateTime(notice.createdAt,language)}</time></div></div></article>)}</div><CursorPagination index={index} hasNext={!!page.nextCursor} busy={busy} onPrevious={()=>setIndex(i=>i-1)} onNext={()=>void next()} label={fa?'صفحه‌بندی اعلان‌ها':'Notifications pagination'} className="notifications-pagination" /></>:<div className="notifications-empty"><span aria-hidden="true"><DashboardIcon name="bell" /></span><h2>{fa?'هنوز اعلانی نداری':'No notifications yet'}</h2><p>{fa?'وقتی پیامی برایت ارسال شود، اینجا نمایش داده می‌شود.':'Messages sent to you will appear here.'}</p></div>}
+  {allowed&&state==='ready'&&page?.canSend&&tab==='create'?<NotificationComposer onBusyChange={setSending} onSent={()=>{setTab('list');void load()}} />:!allowed?<div className="notifications-state" role="alert">{fa?'دسترسی به این بخش برای حساب شما فعال نیست.':'This section is not available for your account.'}</div>:state==='loading'?<p className="notifications-state" role="status">{fa?'در حال دریافت اعلان‌ها…':'Loading notifications…'}</p>:state==='error'?<div className="notifications-state" role="alert"><p>{errorStatus===403?(fa?'دسترسی شما به اعلان‌ها تأیید نشد.':'Access to notifications was denied.'):(fa?'دریافت اعلان‌ها ممکن نشد.':'Could not load notifications.')}</p><button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Try again'}</button></div>:page?.items.length?<><div className="users-list notifications-list">{page.items.map(notice=><AccountRow key={notice.id} name={notice.title|| (fa?'اعلان':'Notification')} subtitle={<small>{fa?'فرستنده: ':'From: '}<bdi>{notice.senderName}</bdi></small>} icon="bell" label={fa?`جزئیات ${notice.title||'اعلان'}`:`Details of ${notice.title||'notification'}`} href={`/dashboard/notifications/${encodeURIComponent(notice.id)}`} />)}</div><CursorPagination index={index} hasNext={!!page.nextCursor} busy={busy} onPrevious={()=>setIndex(i=>i-1)} onNext={()=>void next()} label={fa?'صفحه‌بندی اعلان‌ها':'Notifications pagination'} className="notifications-pagination" /></>:<div className="notifications-empty"><span aria-hidden="true"><DashboardIcon name="bell" /></span><h2>{fa?'هنوز اعلانی نداری':'No notifications yet'}</h2><p>{fa?'وقتی پیامی برایت ارسال شود، اینجا نمایش داده می‌شود.':'Messages sent to you will appear here.'}</p></div>}
  </section>;
 }

@@ -1,12 +1,13 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {parseDatetimeKeysetCursor} from '../../../support/datetime-keyset-cursor.js';
-import {notificationCreateBody} from '../validators/notification-validators.js';
+import {notificationCreateBody,notificationDeleteBody,notificationParams} from '../validators/notification-validators.js';
 
 type Actor={userId:string;sessionId:string};
 export class NotificationAccessError extends Error {}
 export class NotificationCursorError extends Error {}
 export class NotificationInputError extends Error {}
+export class NotificationNotFoundError extends Error {}
 // New public notifications are versioned in the existing message column. Historical
 // targeted messages remain plain text and are never interpreted as structured data.
 const publicPrefix='metalearn-notification:v1:';
@@ -23,14 +24,14 @@ async function lockActor(conn:PoolConnection,actor:Actor) {
  if(owners.length!==1)throw new NotificationAccessError();
  const [sessions]=await conn.execute<RowDataPacket[]>("SELECT u.id,u.display_name AS senderName FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[actor.userId,actor.sessionId]);
  if(sessions.length!==1)throw new NotificationAccessError();
- if(owners[0].id===actor.userId)return {canSend:true,senderName:String(sessions[0].senderName)};
+ if(owners[0].id===actor.userId)return {canSend:true,canDelete:true,senderName:String(sessions[0].senderName)};
  const [roles]=await conn.execute<RowDataPacket[]>("SELECT role_id FROM user_role_assignments WHERE user_id=? AND role_id IN ('admin','teacher') FOR UPDATE",[actor.userId]);
  if(!roles.length)throw new NotificationAccessError();
- let canSend=false;
+ let canSend=false,canDelete=false;
  if(roles.some(row=>row.role_id==='admin')){
-  const [grants]=await conn.execute<RowDataPacket[]>("SELECT permission FROM admin_permission_grants WHERE user_id=? AND permission='notifications:send' FOR UPDATE",[actor.userId]);canSend=grants.length===1;
+  const [grants]=await conn.execute<RowDataPacket[]>("SELECT permission FROM admin_permission_grants WHERE user_id=? AND permission IN ('notifications:send','notifications:delete') FOR UPDATE",[actor.userId]);canSend=grants.some(row=>row.permission==='notifications:send');canDelete=grants.some(row=>row.permission==='notifications:delete');
  }
- return {canSend,senderName:String(sessions[0].senderName)};
+ return {canSend,canDelete,senderName:String(sessions[0].senderName)};
 }
 export function createNotificationService(pool:Pool) {
  return {
@@ -43,8 +44,27 @@ export function createNotificationService(pool:Pool) {
     // Public broadcasts apply to all currently eligible roles, including future appointments.
     const [rows]=await conn.query<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName, DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt, DATE_FORMAT(n.created_at,'%Y-%m-%d %H:%i:%s.%f') AS cursorTime FROM notifications n WHERE (n.audience='public' OR (n.audience='targeted' AND EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?))) ${cursor?'AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))':''} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`,args);
     const page=rows.slice(0,7),last=page.at(-1);await conn.commit();
-    return {items:page.map(({id,audience,message,senderName,createdAt})=>({id,...decodeMessage(String(audience),String(message)),senderName,createdAt})),nextCursor:rows.length>7&&last?`${last.cursorTime}~${last.id}`:null,canSend};
+    return {items:page.map(({id,audience,message,senderName})=>({id,title:decodeMessage(String(audience),String(message)).title,senderName})),nextCursor:rows.length>7&&last?`${last.cursorTime}~${last.id}`:null,canSend};
    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+  },
+  async detail(actor:Actor,id:string) {
+   if(notificationParams.validate({id}).error)throw new NotificationInputError();
+   const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+    const {canDelete}=await lockActor(conn,actor);
+    const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName,DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM notifications n WHERE n.id=? AND (n.audience='public' OR (n.audience='targeted' AND EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?)))`,[id,actor.userId]);
+    if(rows.length!==1)throw new NotificationNotFoundError();const row=rows[0];await conn.commit();
+    return {id:row.id,...decodeMessage(String(row.audience),String(row.message)),senderName:row.senderName,createdAt:row.createdAt,canDelete};
+   }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+  },
+  async remove(actor:Actor,id:string,raw:unknown) {
+   if(notificationParams.validate({id}).error||notificationDeleteBody.validate(raw,{convert:false}).error)throw new NotificationInputError();
+   const conn=await pool.getConnection();try{await conn.beginTransaction();let committing=false;try{
+    const {canDelete}=await lockActor(conn,actor);if(!canDelete)throw new NotificationAccessError();
+    const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id FROM notifications n WHERE n.id=? AND (n.audience='public' OR (n.audience='targeted' AND EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?))) FOR UPDATE`,[id,actor.userId]);
+    if(rows.length!==1)throw new NotificationNotFoundError();
+    await conn.execute('DELETE FROM notifications WHERE id=?',[id]);
+    committing=true;await conn.commit();return {deleted:true};
+   }catch(error){if(!committing)await conn.rollback();throw error}}finally{conn.release()}
   },
   async send(actor:Actor,raw:unknown) {
    const {value,error}=notificationCreateBody.validate(raw,{convert:false});if(error)throw new NotificationInputError();

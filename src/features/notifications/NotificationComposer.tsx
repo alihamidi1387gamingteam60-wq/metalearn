@@ -1,6 +1,8 @@
 'use client';
 import {useRef,useState,type FormEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
+import {AuthApiError} from '@/features/auth/auth-api';
+import {notificationWrite} from './notification-api';
 import {showToast} from '@/components/ui/toast/toast';
 
 export function NotificationComposer({onSent,onBusyChange}:{onSent:()=>void;onBusyChange?:(busy:boolean)=>void}){
@@ -11,13 +13,9 @@ export function NotificationComposer({onSent,onBusyChange}:{onSent:()=>void;onBu
  async function send(){
   if(lock.current||!valid)return;lock.current=true;setBusy(true);onBusyChange?.(true);setError('');
   try {
-   const csrf=await fetch('/api/v1/notifications/csrf',{credentials:'same-origin',cache:'no-store'});if(!csrf.ok)throw new Error('csrf');
-   const token:unknown=(await csrf.json())?.data?.csrfToken;if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new Error('csrf');
-   const response=await fetch('/api/v1/notifications',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({title:title.trim(),message:message.trim()})});
-   if(response.status===403){setConfirm(false);setError(fa?'مجوز ارسال تأیید نشد؛ دسترسی خود را برسی کن.':'Sending permission was denied. Check your access.');return}
-   if(!response.ok)throw new Error('send');
+   await notificationWrite('POST','',{title:title.trim(),message:message.trim()});
    setConfirm(false);setTitle('');setMessage('');showToast({fa:'اعلان ارسال شد.',en:'Notification sent.'},'success');onSent();
-  }catch {setConfirm(false);setError(fa?'ارسال انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش دوباره فهرست اعلان‌ها را برسی کن.':'Sending failed or the result is uncertain. Check the notification list before retrying.')}
+  }catch (cause) {setConfirm(false);setError(cause instanceof AuthApiError&&cause.status===403?(fa?'مجوز ارسال تأیید نشد؛ دسترسی خود را برسی کن.':'Sending permission was denied. Check your access.'):(fa?'ارسال انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش دوباره فهرست اعلان‌ها را برسی کن.':'Sending failed or the result is uncertain. Check the notification list before retrying.'))}
   finally{lock.current=false;setBusy(false);onBusyChange?.(false)}
  }
  return <form className="notification-compose" onSubmit={prepare}>

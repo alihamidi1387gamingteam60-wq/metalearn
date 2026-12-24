@@ -14,6 +14,7 @@ const labels: Record<string, string> = { read:'مشاهده', update:'ویرای
 export function labelPermission(value: string) { const podcastLabels: Record<string,string> = { 'podcasts:update':'پادکست‌ها — مدیریت و آپلود', 'podcasts:approve':'پادکست‌ها — بررسی صف انتظار', 'podcasts:delete':'پادکست‌ها — حذف منتشرشده دیگران', 'podcasts:edit-others':'پادکست‌ها — ویرایش آثار دیگران' }; if(podcastLabels[value]) return podcastLabels[value]; if(value==='users:sessions:revoke') return 'نشست‌ها — حذف'; const [group, ...parts] = value.split(':'); return `${groups[group] ?? group} — ${parts.map(p => labels[p] ?? p).join(' / ')}`; }
 
 const permissionDescriptions: Record<string, {fa:string; en:string}> = {
+  'notifications:delete': {fa:'حذف دائمی اعلان‌های قابل مشاهده؛ حذف برای همهٔ گیرندگان اعمال می‌شود.', en:'Permanently delete visible notifications for every recipient.'},
   'notifications:send': {fa:'ساخت و ارسال اعلان عمومی به Owner، همهٔ ادمین‌ها و مدرسان؛ ادمین‌ها و مدرسان آینده هم آن را می‌بینند.', en:'Send broadcasts visible to the Owner and all current and future administrators and teachers.'},
   'podcasts:update': {fa:'مشاهده پادکست‌های منتشرشده و ارسال پادکست خود برای بررسی.', en:'View published podcasts and submit your own for review.'},
   'podcasts:approve': {fa:'مشاهده و تأیید یا رد آثار ارسالی دیگران؛ رد باعث حذف نسخهٔ ارسالی می‌شود. بررسی اثر خود مجاز نیست.', en:'View, approve or reject others’ submissions; rejection removes the submitted revision. Self-review is forbidden.'},
