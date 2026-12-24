@@ -578,7 +578,7 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(rows[0].created_at.getTime(), now.getTime());
       assert.equal(rows[0].last_seen_at.getTime(), now.getTime() + 60000);
     });
-    await t.test('creator inbox reads only targeted notifications and denies ordinary accounts', async () => {
+    await t.test('creator inbox reads public and targeted notifications and denies ordinary accounts', async () => {
       const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
       const teacher=randomUUID(),ordinary=randomUUID(),teacherSession=randomUUID(),ordinarySession=randomUUID(),mine=randomUUID(),other=randomUUID(),broadcast=randomUUID();
       for(const [id,name] of [[teacher,'Synthetic teacher'],[ordinary,'Synthetic reader']])await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,?,'active')",[id,name]);
@@ -587,8 +587,19 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       for(const [id,audience,message] of [[mine,'targeted','teacher only'],[other,'targeted','other only'],[broadcast,'public','not enabled']])await pool.execute('INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,?,?,?,?)',[id,audience,owner.user_id,'Owner',message]);
       await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?),(?,?)',[mine,teacher,other,ordinary]);
       const inbox=createNotificationService(pool),result=await inbox.list({userId:teacher,sessionId:teacherSession},null);
-      assert.ok(result.items.some(n=>n.id===mine));assert.ok(!result.items.some(n=>n.id===other||n.id===broadcast));
+      assert.ok(result.items.some(n=>n.id===mine));assert.ok(!result.items.some(n=>n.id===other));assert.ok(result.items.some(n=>n.id===broadcast));
       await assert.rejects(inbox.list({userId:ordinary,sessionId:ordinarySession},null));
+      const [[ownerSession]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const publicNotice=await inbox.send({userId:owner.user_id,sessionId:ownerSession.id},{title:'Public title',message:'Public body'});
+      const delivered=(await inbox.list({userId:teacher,sessionId:teacherSession},null)).items.find(n=>n.id===publicNotice.id);assert.equal(delivered.title,'Public title');assert.equal(delivered.message,'Public body');
+      await assert.rejects(inbox.send({userId:teacher,sessionId:teacherSession},{title:'Forbidden',message:'No grant'}));
+      const admin=randomUUID(),adminSession=randomUUID(),access=createAccessManagement(pool),ownerActor={userId:owner.user_id,sessionId:ownerSession.id};
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Broadcast admin','active')",[admin]);const appointed=await access.appoint(ownerActor,admin,null);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[adminSession,admin,new Date(),new Date(Date.now()+3600000)]);
+      await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Not yet'}));
+      const granted=await access.update(ownerActor,admin,appointed.version,['notifications:send'],false,null);const sent=await inbox.send({userId:admin,sessionId:adminSession},{title:'Admin title',message:'Admin message'});assert.ok((await inbox.list({userId:teacher,sessionId:teacherSession},null)).items.some(n=>n.id===sent.id&&n.title==='Admin title'));
+      await access.update(ownerActor,admin,granted.version,['users:read'],false,null);await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Revoked'}));
+
       await pool.execute("DELETE FROM user_role_assignments WHERE user_id=? AND role_id='teacher'",[teacher]);await assert.rejects(inbox.list({userId:teacher,sessionId:teacherSession},null));
     });
     await t.test('two workers claim a password notice once and use only verified phones', async () => {

@@ -63,7 +63,10 @@ export function createApp(origins: readonly string[], options: { notifications?:
   if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
   if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
   if (options.notifications && !options.authorization) throw new Error('Authorization service is required.');
-  if (options.notifications && options.authorization) app.use('/api/v1/notifications', createNotificationRoutes(options.authorization, options.notifications));
+  if (options.notifications && options.authorization) {
+    app.use('/api/v1/notifications', createCsrfRouter(origins, options.secureCookies ?? false));
+    app.use('/api/v1/notifications', createNotificationRoutes(options.authorization, options.notifications));
+  }
   if (options.podcastOwner && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastOwnerRoutes(options.authorization, options.podcastOwner));
   if (options.podcastUpload && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastUploadRoutes(options.authorization, options.podcastUpload));
   if (options.podcastList && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastListRoutes(options.authorization, options.podcastList));

@@ -4,18 +4,18 @@ import {createNotificationService,NotificationAccessError} from '../dist/modules
 import {createAuthorization} from '../dist/modules/authorization/middleware/authorization.js';
 import {createApp} from '../dist/app.js';
 const actor={userId:'staff',sessionId:'session'},time='2026-12-20 10:00:00.123000';
-test('notifications recheck live role and session, return only targeted deliveries and page stably',async()=>{
- let role='admin',active=true,owner='owner',lastSql='',lastArgs=[],dataReads=0,commits=0,rollbacks=0;
+test('notifications recheck live role and session, scope targeted deliveries and page stably',async()=>{
+ let role='admin',active=true,grant=false,owner='owner',lastSql='',lastArgs=[],dataReads=0,commits=0,rollbacks=0;
  const entries=Array.from({length:10},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,message:`Message ${i+1}`,senderName:'Reviewer',createdAt:'2026-12-20T10:00:00.123000',cursorTime:i<8?time:'2026-12-19 10:00:00.123000',secret:'not returned'}));
  const conn={async beginTransaction(){},async commit(){commits++},async rollback(){rollbacks++},release(){},async execute(sql,args){
   if(sql.startsWith('SELECT user_id AS id FROM platform_owner'))return [owner?[{id:owner}]:[]];
-  if(sql.startsWith('SELECT u.id FROM users')){assert.deepEqual(args,['staff','session']);return [active?[{id:'staff'}]:[]]}
-  if(sql.startsWith('SELECT role_id')){assert.deepEqual(args,['staff']);return [role==='admin'||role==='teacher'?[{role_id:role}]:[]]};throw Error(sql)
+  if(sql.startsWith('SELECT u.id,u.display_name')){assert.deepEqual(args,['staff','session']);return [active?[{id:'staff',senderName:'Staff'}]:[]]}
+  if(sql.startsWith('SELECT role_id')){assert.deepEqual(args,['staff']);return [role==='admin'||role==='teacher'?[{role_id:role}]:[]]};if(sql.startsWith('SELECT permission FROM admin_permission_grants'))return [grant?[{permission:'notifications:send'}]:[]];throw Error(sql)
  },async query(sql,args){dataReads++;lastSql=sql;lastArgs=args;const cursor=sql.includes('n.created_at < ?')?{time:args.at(-4),id:args.at(-2)}:null;return [[...entries].sort((a,b)=>b.cursorTime.localeCompare(a.cursorTime)||b.id.localeCompare(a.id)).filter(row=>!cursor||row.cursorTime<cursor.time||(row.cursorTime===cursor.time&&row.id<cursor.id)).slice(0,args.at(-1))]}};
  const service=createNotificationService({async getConnection(){return conn}});
- for(const allowed of ['admin','teacher']){role=allowed;const first=await service.list(actor,null);assert.equal(first.items.length,7);assert.equal(first.items[0].message,'Message 8');assert.equal(first.items[0].secret,undefined);assert.equal(first.items[0].cursorTime,undefined);assert.match(lastSql,/r.user_id=\? AND n.audience='targeted'/);assert.deepEqual(lastArgs,['staff',8]);const second=await service.list(actor,first.nextCursor);assert.deepEqual(second.items.map(x=>x.message),['Message 1','Message 10','Message 9']);assert.equal(second.nextCursor,null)}
+ for(const allowed of ['admin','teacher']){role=allowed;const first=await service.list(actor,null);assert.equal(first.items.length,7);assert.equal(first.items[0].message,'Message 8');assert.equal(first.items[0].secret,undefined);assert.equal(first.items[0].cursorTime,undefined);assert.equal(first.canSend,false);assert.match(lastSql,/n.audience='public' OR \(n.audience='targeted' AND EXISTS/);assert.deepEqual(lastArgs,['staff',8]);const second=await service.list(actor,first.nextCursor);assert.deepEqual(second.items.map(x=>x.message),['Message 1','Message 10','Message 9']);assert.equal(second.nextCursor,null)}
  role='user';let before=dataReads;await assert.rejects(service.list(actor,null),NotificationAccessError);assert.equal(dataReads,before);
- owner='staff';assert.equal((await service.list(actor,null)).items.length,7);active=false;before=dataReads;await assert.rejects(service.list(actor,null),NotificationAccessError);assert.equal(dataReads,before);active=true;owner=null;await assert.rejects(service.list(actor,null),NotificationAccessError);await assert.rejects(service.list(actor,'wrong'));assert.ok(commits>0);assert.ok(rollbacks>0);
+ grant=true;role='admin';assert.equal((await service.list(actor,null)).canSend,true);owner='staff';assert.equal((await service.list(actor,null)).items.length,7);active=false;before=dataReads;await assert.rejects(service.list(actor,null),NotificationAccessError);assert.equal(dataReads,before);active=true;owner=null;await assert.rejects(service.list(actor,null),NotificationAccessError);await assert.rejects(service.list(actor,'wrong'));assert.ok(commits>0);assert.ok(rollbacks>0);
 });
 test('notification HTTP endpoint checks authentication, input, access and disables caching',async()=>{
  let role='admin';const authorization=createAuthorization(async token=>token==='ok'?{user:{id:'staff'},sessionId:'session',roles:[role],expiresAt:new Date(Date.now()+30000)}:null,false);let calls=0;
@@ -23,4 +23,41 @@ test('notification HTTP endpoint checks authentication, input, access and disabl
  const server=createApp([],{authorization,notifications}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));try{const url=`http://127.0.0.1:${server.address().port}/api/v1/notifications`,headers={Cookie:'metalearn-access=ok'};
   assert.equal((await fetch(url)).status,401);assert.equal((await fetch(`${url}?after=bad`,{headers})).status,400);assert.equal((await fetch(`${url}?other=1`,{headers})).status,400);let response=await fetch(url,{headers});assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/no-store/);assert.deepEqual((await response.json()).data,{items:[],nextCursor:null});role='user';response=await fetch(url,{headers});assert.equal(response.status,403);assert.equal(calls,2);
  }finally{await new Promise(resolve=>server.close(resolve))}
+});
+
+test('broadcast creation requires Owner or active admin with independent grant, validates and snapshots sender',async()=>{
+ let owner='owner',role='admin',active=true,grant=false,inserted=[],rollbacks=0,commits=0;
+ const conn={async beginTransaction(){},async commit(){commits++},async rollback(){rollbacks++},release(){},async execute(sql,args){
+  if(sql.startsWith('SELECT user_id AS id'))return [[{id:owner}]];
+  if(sql.startsWith('SELECT u.id,u.display_name'))return [active?[{id:'staff',senderName:'Verified Sender'}]:[]];
+  if(sql.startsWith('SELECT role_id'))return [role==='admin'||role==='teacher'?[{role_id:role}]:[]];
+  if(sql.startsWith('SELECT permission FROM admin_permission_grants'))return [grant?[{permission:'notifications:send'}]:[]];
+  if(sql.startsWith('INSERT INTO notifications')){inserted.push([sql,args]);return [{affectedRows:1}]};throw Error(sql)
+ }};const service=createNotificationService({async getConnection(){return conn}}),body={title:'Title',message:'Body\nSecond line'};
+ for(const entry of [{role:'admin',grant:false,active:true},{role:'teacher',grant:true,active:true},{role:'user',grant:true,active:true},{role:'admin',grant:true,active:false}]){({role,grant,active}=entry);await assert.rejects(service.send(actor,body),NotificationAccessError);assert.equal(inserted.length,0)}
+ role='admin';active=true;grant=true;await assert.rejects(service.send(actor,{title:'',message:'Hi'}));await assert.rejects(service.send(actor,{...body,extra:'bad'}));await assert.rejects(service.send(actor,{title:'x'.repeat(121),message:'Hi'}));await assert.rejects(service.send(actor,{title:'x',message:'x'.repeat(3001)}));
+ const result=await service.send(actor,body);assert.match(result.id,/^[0-9a-f-]{36}$/);assert.match(inserted[0][0],/VALUES \(\?,'public',\?,\?,\?\)/);assert.deepEqual(inserted[0][1].slice(1,3),['staff','Verified Sender']);assert.deepEqual(JSON.parse(inserted[0][1][3].split('metalearn-notification:v1:')[1]),{title:'Title',body:'Body\nSecond line'});
+ grant=false;await assert.rejects(service.send(actor,body),NotificationAccessError);owner='staff';await service.send(actor,body);assert.equal(inserted.length,2);assert.equal(commits,2);assert.ok(rollbacks>=5);
+});
+
+test('broadcast POST uses CSRF, authenticated principal and rejects invalid bodies or revoked permission',async()=>{
+ const auth=createAuthorization(async token=>token==='ok'?{user:{id:'staff'},sessionId:'session',roles:['admin'],expiresAt:new Date(Date.now()+30000)}:null,false);let allowed=true,calls=[];
+ const notifications={async list(){return {items:[],nextCursor:null,canSend:allowed}},async send(...args){calls.push(args);if(!allowed)throw new NotificationAccessError();return {id:'id'}}};
+ const origin='http://localhost:3000',server=createApp([origin],{authorization:auth,notifications}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{const url=`http://127.0.0.1:${server.address().port}/api/v1/notifications`,body=JSON.stringify({title:'Hello',message:'World'});
+  assert.equal((await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body})).status,403);
+  const csrf=await fetch(`${url}/csrf`,{headers:{Origin:origin}}),token=(await csrf.json()).data.csrfToken,cookie=csrf.headers.get('set-cookie').split(';')[0];const headers={Cookie:`metalearn-access=ok; ${cookie}`,Origin:origin,'X-CSRF-Token':token,'Content-Type':'application/json'};
+  assert.equal((await fetch(url,{method:'POST',headers,body:JSON.stringify({title:'',message:'x'})})).status,400);assert.equal(calls.length,0);
+  assert.equal((await fetch(url,{method:'POST',headers:{...headers,Origin:'http://evil.example'},body})).status,403);assert.equal(calls.length,0);
+  const response=await fetch(url,{method:'POST',headers,body});assert.equal(response.status,201);assert.deepEqual(calls[0],[actor,{title:'Hello',message:'World'}]);allowed=false;assert.equal((await fetch(url,{method:'POST',headers,body})).status,403);
+ }finally{await new Promise(r=>server.close(r))}
+});
+
+test('inbox decodes new public titles while preserving historical targeted and legacy messages verbatim',async()=>{
+ const prefix='metalearn-notification:v1:';const rows=[
+  {id:'1',audience:'public',message:prefix+JSON.stringify({title:'Public title',body:'Public text'}),senderName:'Sender',createdAt:'2026-12-20T10:00:00.123000',cursorTime:time},
+  {id:'2',audience:'targeted',message:prefix+JSON.stringify({title:'not interpreted',body:'original'}),senderName:'Sender',createdAt:'2026-12-20T10:00:00.123000',cursorTime:time},
+  {id:'3',audience:'public',message:'Older plain message',senderName:'Sender',createdAt:'2026-12-20T10:00:00.123000',cursorTime:time}
+ ];const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.startsWith('SELECT user_id AS id'))return [[{id:'staff'}]];if(sql.startsWith('SELECT u.id,u.display_name'))return [[{id:'staff',senderName:'Sender'}]];throw Error(sql)},async query(){return [rows]}};
+ const page=await createNotificationService({async getConnection(){return conn}}).list(actor,null);assert.equal(page.canSend,true);assert.deepEqual(page.items.map(({title,message})=>({title,message})),[{title:'Public title',message:'Public text'},{title:null,message:rows[1].message},{title:null,message:'Older plain message'}]);
 });
