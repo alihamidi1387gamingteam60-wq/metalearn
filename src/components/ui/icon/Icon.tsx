@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import './icon.css';
 
 export type IconName =
+  | 'share'
   | 'clock'
   | 'cart'
   | 'gear'
@@ -28,6 +29,7 @@ const SHAPES: Record<Exclude<IconName, 'palette'>, ReactNode> = {
       <circle cx="16" cy="16" r="4.8" />
     </>
   ),
+  share: <><circle cx="8" cy="16" r="2.7" /><circle cx="24" cy="8" r="2.7" /><circle cx="24" cy="24" r="2.7" /><path d="m10.5 14.8 11-5.6M10.5 17.2l11 5.6" /></>,
   clock: <><circle cx="16" cy="16" r="11" /><path d="M16 9.5V16l4.5 2.8" /></>,
   cart: (
     <>

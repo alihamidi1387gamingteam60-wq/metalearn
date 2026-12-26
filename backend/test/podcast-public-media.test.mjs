@@ -52,3 +52,20 @@ test('file handle closes on invalid range, stream setup failure and client abort
     await new Promise(resolve=>server.close(resolve));await Promise.all([...tasks]);assert.equal(opens,4);assert.equal(closes,opens);assert.equal(streams,3);assert.deepEqual(errors,['simulated stream error']);
   } finally {if(server.listening)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
 });
+
+test('recorder photo is only readable through a published podcast and never selects the publisher',async()=>{
+ let published=true,hasPhoto=true;const calls=[],key='44444444-4444-4444-8444-444444444444';
+ const pool={async execute(sql,args){calls.push(['sql',sql,args]);assert.match(sql,/FROM podcast_publications pub/);assert.match(sql,/u\.id=p\.author_id/);assert.doesNotMatch(sql,/published_by|working_copies/);assert.deepEqual(args,[id]);return [published?[{photoKey:hasPhoto?key:null}]:[]]}},photos={async read(received){calls.push(['read',received]);assert.equal(received,key);return Buffer.from('webp-image')}};
+ const app=express();app.use('/podcasts',createPodcastPublicMediaRoutes(pool,undefined,photos));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const url=`http://127.0.0.1:${server.address().port}/podcasts/${id}/author-photo`;
+ try{let r=await fetch(url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/webp');assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.equal(await r.text(),'webp-image');assert.equal(calls.filter(x=>x[0]==='read').length,1);
+  published=false;r=await fetch(url);assert.equal(r.status,404);assert.equal(calls.filter(x=>x[0]==='read').length,1);published=true;hasPhoto=false;assert.equal((await fetch(url)).status,404);assert.equal(calls.filter(x=>x[0]==='read').length,1);
+  const before=calls.length;assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/podcasts/not-an-id/author-photo`)).status,404);assert.equal(calls.length,before);
+ }finally{await new Promise(r=>server.close(r))}
+});
+
+test('application wires the existing avatar reader to public podcast photo only',async()=>{
+ const {createApp}=await import('../dist/app.js'),{createAuthorization}=await import('../dist/modules/authorization/middleware/authorization.js');const key='44444444-4444-4444-8444-444444444444';
+ const pool={async execute(sql){assert.match(sql,/u\.id=p\.author_id/);return [[{photoKey:key}]]}},photos={async read(value){assert.equal(value,key);return Buffer.from('image')}};
+ const authorization=createAuthorization(async()=>null,false),server=createApp([],{podcastPublicMediaPool:pool,avatarPhotos:photos,authorization,logSink:()=>{}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{const response=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/podcasts/${id}/author-photo`);assert.equal(response.status,200);assert.equal(await response.text(),'image')}finally{await new Promise(r=>server.close(r))}
+});

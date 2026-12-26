@@ -15,11 +15,11 @@ export async function listLatestPublicPodcasts(pool:Pool) {
  return rows.map(({id,title,authorName,episodeNumber})=>({id,title,authorName,episodeNumber:Number(episodeNumber)}));
 }
 
-interface PublicDetail extends RowDataPacket {id:string;revisionId:string;title:string;description:string|null;authorName:string;publishedAt:Date|string;episodeNumber:number|string}
+interface PublicDetail extends RowDataPacket {id:string;revisionId:string;title:string;description:string|null;authorName:string;authorAvatarId:number|null;authorHasPhoto:number|boolean;publishedAt:Date|string;episodeNumber:number|string}
 /** Resolve by immutable podcast ID, not rank: rank can change when a publication is removed. */
 export async function findPublicPodcast(pool:Pool,id:string) {
- const [rows]=await pool.execute<PublicDetail[]>(`SELECT ranked.id,ranked.revisionId,ranked.title,ranked.description,ranked.authorName,ranked.publishedAt,ranked.episodeNumber FROM (
-  SELECT pub.podcast_id AS id,pub.revision_id AS revisionId,r.title,r.description,u.display_name AS authorName,pub.published_at AS publishedAt,
+ const [rows]=await pool.execute<PublicDetail[]>(`SELECT ranked.id,ranked.revisionId,ranked.title,ranked.description,ranked.authorName,ranked.authorAvatarId,ranked.authorHasPhoto,ranked.publishedAt,ranked.episodeNumber FROM (
+  SELECT pub.podcast_id AS id,pub.revision_id AS revisionId,r.title,r.description,u.display_name AS authorName,u.avatar_id AS authorAvatarId,(u.avatar_photo_key IS NOT NULL) AS authorHasPhoto,pub.published_at AS publishedAt,
    ROW_NUMBER() OVER (ORDER BY p.created_at ASC,p.id ASC) AS episodeNumber
   FROM podcast_publications pub
   JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
@@ -30,5 +30,5 @@ export async function findPublicPodcast(pool:Pool,id:string) {
  const [tags]=await pool.execute<RowDataPacket[]>(`SELECT t.name FROM podcast_revision_tags rt
   JOIN podcast_tags t ON t.id=rt.tag_id JOIN podcast_publications pub ON pub.revision_id=rt.revision_id
   WHERE pub.podcast_id=? AND pub.revision_id=? ORDER BY t.name`,[id,row.revisionId]);
- return {id:row.id,title:row.title,description:row.description,authorName:row.authorName,publishedAt:row.publishedAt,episodeNumber:Number(row.episodeNumber),tags:tags.map(tag=>String(tag.name))};
+ return {id:row.id,title:row.title,description:row.description,authorName:row.authorName,authorAvatarId:typeof row.authorAvatarId==='number'&&Number.isInteger(row.authorAvatarId)&&row.authorAvatarId>=1&&row.authorAvatarId<=8?row.authorAvatarId:null,authorHasPhoto:Number(row.authorHasPhoto)===1,publishedAt:row.publishedAt,episodeNumber:Number(row.episodeNumber),tags:tags.map(tag=>String(tag.name))};
 }

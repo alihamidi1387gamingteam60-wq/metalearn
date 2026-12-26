@@ -99,7 +99,7 @@ export function createApp(origins: readonly string[], options: { logSink?: LogSi
   }
   if (options.podcastPublicMediaPool) {
     app.use('/api/v1/podcasts', createPodcastPublicListRoutes(options.podcastPublicMediaPool));
-    app.use('/api/v1/podcasts', createPodcastPublicMediaRoutes(options.podcastPublicMediaPool));
+    app.use('/api/v1/podcasts', createPodcastPublicMediaRoutes(options.podcastPublicMediaPool,undefined,options.avatarPhotos));
   }
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
