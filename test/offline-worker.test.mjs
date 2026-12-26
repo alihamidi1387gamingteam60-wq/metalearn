@@ -40,3 +40,26 @@ test('failed real client navigation is reported without internal cache key; pref
   assert.equal(w.messages.length, 1); assert.equal(w.messages[0].url, '/dashboard/wallet?tab=1');
   assert.equal(w.handle(request('/dashboard?_rsc=prefetch', 'cors', { rsc: '1', 'next-router-prefetch': '1' })), undefined);
 });
+
+function lifecycleWorker({failedAsset=false}={}) {
+ const listeners={},calls=[],stores=new Map();
+ const names=['metalearn-offline-game-1111111111111111','metalearn-offline-game-2222222222222222'];
+ stores.set(names[0],new Map([['/offline-game/chunk-OLD00001.js',new Response('OLD1')]]));
+ stores.set(names[1],new Map([['/offline-game/index.html',new Response('OLD HTML')],['/offline-game/chunk-OLD00002.js',new Response('OLD2')]]));
+ const caches={async open(name){if(!stores.has(name))stores.set(name,new Map());const store=stores.get(name);return {async match(key){return store.get(typeof key==='string'?key:new URL(key.url).pathname)?.clone()},async put(key,value){store.set(key,value)}}},async keys(){return [...stores.keys()]},async delete(name){calls.push(`delete:${name}`);return stores.delete(name)}};
+ const manifest={version:'abcdef1234567890',files:['/offline-game/index.html','/offline-game/chunk-NEW00001.js']};
+ const context={URL,Response,caches,console,fetch:async path=>{const url=typeof path==='string'?path:new URL(path.url).pathname;if(url==='/offline-game/manifest.json')return Response.json(manifest);if(failedAsset&&url.endsWith('.js'))throw Error('network failure');return new Response(url.endsWith('.html')?'NEW HTML':'NEW JS',{headers:{'content-type':url.endsWith('.html')?'text/html':'text/javascript'}})},self:{location:{href:'https://example.test/offline-worker.js?v=abcdef1234567890',origin:'https://example.test'},registration:{},skipWaiting:async()=>calls.push('skipWaiting'),clients:{claim:async()=>calls.push('claim')},addEventListener:(event,fn)=>{listeners[event]=fn}}};
+ vm.runInNewContext(readFileSync('public/offline-worker.js','utf8'),context);
+ const dispatch=type=>{let promise;listeners[type]({waitUntil:p=>{promise=p}});return promise};
+ const fetchAsset=url=>{let promise;listeners.fetch({request:request(url),respondWith:p=>{promise=p}});return promise};
+ return {stores,calls,dispatch,fetchAsset};
+}
+test('successful bundle installs before takeover; activation keeps the previous version for old game chunks only',async()=>{
+ const w=lifecycleWorker();await w.dispatch('install');assert.deepEqual(w.calls,['skipWaiting']);assert.ok(w.stores.has('metalearn-offline-game-abcdef1234567890'));
+ await w.dispatch('activate');assert.ok(w.calls.includes('claim'));assert.equal(w.stores.has('metalearn-offline-game-1111111111111111'),false);assert.equal(w.stores.has('metalearn-offline-game-2222222222222222'),true);
+ assert.equal(await (await w.fetchAsset('/offline-game/index.html')).text(),'NEW HTML');assert.equal(await (await w.fetchAsset('/offline-game/chunk-OLD00002.js')).text(),'OLD2');
+ assert.equal(await (await w.fetchAsset('/offline-game/unexpected.html')).text(),'NEW HTML');
+});
+test('a failed bundle download never activates or removes the previous version',async()=>{
+ const w=lifecycleWorker({failedAsset:true});await assert.rejects(w.dispatch('install'),/network failure/);assert.ok(!w.calls.includes('skipWaiting'));assert.ok(!w.stores.has('metalearn-offline-game-abcdef1234567890'));assert.ok(w.stores.has('metalearn-offline-game-2222222222222222'));
+});

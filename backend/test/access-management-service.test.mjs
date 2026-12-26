@@ -6,16 +6,16 @@ import { DEFAULT_ADMIN_PERMISSIONS } from '../dist/modules/authorization/policie
 const owner = '11111111-1111-4111-8111-111111111111', target = '22222222-2222-4222-8222-222222222222', sessionId = '33333333-3333-4333-8333-333333333333';
 const actor = { userId: owner, sessionId };
 function fakeDatabase() {
-  let state = { ownerActive: true, status: 'active', roles: ['user', 'teacher'], version: null, grants: [], audit: [] }, failAudit = false;
+  let state = { ownerActive: true, status: 'active', roles: ['user', 'teacher'], version: null, grants: [], audit: [], notifications: [], recipients: [] }, failAudit = false, failNotification = false;
   return {
-    get state() { return structuredClone(state); }, setOwnerActive(v) { state.ownerActive = v; }, setFailAudit(v) { failAudit = v; },
+    get state() { return structuredClone(state); }, setOwnerActive(v) { state.ownerActive = v; }, setFailAudit(v) { failAudit = v; }, setFailNotification(v) { failNotification = v; },
     async getConnection() {
       let draft;
       return {
         async beginTransaction() { draft = structuredClone(state); },
         async commit() { state = draft; }, async rollback() {}, release() {},
         async execute(sql, args) {
-          if (sql.startsWith('SELECT p.user_id')) return [draft.ownerActive && args[0] === owner && args[1] === sessionId ? [{ id: owner }] : []];
+          if (sql.startsWith('SELECT p.user_id')) return [draft.ownerActive && args[0] === owner && args[1] === sessionId ? [{ id: owner, senderName:'Owner Name' }] : []];
           if (sql.startsWith('SELECT id, display_name')) return [args[0] === target ? [{ id: target, display_name: 'Test', account_status: draft.status }] : []];
           if (sql.startsWith('SELECT user_id AS id FROM user_role_assignments')) return [draft.roles.includes('admin') ? [{ id: target }] : []];
           if (sql.startsWith('SELECT user_id AS id FROM admin_access')) return [draft.version !== null ? [{ id: target }] : []];
@@ -28,6 +28,8 @@ function fakeDatabase() {
           if (sql.startsWith('DELETE FROM admin_access')) { draft.version = null; return [{}]; }
           if (sql.startsWith('DELETE FROM user_role_assignments')) { draft.roles = draft.roles.filter(r => r !== 'admin'); return [{}]; }
           if (sql.startsWith('UPDATE admin_access')) { draft.version = args[0]; return [{}]; }
+          if (sql.startsWith('INSERT INTO notifications')) { if(failNotification)throw Error('notification unavailable'); draft.notifications.push({id:args[0],senderId:args[1],senderName:args[2],message:args[3]});return [{}]; }
+          if (sql.startsWith('INSERT INTO notification_recipients')) { if(failNotification)throw Error('notification unavailable');draft.recipients.push({id:args[0],userId:args[1]});return [{}]; }
           if (sql.startsWith('INSERT INTO access_audit')) { if (failAudit) throw Error('audit unavailable'); draft.audit.push({ action: args[3], changes: JSON.parse(args[4]), reason: args[5] }); return [{}]; }
           throw Error(`unexpected SQL ${sql}`);
         }
@@ -78,7 +80,7 @@ test('admin list is minimal and admin detail independently returns current grant
     }};
   const access=createAccessManagement({async getConnection(){return conn}});
   const list=await access.list(actor,7,null);
-  assert.match(query,/COUNT\(\*\)/); assert.doesNotMatch(query,/DATE_FORMAT|a\.version/); assert.deepEqual(argumentsUsed,[null,null,8]);
+  assert.match(query,/COUNT\(\*\)/); assert.doesNotMatch(query,/a\.version/);assert.match(query,/ORDER BY a\.created_at DESC, u\.id DESC/); assert.deepEqual(argumentsUsed,[8]);
   assert.deepEqual(list.items,[{userId:target,displayName:'Test',permissionCount:1}]);assert.equal(grantCalls,0);
   assert.deepEqual(await access.detail(actor,target),{userId:target,displayName:'Test',version:sessionId,appointedAt,permissions:['users:read']});assert.match(detailQuery,/DATE_FORMAT\(a\.created_at/);assert.equal(grantCalls,1);
   exists=false;await assert.rejects(access.detail(actor,target),{code:'NOT_FOUND'});ownerActive=false;await assert.rejects(access.detail(actor,target),{code:'UNAUTHORIZED'});
@@ -115,11 +117,45 @@ test('staff roster and audit transaction recheck grants, active session and priv
   };
   const access=createAccessManagement({async getConnection(){return conn}}), staff={userId:target,sessionId};
   const result=await access.staffList(staff,7,null);
-  assert.match(lastSql,/NOT EXISTS \(SELECT 1 FROM platform_owner/);assert.match(lastSql,/u\.id<>\?/);assert.doesNotMatch(lastSql,/permission_count|contacts|email|phone/);assert.deepEqual(lastArgs,[target,null,null,8]);
+  assert.match(lastSql,/NOT EXISTS \(SELECT 1 FROM platform_owner/);assert.match(lastSql,/u\.id<>\?/);assert.doesNotMatch(lastSql,/permission_count|contacts|email|phone/);assert.deepEqual(lastArgs,[target,8]);assert.match(lastSql,/ORDER BY a\.created_at DESC, u\.id DESC/);
   assert.deepEqual(result.items,[{userId:other,displayName:'Other'}]);
   const detail=await access.staffDetail(staff,other);assert.equal(detail.displayName,'Other');assert.deepEqual(lastArgs,[other,target]);assert.match(lastSql,/NOT EXISTS/);assert.doesNotMatch(lastSql,/permission_count|contacts|email|phone/);
   await assert.rejects(access.staffDetail(staff,owner),{code:'NOT_FOUND'});await assert.rejects(access.staffDetail(staff,target),{code:'NOT_FOUND'});
   assert.deepEqual((await access.audit(staff,7,null,true)).items,[]); const report=await access.auditDetail(staff,sessionId,true);assert.equal(report.actorName,'Owner');
   grants.delete('access-audit:read');const before=dataQueries;await assert.rejects(access.audit(staff,7,null,true),{code:'UNAUTHORIZED'});await assert.rejects(access.auditDetail(staff,sessionId,true),{code:'UNAUTHORIZED'});assert.equal(dataQueries,before);
   validSession=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});validSession=true;ownerExists=false;await assert.rejects(access.staffList(staff,7,null),{code:'UNAUTHORIZED'});
+});
+
+test('retired podcast grants do not grant new access or block an existing admin', async()=>{
+  const {createAccessManagement}=await import('../dist/modules/authorization/services/access-management.js');
+  const pool={async execute(){return [[{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'podcasts:update'}]]}};
+  assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),['podcasts:update']);
+  pool.execute=async()=>[[{permission:'unexpected:permission'}]];
+  await assert.rejects(createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}));
+});
+
+test('admin rosters page by appointment time and ID without exposing cursor fields',async()=>{
+  const time='2026-12-20 10:00:00.123000',older='2026-12-19 10:00:00.123000';
+  const rows=Array.from({length:10},(_,i)=>({id:`${String(i+1).padStart(8,'0')}-1111-4111-8111-111111111111`,display_name:`Admin ${i+1}`,permission_count:2,cursor_created:i<8?time:older}));let sqlLast,argsLast;
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.startsWith('SELECT p.user_id'))return [[{id:owner}]];if(sql.startsWith('SELECT user_id AS id'))return [[{id:owner}]];if(sql.includes('JOIN admin_permission_grants'))return [[{id:target}]];throw Error(sql)},async query(sql,args){sqlLast=sql;argsLast=args;const cursor=sql.includes('a.created_at < ?')?{time:args.at(-4),id:args.at(-2)}:null;return [[...rows].sort((a,b)=>b.cursor_created.localeCompare(a.cursor_created)||b.id.localeCompare(a.id)).filter(row=>!cursor||row.cursor_created<cursor.time||(row.cursor_created===cursor.time&&row.id<cursor.id)).slice(0,args.at(-1))]}};
+  const access=createAccessManagement({async getConnection(){return conn}});
+  for(const list of [(after)=>access.list(actor,7,after),(after)=>access.staffList({userId:target,sessionId},7,after)]){
+    const first=await list(null);assert.equal(first.items.length,7);assert.equal(first.items[0].displayName,'Admin 8');assert.equal(first.items[6].displayName,'Admin 2');assert.equal(first.items[0].cursor_created,undefined);
+    const next=await list(first.nextCursor);assert.match(sqlLast,/a.created_at < \?/);assert.equal(argsLast.at(-4),time);assert.deepEqual(next.items.map(x=>x.displayName),['Admin 1','Admin 10','Admin 9']);assert.equal(next.nextCursor,null);
+    await assert.rejects(list('bad'),{code:'BAD_REQUEST'});
+  }
+});
+
+test('newly delegated permissions produce one atomic private notification for that admin only',async()=>{
+ const db=fakeDatabase(),access=createAccessManagement(db),initial=await access.appoint(actor,target,null);
+ assert.equal(db.state.notifications.length,0); // Initial default appointment is not a manual grant change.
+ let update=await access.update(actor,target,initial.version,[...initial.permissions,'podcasts:approve','notifications:delete'],false,null);
+ let state=db.state;assert.equal(state.notifications.length,1);assert.deepEqual(state.recipients,[{id:state.notifications[0].id,userId:target}]);assert.equal(state.notifications[0].senderId,owner);assert.equal(state.notifications[0].senderName,'Owner Name');
+ const prefix='metalearn-private-notification:v1:';assert.ok(state.notifications[0].message.startsWith(prefix));let contents=JSON.parse(state.notifications[0].message.slice(prefix.length));assert.equal(contents.title,'مجوز جدید');assert.match(contents.body,/podcasts:approve/);assert.match(contents.body,/notifications:delete/);assert.doesNotMatch(contents.body,/courses:read/);
+ const same=await access.update(actor,target,update.version,update.permissions,false,null);assert.equal(same.version,update.version);assert.equal(db.state.notifications.length,1);
+ update=await access.update(actor,target,update.version,update.permissions.filter(p=>p!=='podcasts:approve'),false,null);assert.equal(db.state.notifications.length,1);
+ const before=db.state;db.setFailNotification(true);await assert.rejects(access.update(actor,target,update.version,[...update.permissions,'podcasts:approve'],false,null),/notification unavailable/);assert.deepEqual(db.state,before);db.setFailNotification(false);
+ db.setFailAudit(true);await assert.rejects(access.update(actor,target,update.version,[...update.permissions,'podcasts:approve'],false,null),/audit unavailable/);assert.deepEqual(db.state,before);db.setFailAudit(false);
+ update=await access.update(actor,target,update.version,[...update.permissions,'podcasts:approve'],false,null);assert.equal(db.state.notifications.length,2);assert.equal(db.state.recipients.length,2);contents=JSON.parse(db.state.notifications[1].message.slice(prefix.length));assert.match(contents.body,/podcasts:approve/);assert.doesNotMatch(contents.body,/notifications:delete/);
+ const final=db.state;await assert.rejects(access.update(actor,target,initial.version,['podcasts:delete'],false,null),{code:'CONFLICT'});db.setOwnerActive(false);await assert.rejects(access.update(actor,target,update.version,['podcasts:delete'],false,null),{code:'UNAUTHORIZED'});assert.deepEqual(db.state.notifications,final.notifications);
 });

@@ -20,11 +20,16 @@ self.addEventListener('install', event => {
         await cache.put(path, asset);
       }
     } catch (error) { await caches.delete(CACHE); throw error; }
+    // Activate only after the entire new bundle is cached successfully.
+    await self.skipWaiting();
   })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    await Promise.all((await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE).map(key => caches.delete(key)));
+    // Keep one prior bundle so a currently open offline game can still lazy-load
+    // its immutable chunks after this worker takes over. Only public assets live here.
+    const previous = (await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE);
+    await Promise.all(previous.slice(0, -1).map(key => caches.delete(key)));
     if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
     await self.clients.claim();
   })());
@@ -33,7 +38,19 @@ self.addEventListener('fetch', event => {
   const req = event.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/offline-game/') && url.pathname !== '/offline-game/manifest.json') {
-    event.respondWith((async () => (await (await caches.open(CACHE)).match(url.pathname)) || fetch(req))());
+    event.respondWith((async () => {
+      const current = await (await caches.open(CACHE)).match(url.pathname);
+      if (current) return current;
+      // Never serve an old HTML shell or arbitrary cached content as a fallback.
+      if (/^\/offline-game\/(?:chunk|offline-entry)-[A-Z0-9]+\.(?:js|css)$/.test(url.pathname)) {
+        const previous = (await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE);
+        for (const key of previous.reverse()) {
+          const asset = await (await caches.open(key)).match(url.pathname);
+          if (asset) return asset;
+        }
+      }
+      return fetch(req);
+    })());
     return;
   }
   if (req.mode === 'navigate' && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/_next/') && url.pathname !== '/offline-health') {

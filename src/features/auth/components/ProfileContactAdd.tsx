@@ -47,7 +47,9 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
       setPassword(''); setReauth(false);
       showToast({ fa: 'هویت تأیید شد؛ دوباره ادامه را بزنید.', en: 'Identity confirmed. Press continue again.' }, 'success');
     } catch (failure) {
-      const message = failure instanceof AuthApiError && failure.status === 401 && failure.stage === 'request'
+      const message = failure instanceof AuthApiError && failure.status === 429
+        ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' }
+        : failure instanceof AuthApiError && failure.status === 401 && failure.stage === 'request'
         ? { fa: 'تأیید انجام نشد؛ رمز عبور را بررسی کنید یا بعداً دوباره تلاش کنید.', en: 'Verification failed. Check your password or try again later.' }
         : { fa: 'تأیید هویت انجام نشد؛ دوباره تلاش کنید.', en: 'Identity verification failed. Please try again.' };
       setError(message); showToast(message, 'error');

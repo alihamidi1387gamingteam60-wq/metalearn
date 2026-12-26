@@ -6,7 +6,7 @@ import './theme-dialog.css';
 
 /**
  * Colour theme picker: one tile per theme in themes.ts. Opened by #openTheme
- * (the settings gear); theme-language.ts applies the chosen theme.
+ * (the header theme button); theme.ts applies the chosen theme.
  */
 export function ThemeDialog() {
   const { language } = useLocale();

@@ -11,6 +11,6 @@ export async function POST(request:Request) {
   for(const name of ['content-type','content-length','cookie','origin','x-csrf-token']) {const value=request.headers.get(name);if(value)headers.set(name,value)}
   try {
     const response=await fetch(new URL('/api/v1/admin/podcasts/audio/stage',origin),{method:'POST',headers,body:request.body,duplex:'half',redirect:'error',cache:'no-store',signal:request.signal} as RequestInit & {duplex:'half'});
-    return new Response(response.body,{status:response.status,headers:{'Content-Type':response.headers.get('content-type')||'application/json','Cache-Control':'no-store'}});
+    return new Response(response.body,{status:response.status,headers:{'Content-Type':response.headers.get('content-type')||'application/json','Cache-Control':'no-store',...(response.headers.get('x-request-id')?{'X-Request-Id':response.headers.get('x-request-id')!}:{})}});
   } catch {return Response.json({error:{code:'UPLOAD_UNAVAILABLE',message:'Upload unavailable.'}},{status:502,headers:{'Cache-Control':'no-store'}})}
 }

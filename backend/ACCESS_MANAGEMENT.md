@@ -70,3 +70,28 @@ The Owner's permission editor groups the catalog into tabs. The Default tab is d
 Owner may list and revoke active sessions for a selected user. Staff must have both `users:read` and the non-default `users:sessions:revoke` grant; the latter independently enables both listing and revocation, not just deletion. Staff scope excludes Owner, self, and other admins, including direct requests. Each request locks and revalidates actor, active session, role, grants and target; revocation also locks the selected active session, checks that it belongs to the target, refuses the acting session, checks the exact current target name and revokes its refresh tokens and session atomically. CSRF applies to writes. Each successful revocation records a `session_revoked` access audit event without storing the session ID or user agent.
 
 `GET /api/v1/admin/[staff/]users/:id/sessions` supports `after` UUID cursor, 7 results per page. `DELETE /api/v1/admin/[staff/]users/:id/sessions/:sessionId` accepts `{confirmName}`. Responses do not contain IP addresses, tokens or session secrets; user-agent data is used to describe the device. A stale page is not authorization. Existing grants of `users:sessions:revoke` become effective upon deployment and must be reviewed beforehand. No schema or migration changed. Automated tests use mocks; disposable MariaDB integration scenarios exist but have not been run here.
+
+### لاگ عملیاتی بک‌اند
+لاگ خطای فرایند در stderr ثبت می‌شود و endpoint یا رابط مشاهده در پنل ندارد؛ هیچ grant موجودی از جمله `access-audit:read` به لاگ عملیاتی دسترسی نمی‌دهد و مجوز تازه‌ای اضافه نشده است. مشاهده محدود به دسترسی عملیاتی سرور/جمع‌آورنده است. در صورت افزودن پنل، مجوز و دامنه، حفاظت داده و audit باید جداگانه طراحی و تصویب شوند. جزئیات و محدودیت‌ها در `docs/BACKEND_LOGGING_FA.md` است.
+
+### نشانی عمومی کوتاه پادکست
+نشانی کوتاه فقط نمایش برگشت‌پذیر UUID است و خود مجوز یا رمز نیست؛ جزئیات عمومی همچنان فقط نسخه منتشرشده را از API عمومی دریافت می‌کند. نشست و مجوزهای مستقل ویرایش، بررسی و حذف و scope مالکیت بدون تغییر برقرارند و برای این نشانی grant یا پنل مدیریتی جدیدی اضافه نشده است.
+
+### محدودسازی درخواست ویرایش پادکست
+سهمیه ویرایش از stage و ایجاد جداست، اما هیچ مجوز جدیدی اضافه نمی‌کند و نشست/CSRF، مالک اثر یا مجوز مستقل `podcasts:edit-others`، محدودیت نسخه در انتظار و بازبینی مجوز در تراکنش ثبت همچنان برقرارند. جزئیات نرخ‌ها و تست‌های اجرا/اجرانشده در `docs/DESIGN_NOTES.md` ثبت شده‌اند.
+
+### تصویر ضبط‌کننده پادکست عمومی
+عکس پروفایل فعلی نویسنده (`podcasts.author_id`) فقط از مسیر مخصوص پادکست منتشرشده به‌صورت عمومی نمایش داده می‌شود؛ دسترسی عمومی به عکس سایر کاربران، نسخه در انتظار، کلید فایل، شناسه کاربر یا اطلاعات تماس اضافه نشده است. مشاهده صفحه عمومی grant ادمین لازم ندارد؛ مجوزهای مستقل مدیریت و policy بررسی/حذف تغییری نکرده‌اند. آزمون واقعی MariaDB و مجوزهای هم‌زمانی در این برش انجام نشده است.
+
+### دکمه پروفایل ضبط‌کننده
+دکمه نمایشی پروفایل ضبط‌کننده در صفحه پادکست غیرفعال است و endpoint یا اطلاعات عمومی تازه‌ای ایجاد نمی‌کند. هنگام ساخت پروفایل عمومی باید سطح افشای اطلاعات، دامنه و کنترل دسترسی جداگانه بررسی شود؛ grant مدیریتی موجود تغییر نکرده است.
+
+### پلیر پایدار پادکست عمومی
+پلیر سراسری فقط URL صوت و کاور انتشار عمومی فعلی را استفاده می‌کند و دسترسی به فایل خصوصی یا در انتظار بررسی اضافه نمی‌کند. پخش‌کننده پنل مستقل و تحت مجوزهای پیشین باقی می‌ماند و صوت خصوصی به context عمومی منتقل نمی‌شود. موج تزئینی با CSS متحرک است و هیچ درخواست یا تحلیلی برای تولید آن انجام نمی‌شود؛ endpoint و grant جدیدی وجود ندارد. جریان موجود ممکن است تا پایان اتصال باز پس از لغو انتشار ادامه داشته باشد؛ درخواست‌های بعدی تابع سیاست فعلی endpoint عمومی‌اند. تست MariaDB و مرورگر واقعی در این برش انجام نشده است.
+
+
+### پادکست عمومی قبلی و بعدی
+مسیر `GET /api/v1/podcasts/neighbors/:id` تنها برای پادکست منتشرشده و همسایه‌های منتشرشده‌اش شناسه و عنوان نسخه عمومی را می‌دهد؛ نسخه کاری، اطلاعات تماس و کلید رسانه باز نمی‌شوند. مجوزهای مستقل مدیریت، مالکیت و بررسی تغییری نکردند و نیازی به grant تازه نیست. در صورت لغو انتشار، درخواست همسایه یا رسانه بعدی تابع وضعیت انتشار جاری است. MariaDB واقعی و سناریوی تغییر هم‌زمان انتشار در این برش اجرا نشده‌اند.
+
+### دانلود پادکست منتشرشده
+مسیر عمومی دانلود همان بازبینی نسخه منتشرشده و همان فایل صوت عمومی را به‌صورت attachment ارائه می‌کند؛ فایل خصوصی، نسخه در انتظار و کلید ذخیره‌سازی قابل انتخاب نیستند. این مسیر grant مدیریتی جدید ندارد؛ سیاست مستقل مالکیت، ویرایش و بررسی بدون تغییر است. رفتار لغو انتشار و جریان در حال انتقال همان سیاست مسیر صوت عمومی است. تست MariaDB و مرورگر واقعی انجام نشده است.

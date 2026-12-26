@@ -50,21 +50,20 @@ npm audit --prefix backend
 │   │       └── PortfolioEffects.tsx    The single client entry point that starts every behaviour
 │   ├── components/              SHARED UI, used by any page; knows nothing about courses
 │   │   ├── brand/               BrandLogo (the header logo), BrandMark (AV monogram)
-│   │   ├── layout/              SiteHeader, SiteSettings (gear: language + theme; site-settings.css), mobile-menu, scribble-loop (menu hover)
+│   │   ├── layout/              SiteHeader (theme control beside the logo), mobile-menu, scribble-loop (menu hover)
 │   │   └── ui/                  Generic building blocks; each folder holds the component, its CSS and its behaviour
 │   │       ├── carousel/        Carousel + headless useCarousel hook
 │   │       ├── filter-tabs/     FilterTabs (pill-shaped tab list)
-│   │       ├── floating-dock/   FloatingDock (floating corner button with a drawer)
 │   │       ├── icon/            Icon (plain line icons: gear, cart)
 │   │       ├── reveal/          Scroll reveal (data-reveal="start|end|fade")
 │   │       ├── section-dots/    SectionDots (dots navigation at the window edge)
+│   │       ├── spotlight/       Spotlight hover effect for shared content
 │   │       └── section-title/   SectionTitle (accent first word + rocket underline)
 │   ├── features/                ONE FOLDER PER PRODUCT AREA: its components, data and behaviour together
-│   │   ├── about/               globe-mesh, spotlight-text
 │   │   ├── courses/             components/ (CourseShowcase, CourseCard, CoursePrice), courses.data.ts, types, strings, select event
 │   │   ├── hero/                HeroSection (+ hero-copy.css), typewriter-glitch (headline), code-window + code-samples, hero-stats
 │   │   ├── search/              CourseSearchDialog, course-search
-│   │   └── theme/               themes.ts (the colour themes), ThemeDialog (picker), theme-language (applies a theme + language switch)
+│   │   └── theme/               themes.ts (the colour themes), ThemeDialog (picker), theme.ts (applies a theme)
 │   ├── config/                  Site-wide constants: sections.ts (home-page sections and their titles)
 │   ├── hooks/                   Shared React hooks: use-locale
 │   └── lib/                     Framework-free helpers
@@ -116,7 +115,6 @@ Each of these is used by adding one element; none of them knows about the page i
 - **Section title** — `<SectionTitle lead={{ fa, en }} rest={{ fa, en }} />` (`src/components/ui/section-title`) is a section heading whose first word takes the theme's main colour, with a line that shoots under it like a rocket from the first letter to the end of the word, fades and starts again every 3 seconds (`--section-title-period`). `sectionTitle(id)` returns the props for a home-page section. Options: `as`, `reveal`, `className`.
 - **Colour themes** — `src/features/theme/themes.ts` is the only place that defines them: JavaScript, TypeScript, Python and Go, each with a `primary` and a `secondary` colour taken from the language's logo and a dark `background` in the same family. `themeVariables(theme)` turns one into the CSS variables the whole site uses (`--accent` = primary, `--visual-accent` = secondary, `--page-bg`, …); the root layout paints `DEFAULT_THEME_ID` on `<html>`. To add a theme, add one entry to `THEMES` — the picker shows it by itself.
 - **Icon** — `<Icon name="gear" />` or `"cart"` (`src/components/ui/icon`) draws a plain line icon, 1em in size, in the text colour of its parent (`currentColor`). New icons are added in `Icon.tsx`.
-- **Floating dock** — `<FloatingDock id="…" icon={…} label={{ fa, en }}>…controls…</FloatingDock>` (`src/components/ui/floating-dock`) is a softly floating, slowly turning round button fixed to the bottom corner (left in Persian, right in English). Hover, keyboard focus or a tap slides a small drawer up above it; Escape or a click elsewhere closes it, and a control marked `data-dock-close` closes it when used. `SiteSettings` uses it for the language and theme buttons.
 - **Carousel**, **FilterTabs**, **CourseCard** — see Courses above.
 
 ## Typography

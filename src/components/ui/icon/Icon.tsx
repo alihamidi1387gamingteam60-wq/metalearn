@@ -2,8 +2,11 @@ import type { ReactNode } from 'react';
 import './icon.css';
 
 export type IconName =
+  | 'share'
+  | 'clock'
   | 'cart'
   | 'gear'
+  | 'palette'
   | 'user'
   | 'phone'
   | 'mail'
@@ -19,13 +22,15 @@ export type IconName =
 const GEAR = 'M13.52 6.00L14.11 2.73L17.89 2.73L18.48 6.00A10.3 10.3 0 0 1 21.31 7.18L24.05 5.28L26.72 7.95L24.82 10.69A10.3 10.3 0 0 1 26.00 13.52L29.27 14.11L29.27 17.89L26.00 18.48A10.3 10.3 0 0 1 24.82 21.31L26.72 24.05L24.05 26.72L21.31 24.82A10.3 10.3 0 0 1 18.48 26.00L17.89 29.27L14.11 29.27L13.52 26.00A10.3 10.3 0 0 1 10.69 24.82L7.95 26.72L5.28 24.05L7.18 21.31A10.3 10.3 0 0 1 6.00 18.48L2.73 17.89L2.73 14.11L6.00 13.52A10.3 10.3 0 0 1 7.18 10.69L5.28 7.95L7.95 5.28L10.69 7.18A10.3 10.3 0 0 1 13.52 6.00Z';
 
 /** To add an icon: one entry here (outlines on a 32×32 grid) and its name in `IconName`. */
-const SHAPES: Record<IconName, ReactNode> = {
+const SHAPES: Record<Exclude<IconName, 'palette'>, ReactNode> = {
   gear: (
     <>
       <path d={GEAR} />
       <circle cx="16" cy="16" r="4.8" />
     </>
   ),
+  share: <><circle cx="8" cy="16" r="2.7" /><circle cx="24" cy="8" r="2.7" /><circle cx="24" cy="24" r="2.7" /><path d="m10.5 14.8 11-5.6M10.5 17.2l11 5.6" /></>,
+  clock: <><circle cx="16" cy="16" r="11" /><path d="M16 9.5V16l4.5 2.8" /></>,
   cart: (
     <>
       <path d="M2.6 5.2h2.7a1.4 1.4 0 0 1 1.36 1.07L7.4 9.2" />
@@ -98,6 +103,7 @@ export type IconProps = {
  * that control instead.
  */
 export function Icon({ name, className }: IconProps) {
+  if (name === 'palette') return <span className={className ? `palette-icon ${className}` : 'palette-icon'} aria-hidden="true"><i /><i /><i /></span>;
   return (
     <svg className={className ? `ui-icon ${className}` : 'ui-icon'} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       {SHAPES[name]}

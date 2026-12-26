@@ -164,10 +164,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 <input type="search" disabled aria-label={fa ? 'جستجو (به‌زودی)' : 'Search (coming soon)'} placeholder={fa ? 'جستجو در پنل · به‌زودی' : 'Search dashboard · coming soon'} />
               </div>
               <div className="dashboard-toolbar__actions">
-                <button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button>
-                <button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان به انگلیسی' : 'Switch language to Persian'} title={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button>
+                <button type="button" className="dashboard-toolbar__theme" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="palette" /></button>
                 <button type="button" disabled aria-label={fa ? 'سبد خرید (به‌زودی)' : 'Cart (coming soon)'} title={fa ? 'سبد خرید به‌زودی' : 'Cart coming soon'}><Icon name="cart" /></button>
-                <button type="button" disabled aria-label={fa ? 'اعلان‌ها (به‌زودی)' : 'Notifications (coming soon)'} title={fa ? 'اعلان‌ها به‌زودی' : 'Notifications coming soon'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9ZM10 20h4" /></svg></button>
               </div>
             </header>
             {children}

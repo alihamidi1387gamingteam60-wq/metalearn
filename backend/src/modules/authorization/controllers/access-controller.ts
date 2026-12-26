@@ -1,4 +1,4 @@
-import { appointSchema, updateSchema, targetSchema, candidatesSchema, auditSchema, auditDetailSchema } from '../validators/access-validators.js';
+import { appointSchema, updateSchema, targetSchema, candidatesSchema, adminListSchema, auditSchema, auditDetailSchema } from '../validators/access-validators.js';
 import type { Request, Response } from 'express';
 import { principalFrom } from '../middleware/authorization.js';
 import { ADMIN_PERMISSIONS, DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions } from '../policies/catalog.js';
@@ -48,7 +48,7 @@ export function createAccessController(access: AccessManagement) {
     catalog: (_req: Request, res: Response) =>
       res.json({ data: { permissions: ADMIN_PERMISSIONS, defaults: DEFAULT_ADMIN_PERMISSIONS } }),
     list: async (req: Request, res: Response) => {
-      const { error, value } = candidatesSchema.validate(req.query);
+      const { error, value } = adminListSchema.validate(req.query);
       if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
       try {
         return res.json({ data: await access.list(actor(res), value.limit, value.after ?? null) });
@@ -87,7 +87,7 @@ export function createAccessController(access: AccessManagement) {
       catch (error) { return failure(res, error); }
     },
     staffList: async (req: Request, res: Response) => {
-      const { error, value } = candidatesSchema.validate(req.query);
+      const { error, value } = adminListSchema.validate(req.query);
       if (error) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid request.' } });
       try { return res.json({data: await access.staffList(actor(res), value.limit, value.after ?? null)}); }
       catch (err) { return failure(res, err); }

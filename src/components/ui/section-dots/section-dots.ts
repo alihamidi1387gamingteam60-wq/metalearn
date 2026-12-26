@@ -1,4 +1,3 @@
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 /** Same condition as the media query in section-dots.css, negated. */
@@ -156,8 +155,6 @@ function runSectionDots(nav: HTMLElement): Cleanup {
   }
 
   fits.addEventListener('change', update, { signal });
-  // Section heights change with the language (text length) and once fonts and images are in.
-  onLanguageChange(schedule, signal);
   window.addEventListener('load', schedule, { once: true, signal });
   update();
 

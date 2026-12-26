@@ -1,0 +1,11 @@
+/* Shared cover treatment for course and metacast cards. */
+.card-media { position:relative; overflow:hidden; }
+.card-media__image { display:block; width:100%; height:100%; object-fit:cover; transition:transform .6s cubic-bezier(.22,.8,.26,1),filter .45s ease; }
+@media (hover:hover) {
+ .card-media__image { filter:brightness(.8) saturate(.9); }
+ .card-media::after { position:absolute; inset:0; border-radius:inherit; background:radial-gradient(ellipse at center,transparent 42%,color-mix(in srgb,var(--page-bg) 46%,transparent) 100%); -webkit-backdrop-filter:blur(2.5px); backdrop-filter:blur(2.5px); -webkit-mask-image:radial-gradient(ellipse at center,transparent 34%,#000 92%); mask-image:radial-gradient(ellipse at center,transparent 34%,#000 92%); content:''; pointer-events:none; transition:opacity .45s ease; }
+ .card-media-owner:hover .card-media__image { transform:scale(1.035); }
+ .card-media-owner:hover .card-media__image,.card-media-owner:focus-within .card-media__image,.card-media-owner[data-highlighted='true'] .card-media__image { filter:none; }
+ .card-media-owner:hover .card-media::after,.card-media-owner:focus-within .card-media::after,.card-media-owner[data-highlighted='true'] .card-media::after { opacity:0; }
+}
+@media (prefers-reduced-motion:reduce) { .card-media__image,.card-media::after { transition:none; } }

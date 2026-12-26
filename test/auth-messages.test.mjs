@@ -19,3 +19,5 @@ test('verification rejects are distinct from network and service errors', () => 
     assert.equal(verificationErrorMessage(language, 'registration', 400, 'csrf'), network);
   }
 });
+
+test('verification request limits tell the user to try later', () => { assert.match(verificationErrorMessage('fa', 'verification', 429, 'request'), /بعداً دوباره تلاش/); });

@@ -11,6 +11,7 @@ import { createSessionRevalidator } from './session-revalidator';
 export type EmailVerificationState = 'none' | 'unverified' | 'pending' | 'verified';
 
 export interface AuthUIProfile {
+  userId: string | null;
   createdAt: string | null;
   roles: AuthRole[];
   fullName: string;
@@ -35,6 +36,7 @@ interface AuthUIContextValue {
 }
 
 const EMPTY_PROFILE: AuthUIProfile = {
+  userId: null,
   createdAt: null,
   roles: [],
   fullName: '',
@@ -66,7 +68,7 @@ export function AuthUIProvider({ children }: { children: ReactNode }) {
     authGeneration.current += 1;
     setIsSignedIn(true);
     setSessionStatus('ready');
-    setProfile({ createdAt: user.createdAt ?? null, roles: user.roles ?? [], fullName: user.displayName, avatarId: user.avatarId ?? null, avatarPhotoKey: user.avatarPhotoKey ?? null, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
+    setProfile({ userId: user.id, createdAt: user.createdAt ?? null, roles: user.roles ?? [], fullName: user.displayName, avatarId: user.avatarId ?? null, avatarPhotoKey: user.avatarPhotoKey ?? null, phone: user.phone ?? '', phoneVerified: user.phoneVerified, email: user.email ?? '', emailStatus: user.email ? (user.emailVerified ? 'verified' : 'unverified') : 'none' });
   }, []);
   const retrySession = useCallback(() => {
     const generation = authGeneration.current;

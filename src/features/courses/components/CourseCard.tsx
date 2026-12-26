@@ -5,6 +5,7 @@ import type { Course } from '@/features/courses/types';
 import type { Language } from '@/hooks/use-locale';
 import { CoursePrice } from './CoursePrice';
 import './course-card.css';
+import '@/components/ui/card-media/card-media.css';
 
 export interface CourseCardProps {
   course: Course;
@@ -32,10 +33,10 @@ export const CourseCard = memo(function CourseCard({
   const strings = COURSE_STRINGS;
 
   return (
-    <article className="course-card" data-course-id={decorative ? undefined : course.id} data-highlighted={highlighted || undefined}>
-      <div className="course-card__media">
+    <article className="course-card card-media-owner" data-course-id={decorative ? undefined : course.id} data-highlighted={highlighted || undefined}>
+      <div className="course-card__media card-media">
         <Image
-          className="course-card__image"
+          className="course-card__image card-media__image"
           src={course.thumbnail.src}
           alt={decorative ? '' : course.thumbnail.alt[language]}
           width={course.thumbnail.width}

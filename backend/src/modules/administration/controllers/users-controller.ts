@@ -55,6 +55,7 @@ export function createUsersController(users: AdministrationUsers, wallet?: Pick<
       if(params.error||body.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
       const principal=principalFrom(res);
       const result=await users.deleteAccount({userId:principal.user.id,sessionId:principal.sessionId},params.value.id,body.value.confirmName,true);
+      if(result==='cleanup_incomplete') return res.json({data:{cleanupComplete:false}});
       if(result!=='ok') return res.status(result==='unauthorized'?403:result==='not_found'?404:409).json({error:{code:result.toUpperCase(),message:'Unable to delete account.'}});
       return res.status(204).end();
     },
@@ -89,6 +90,7 @@ export function createUsersController(users: AdministrationUsers, wallet?: Pick<
       if(params.error || body.error) return res.status(400).json({error:{code:'BAD_REQUEST',message:'Invalid request.'}});
       const principal=principalFrom(res);
       const result=await users.deleteAccount({userId:principal.user.id,sessionId:principal.sessionId},params.value.id,body.value.confirmName);
+      if(result==='cleanup_incomplete') return res.json({data:{cleanupComplete:false}});
       if(result!=='ok') return res.status(result==='unauthorized'?401:result==='not_found'?404:409).json({error:{code:result.toUpperCase(),message:'Unable to delete account.'}});
       return res.status(204).end();
     },

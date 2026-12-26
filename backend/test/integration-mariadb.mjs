@@ -11,6 +11,10 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
+import {createNotificationService} from '../dist/modules/notifications/services/notification-service.js';
+import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
+import { listPodcastMetadata } from '../dist/modules/cms/content/podcasts/repositories/podcast-list-repository.js';
+import { createPodcastEditor } from '../dist/modules/cms/content/podcasts/services/podcast-edit-service.js';
 import { createPodcastWriter } from '../dist/modules/cms/content/podcasts/services/podcast-create-service.js';
 import { createAdministrationUsers } from '../dist/modules/administration/services/users-service.js';
 import { createDemoWallet } from '../dist/modules/wallet/services/demo-wallet.js';
@@ -192,7 +196,11 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(attempts.filter(x => x.status === 'rejected' && x.reason.code === 'CONFLICT').length, 1);
       const [[changeAudit]] = await pool.execute("SELECT reason FROM access_audit WHERE target_id=? AND action='admin_permissions_changed'", [target]);
       assert.equal(changeAudit.reason, 'دلیل تغییر مجوز');
-      const latest = await access.detail(actor, target);
+      let latest = await access.detail(actor, target);
+      latest=await access.update(actor,target,latest.version,[...latest.permissions,'podcasts:approve'],false,null);
+      const [permissionNotices]=await pool.execute("SELECT n.id,n.sender_id,n.sender_name,n.message,r.user_id AS recipient FROM notifications n JOIN notification_recipients r ON r.notification_id=n.id WHERE n.audience='targeted' AND r.user_id=? AND n.message LIKE 'metalearn-private-notification:v1:%'",[target]);
+      assert.equal(permissionNotices.length,1);assert.equal(permissionNotices[0].sender_id,actor.userId);assert.equal(permissionNotices[0].recipient,target);assert.match(permissionNotices[0].message,/podcasts:approve/);
+      const [recipients]=await pool.execute('SELECT user_id FROM notification_recipients WHERE notification_id=?',[permissionNotices[0].id]);assert.equal(recipients.length,1);
       await assert.rejects(access.update(actor, target, latest.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
       assert.equal(await access.update(actor, target, latest.version, [], true, null), null);
       assert.equal(await check(target, 'courses:read'), false);
@@ -208,6 +216,92 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.notEqual(reassigned.version, assigned.version);
       await assert.rejects(access.list({ userId: target, sessionId: actor.sessionId }, 50, null), { code: 'UNAUTHORIZED' });
       await assert.rejects(access.detail({ userId: target, sessionId: actor.sessionId }, target), { code: 'UNAUTHORIZED' });
+    });
+    await t.test('podcast list uses current admin grants and session in MariaDB', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const [[ownerSession]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const staff=randomUUID(),session=randomUUID(),access=createAccessManagement(pool);
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Podcast Staff','active')",[staff]);
+      const assigned=await access.appoint({userId:owner.user_id,sessionId:ownerSession.id},staff,null);
+      const changed=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,assigned.version,['podcasts:update'],false,null);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[session,staff,new Date(),new Date(Date.now()+3600000)]);
+      const list=createPodcastListService(pool),actor={userId:staff,sessionId:session};
+      const ownerActor={userId:owner.user_id,sessionId:ownerSession.id},writer=createPodcastWriter(pool);
+      const media={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+      const pending=await writer.create(actor,{title:'Pending approval integration',description:'Description',tags:['#pending_approval'],related:[],confirmation:'ارسال برای بررسی'},media);
+      assert.equal(pending.status,'pending');assert.ok((await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
+      const page=await list.list(actor,'all',null);assert.ok(page.totalPublished>=1);assert.ok(page.items.some(item=>item.title==='Integration podcast'));assert.ok(page.items.every(item=>item.authorId===undefined));
+      await list.list(actor,'mine',null);await list.list(actor,'related',null);await list.list(actor,'working',null);await assert.rejects(list.list(actor,'queue',null));
+      await assert.rejects(list.countQueue(actor));
+      const reviewer=await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,changed.version,['podcasts:update','podcasts:approve'],false,null);
+      assert.ok(Number.isSafeInteger(await list.countQueue(actor)));
+      const reviewDir=await mkdtemp(join(tmpdir(),'podcast-approve-db-'));
+      try {
+        const review=createPodcastOwnerService(pool,reviewDir);await assert.rejects(review.approve(actor,pending.id,pending.revisionId),{code:'FORBIDDEN'});
+        assert.equal((await review.detail(actor,pending.id,true)).reviewRevisionId,null);
+        const ownerQueue=await list.list(ownerActor,'queue',null);assert.ok(ownerQueue.items.some(item=>item.id===pending.id));
+        await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'MEDIA_UNAVAILABLE'});
+        await mkdir(join(reviewDir,'audio'));await mkdir(join(reviewDir,'covers'));await writeFile(join(reviewDir,'audio',`${media.audioKey}.mp3`),'0123456789');await writeFile(join(reviewDir,'covers',`${media.coverKey}.webp`),await sharp({create:{width:8,height:8,channels:3,background:'#0aa'}}).webp().toBuffer());
+        await review.approve(ownerActor,pending.id,pending.revisionId);
+        assert.ok(!(await list.list(actor,'working',null)).items.some(item=>item.id===pending.id));
+        assert.ok((await list.list(actor,'mine',null)).items.some(item=>item.id===pending.id));
+        assert.ok((await list.list(actor,'all',null,'Pending approval integration')).items.some(item=>item.id===pending.id));
+        await assert.rejects(review.approve(ownerActor,pending.id,pending.revisionId),{code:'CONFLICT'});
+        const editor=createPodcastEditor(pool,reviewDir),snapshot=await editor.detail(actor,pending.id);
+        const editInput={title:'Edited once',description:'Updated',tags:['#edited'],related:[],confirmation:'ارسال برای بررسی'};
+        const attempts=await Promise.allSettled([editor.submit(actor,pending.id,snapshot.revisionId,editInput),editor.submit(actor,pending.id,snapshot.revisionId,editInput)]);
+        assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);assert.equal(attempts.filter(x=>x.status==='rejected').length,1);
+        const [[workingEdit]]=await pool.execute('SELECT revision_id,submitted_by FROM podcast_working_copies WHERE podcast_id=?',[pending.id]);assert.equal(workingEdit.submitted_by,staff);
+        // A disposable transaction recreates the historic mixed local/UTC submitted_at values.
+        // Both views must sort the shared revision timestamps, across page boundaries.
+        const ordering=await pool.getConnection();
+        try {
+          await ordering.beginTransaction();
+          await ordering.execute("UPDATE podcast_revisions SET created_at='2099-01-02 00:00:00.000' WHERE id=?",[workingEdit.revision_id]);
+          await ordering.execute("UPDATE podcast_working_copies SET submitted_at='2098-01-01 00:00:00.000' WHERE podcast_id=?",[pending.id]);
+          const inserted=[];
+          for(let i=0;i<9;i++){
+            const podcast=randomUUID(),revision=randomUUID();inserted.push(podcast);
+            await ordering.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[podcast,staff]);
+            await ordering.execute('INSERT INTO podcast_revisions (id,podcast_id,title,created_at) VALUES (?,?,?,?)',[revision,podcast,`Ordering ${i}`,`2099-01-01 00:00:0${i}.000`]);
+            await ordering.execute("INSERT INTO podcast_working_copies (podcast_id,revision_id,status,submitted_by,submitted_at) VALUES (?,?,'pending',?,?)",[podcast,revision,staff,`2099-12-01 00:00:0${8-i}.000`]);
+          }
+          const expected=[pending.id,...inserted.reverse()];
+          for(const [view,user] of [['working',staff],['queue',owner.user_id]]){
+            const first=await listPodcastMetadata(ordering,view,user,null);assert.equal(first.items.length,7);assert.ok(first.nextCursor);
+            const second=await listPodcastMetadata(ordering,view,user,first.nextCursor);
+            assert.deepEqual([...first.items,...second.items].slice(0,10).map(item=>item.id),expected);
+          }
+        } finally {await ordering.rollback();ordering.release()}
+        const myPending=await list.list(actor,'working',null);assert.ok(myPending.items.some(item=>item.id===pending.id&&item.isEdit));const myDetail=await review.detail(actor,pending.id,true);assert.equal(myDetail.reviewRevisionId,null);assert.equal(myDetail.comparisonRevisionId,workingEdit.revision_id);assert.equal((await review.comparison(actor,pending.id,workingEdit.revision_id)).after.title,'Edited once');
+        const [[oldPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(oldPublic.revision_id,snapshot.revisionId);
+        const compare=await review.comparison(ownerActor,pending.id,workingEdit.revision_id);assert.equal(compare.before.title,'Pending approval integration');assert.equal(compare.after.title,'Edited once');assert.deepEqual(compare.mediaChanged,{audio:false,cover:false});assert.ok((await review.comparisonMedia(ownerActor,pending.id,workingEdit.revision_id,'before')).audioKey);await assert.rejects(review.comparison(ownerActor,pending.id,snapshot.revisionId),{code:'CONFLICT'});
+        assert.ok((await list.list(ownerActor,'queue',null)).items.some(x=>x.id===pending.id&&x.isEdit));
+        await assert.rejects(review.approve(actor,pending.id,workingEdit.revision_id),{code:'FORBIDDEN'});
+        assert.deepEqual(await review.approve(ownerActor,pending.id,workingEdit.revision_id),{status:'published',cleanupComplete:true});
+        const [[newPublic]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[pending.id]);assert.equal(newPublic.revision_id,workingEdit.revision_id);
+        const [oldRevision]=await pool.execute('SELECT id FROM podcast_revisions WHERE id=?',[snapshot.revisionId]);assert.equal(oldRevision.length,0);
+        assert.equal((await readFile(join(reviewDir,'audio',`${media.audioKey}.mp3`))).toString(),'0123456789');
+
+      } finally {await rm(reviewDir,{recursive:true,force:true})}
+
+      const rejectDir=await mkdtemp(join(tmpdir(),'podcast-reject-db-'));
+      try {
+        const rejectedMedia={audioKey:randomUUID(),coverKey:randomUUID(),audioFormat:'mp3',audioBytes:10};
+        const rejected=await writer.create(actor,{title:'Rejected sample',description:'Private',tags:['#reject'],related:[],confirmation:'ارسال برای بررسی'},rejectedMedia);
+        await mkdir(join(rejectDir,'audio'));await mkdir(join(rejectDir,'covers'));
+        await writeFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`),'audio');await writeFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`),'cover');
+        const rejection=createPodcastOwnerService(pool,rejectDir);await assert.rejects(rejection.reject(actor,rejected.id,rejected.revisionId,'reason'),{code:'FORBIDDEN'});
+        assert.deepEqual(await rejection.reject(ownerActor,rejected.id,rejected.revisionId,'reason'),{cleanupComplete:true});
+        const [gone]=await pool.execute('SELECT id FROM podcasts WHERE id=?',[rejected.id]);assert.equal(gone.length,0);
+        await assert.rejects(readFile(join(rejectDir,'audio',`${rejectedMedia.audioKey}.mp3`)),{code:'ENOENT'});
+        await assert.rejects(readFile(join(rejectDir,'covers',`${rejectedMedia.coverKey}.webp`)),{code:'ENOENT'});
+        const notifications=createNotificationService(pool),notices=await notifications.list(actor,null);const rejectedNotice=(await Promise.all(notices.items.map(n=>notifications.detail(actor,n.id)))).find(n=>n.message.includes('Rejected sample')&&n.message.includes('reason'));assert.ok(rejectedNotice);
+        assert.equal((await notifications.detail(ownerActor,rejectedNotice.id)).message,rejectedNotice.message);
+      } finally {await rm(rejectDir,{recursive:true,force:true})}
+
+      await access.update({userId:owner.user_id,sessionId:ownerSession.id},staff,reviewer.version,['users:read'],false,null);
+      await assert.rejects(list.countQueue(actor));await assert.rejects(list.list(actor,'all',null));
     });
     await t.test('scoped admin directory hides privileged accounts and immediately rechecks role, grant and session', async () => {
       const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
@@ -299,7 +393,12 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const targetSession=await issueSession(pool,target,now,{contactId:contact,passwordHash:'test-hash'});
         await createAccessManagement(pool).appoint(actor,target,null);
         await writeFile(join(directory,`${photo}.webp`),'photo');
-        const photos=createAvatarPhotos(pool,Buffer.alloc(32,7),directory), remove=createUserDeletion(pool,photos);
+        const ownPodcast=randomUUID(),ownRevision=randomUUID(),otherPodcast=randomUUID(),otherRevision=randomUUID(),audio=randomUUID(),cover=randomUUID();
+        await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?),(?,?)',[ownPodcast,target,otherPodcast,other]);
+        await pool.execute("INSERT INTO podcast_revisions (id,podcast_id,title,audio_key,audio_format,audio_bytes,cover_key) VALUES (?,?,'Owned',?,'mp3',5,?),(?,?,'Other',?,'mp3',5,?)",[ownRevision,ownPodcast,audio,cover,otherRevision,otherPodcast,audio,cover]);
+        await pool.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?),(?,?,?)',[ownPodcast,ownRevision,owner.user_id,otherPodcast,otherRevision,target]);
+        const mediaDir=join(directory,'podcasts');await mkdir(join(mediaDir,'audio'),{recursive:true});await mkdir(join(mediaDir,'covers'));await writeFile(join(mediaDir,'audio',`${audio}.mp3`),'audio');await writeFile(join(mediaDir,'covers',`${cover}.webp`),'cover');
+        const photos=createAvatarPhotos(pool,Buffer.alloc(32,7),directory), remove=createUserDeletion(pool,photos,mediaDir);
         assert.equal(await remove(actor,owner.user_id,'anything'),'conflict');
         assert.equal(await remove(actor,target,'wrong'),'conflict');
         assert.equal(await remove(actor,target,'Deletion target'),'ok');
@@ -310,6 +409,9 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
         const [[remainingAudit]]=await pool.execute('SELECT COUNT(*) AS n FROM access_audit WHERE actor_id=? OR target_id=?',[target,target]);assert.equal(Number(remainingAudit.n),0);
         const [[pendingGoogle]]=await pool.execute('SELECT COUNT(*) AS n FROM google_pending_registrations WHERE subject=?',[subject]);assert.equal(Number(pendingGoogle.n),0);
         const [[otherUser]]=await pool.execute('SELECT COUNT(*) AS n FROM users WHERE id=?',[other]);assert.equal(Number(otherUser.n),1);
+        const [[ownGone]]=await pool.execute('SELECT COUNT(*) AS n FROM podcasts WHERE id=?',[ownPodcast]);assert.equal(Number(ownGone.n),0);
+        const [[otherPublication]]=await pool.execute('SELECT published_by FROM podcast_publications WHERE podcast_id=?',[otherPodcast]);assert.equal(otherPublication.published_by,null);
+        assert.equal((await readFile(join(mediaDir,'audio',`${audio}.mp3`))).toString(),'audio');assert.equal((await readFile(join(mediaDir,'covers',`${cover}.webp`))).toString(),'cover');
         assert.equal(await rotateSession(pool,targetSession.token,new Date()),null);assert.equal(await photos.read(photo),null);
       } finally { await rm(directory,{recursive:true,force:true}); }
     });
@@ -479,6 +581,36 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [rows] = await pool.execute('SELECT created_at, last_seen_at FROM auth_sessions WHERE id = ?', [session.sessionId]);
       assert.equal(rows[0].created_at.getTime(), now.getTime());
       assert.equal(rows[0].last_seen_at.getTime(), now.getTime() + 60000);
+    });
+    await t.test('creator inbox reads public and targeted notifications and denies ordinary accounts', async () => {
+      const [[owner]]=await pool.query('SELECT user_id FROM platform_owner WHERE singleton=1');
+      const teacher=randomUUID(),ordinary=randomUUID(),teacherSession=randomUUID(),ordinarySession=randomUUID(),mine=randomUUID(),other=randomUUID(),broadcast=randomUUID();
+      for(const [id,name] of [[teacher,'Synthetic teacher'],[ordinary,'Synthetic reader']])await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,?,'active')",[id,name]);
+      await pool.execute("INSERT INTO user_role_assignments (user_id,role_id) VALUES (?,'teacher'),(?,'user')",[teacher,ordinary]);
+      for(const [session,user] of [[teacherSession,teacher],[ordinarySession,ordinary]])await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[session,user,new Date(),new Date(Date.now()+3600000)]);
+      for(const [id,audience,message] of [[mine,'targeted','teacher only'],[other,'targeted','other only'],[broadcast,'public','not enabled']])await pool.execute('INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,?,?,?,?)',[id,audience,owner.user_id,'Owner',message]);
+      await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?),(?,?)',[mine,teacher,other,ordinary]);
+      const inbox=createNotificationService(pool),result=await inbox.list({userId:teacher,sessionId:teacherSession},null);
+      assert.ok(result.items.some(n=>n.id===mine));assert.ok(!result.items.some(n=>n.id===other));assert.ok(result.items.some(n=>n.id===broadcast));
+      await assert.rejects(inbox.list({userId:ordinary,sessionId:ordinarySession},null));
+      const [[ownerSession]]=await pool.execute("SELECT id FROM auth_sessions WHERE user_id=? AND status='active' LIMIT 1",[owner.user_id]);
+      const publicNotice=await inbox.send({userId:owner.user_id,sessionId:ownerSession.id},{title:'Public title',message:'Public body'});
+      const delivered=await inbox.detail({userId:teacher,sessionId:teacherSession},publicNotice.id);assert.equal(delivered.title,'Public title');assert.equal(delivered.message,'Public body');assert.equal(delivered.recipients,null);
+      const teacherActor={userId:teacher,sessionId:teacherSession},ownerReadActor={userId:owner.user_id,sessionId:ownerSession.id};const beforeUnread=(await inbox.unreadCount(teacherActor)).count;assert.ok(beforeUnread>0);await inbox.markRead(teacherActor,publicNotice.id);await inbox.markRead(teacherActor,publicNotice.id);assert.equal((await inbox.unreadCount(teacherActor)).count,beforeUnread-1);const [reads]=await pool.execute('SELECT user_id FROM notification_reads WHERE notification_id=?',[publicNotice.id]);assert.deepEqual(reads.map(r=>r.user_id),[teacher]);assert.ok((await inbox.unreadCount(ownerReadActor)).count>0);await assert.rejects(inbox.markRead(teacherActor,other));
+      await assert.rejects(inbox.send({userId:teacher,sessionId:teacherSession},{title:'Forbidden',message:'No grant'}));
+      const admin=randomUUID(),adminSession=randomUUID(),access=createAccessManagement(pool),ownerActor={userId:owner.user_id,sessionId:ownerSession.id};
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Broadcast admin','active')",[admin]);const appointed=await access.appoint(ownerActor,admin,null);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[adminSession,admin,new Date(),new Date(Date.now()+3600000)]);
+      await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Not yet'}));
+      const privateSent=randomUUID();await pool.execute("INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,'targeted',?,'Broadcast admin','sent privately')",[privateSent,admin]);await pool.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[privateSent,teacher]);
+      const adminActor={userId:admin,sessionId:adminSession};const sentDetail=await inbox.detail(adminActor,privateSent);assert.equal(sentDetail.message,'sent privately');assert.deepEqual(sentDetail.recipients,[{id:teacher,displayName:'Synthetic teacher'}]);assert.equal((await inbox.detail(ownerActor,privateSent)).message,'sent privately');await assert.rejects(inbox.detail(adminActor,other));let cursor=null,foundSent=false;do{const page=await inbox.list(adminActor,cursor);foundSent ||= page.items.some(n=>n.id===privateSent);cursor=page.nextCursor}while(cursor&&!foundSent);assert.ok(foundSent);
+      const granted=await access.update(ownerActor,admin,appointed.version,['notifications:send'],false,null);const sent=await inbox.send({userId:admin,sessionId:adminSession},{title:'Admin title',message:'Admin message'});assert.ok((await inbox.list({userId:teacher,sessionId:teacherSession},null)).items.some(n=>n.id===sent.id&&n.title==='Admin title'));
+      const revoked=await access.update(ownerActor,admin,granted.version,['users:read'],false,null);await assert.rejects(inbox.send({userId:admin,sessionId:adminSession},{title:'Denied',message:'Revoked'}));
+      await assert.rejects(inbox.remove({userId:admin,sessionId:adminSession},publicNotice.id,{confirmation:'حذف'}));
+      await access.update(ownerActor,admin,revoked.version,['notifications:delete'],false,null);await inbox.remove({userId:admin,sessionId:adminSession},publicNotice.id,{confirmation:'حذف'});await assert.rejects(inbox.detail({userId:teacher,sessionId:teacherSession},publicNotice.id));
+      assert.equal((await inbox.detail(ownerActor,mine)).message,'teacher only');assert.equal((await inbox.detail(ownerActor,other)).message,'other only');await inbox.remove(ownerActor,mine,{confirmation:'حذف'});const [remainingRecipients]=await pool.execute('SELECT notification_id FROM notification_recipients WHERE notification_id=?',[mine]);assert.equal(remainingRecipients.length,0);
+
+      await pool.execute("DELETE FROM user_role_assignments WHERE user_id=? AND role_id='teacher'",[teacher]);await assert.rejects(inbox.list({userId:teacher,sessionId:teacherSession},null));
     });
     await t.test('two workers claim a password notice once and use only verified phones', async () => {
       const userId = randomUUID(), eventId = randomUUID(), now = new Date(), sent = [];

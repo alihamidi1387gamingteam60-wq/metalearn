@@ -136,25 +136,6 @@
 }
 .admin-detail-field > strong[dir=ltr] { text-align:center; }
 .admin-detail-meta .admin-contact-item { justify-content:center; }
-.admin-detail-field::after,
-.admin-wallet-balance::after,
-.audit-meta > div::after,
-.audit-changes > div::after {
-  position:absolute;
-  z-index:2;
-  top:0;
-  bottom:0;
-  left:0;
-  width:44%;
-  background:linear-gradient(100deg, transparent, rgba(255,255,255,.42), transparent);
-  content:'';
-  opacity:0;
-  transform:translateX(-130%) skewX(-18deg);
-  pointer-events:none;
-}
-@media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .admin-detail-field:hover::after, .admin-wallet-balance:hover::after, .audit-meta > div:hover::after, .audit-changes > div:hover::after { animation:ui-button-sheen .68s ease-out; }
-}
 .admin-wallet-heading { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
 .admin-wallet-balance { position:relative; isolation:isolate; overflow:hidden; display:grid; place-items:center; text-align:center; gap:5px; padding:10px 15px; border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line)); border-radius:12px; background:color-mix(in srgb,var(--accent) 7%,transparent); }
 .admin-wallet-balance span { color:var(--muted); font-size:10px; line-height:1.8; }
@@ -164,7 +145,7 @@
 .users-action--activate:not(:disabled) { color:#77c79b; border-color:color-mix(in srgb,#77c79b 32%,var(--line)); }
 .users-suspended { color:#f09c9c !important; }
 .admin-card-rings { position:relative; isolation:isolate; overflow:hidden; }
-.admin-detail-profile,.audit-detail { background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 93%,var(--text)); }
+.admin-detail-profile,.audit-detail,.notification-detail { background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 93%,var(--text)); }
 .admin-card-rings::before { position:absolute; z-index:-1; left:-76px; bottom:-160px; width:240px; height:240px; border:1px solid color-mix(in srgb,var(--accent) 12%,transparent); border-radius:50%; box-shadow:0 0 0 30px color-mix(in srgb,var(--accent) 3%,transparent),0 0 0 65px color-mix(in srgb,var(--accent) 2%,transparent); content:''; pointer-events:none; }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   .users-row { transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease; }

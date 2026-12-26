@@ -5,13 +5,13 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import '@/features/auth/components/auth.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteSettings } from '@/components/layout/SiteSettings';
 import { ThemeDialog } from '@/features/theme/ThemeDialog';
 import { CourseSearchDialog } from '@/features/search/CourseSearchDialog';
 import { AuthUIProvider } from '@/features/auth/auth-ui-context';
 import { DEFAULT_THEME, themeVariables } from '@/features/theme/themes';
 import { AppShellEffects } from '@/app/_components/AppShellEffects';
 import { OfflineController } from '@/features/offline/OfflineController';
+import { PodcastPlayerProvider } from '@/features/persistent-podcast/PodcastPlayer';
 import { ToastViewport } from '@/components/ui/toast/ToastViewport';
 
 const rootThemeStyle: CSSProperties & Record<`--${string}`, string> = themeVariables(DEFAULT_THEME);
@@ -25,8 +25,7 @@ export const metadata: Metadata = {
     title: 'Ali Voryn | Software Engineer',
     description: 'Portfolio of Ali Voryn — Backend Engineering, Web3, and decentralized technologies.',
     type: 'website',
-    locale: 'fa_IR',
-    alternateLocale: ['en_US']
+    locale: 'fa_IR'
   },
   twitter: {
     card: 'summary_large_image',
@@ -60,12 +59,11 @@ export default function RootLayout({
       <body>
         <canvas id="asciiRain" aria-hidden="true" />
         <canvas id="cursorField" aria-hidden="true" />
-        <AuthUIProvider>
+        <PodcastPlayerProvider><AuthUIProvider>
           <SiteHeader />
-          <SiteSettings />
           {children}
           {modal}
-        </AuthUIProvider>
+        </AuthUIProvider></PodcastPlayerProvider>
         <ToastViewport />
         <ThemeDialog />
         <CourseSearchDialog />

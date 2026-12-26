@@ -11,7 +11,7 @@ import './nav-scribble.css';
 import './header-actions.css';
 
 /** The header links to every section below the opening header. */
-const NAV_SECTIONS = HOME_SECTIONS.slice(1);
+const NAV_SECTIONS = HOME_SECTIONS.slice(1).filter(section => section.id !== 'testimonials' && section.id !== 'metacasts');
 
 export function SiteHeader() {
   const { language } = useLocale();
@@ -20,7 +20,12 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <nav className="nav-shell" aria-label={language === 'fa' ? 'منوی اصلی' : 'Main navigation'}>
-        <BrandLogo href="/#home" />
+        <div className="nav-brand">
+          <BrandLogo href="/#home" />
+          <button className="palette-button" id="openTheme" type="button" aria-label="انتخاب تم رنگی" aria-haspopup="dialog" aria-controls="themeDialog">
+            <Icon name="palette" />
+          </button>
+        </div>
         <button className="mobile-toggle" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="primary-links">
           <span /><span /><span />
         </button>

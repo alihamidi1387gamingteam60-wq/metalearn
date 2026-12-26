@@ -120,6 +120,34 @@
       "when": 1798005303080,
       "tag": "0016_sudden_piledriver",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1798038789277,
+      "tag": "0017_unusual_elektra",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1798048384584,
+      "tag": "0018_curious_white_queen",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1798087824195,
+      "tag": "0019_workable_madripoor",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1798266168990,
+      "tag": "0020_abnormal_emma_frost",
+      "breakpoints": true
     }
   ]
 }

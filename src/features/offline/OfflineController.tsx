@@ -24,7 +24,11 @@ export function OfflineController() {
   const active = useRef(false);
   useEffect(() => { try { sessionStorage.setItem('metalearn-offline-language', language); } catch { /* Optional. */ } }, [language]);
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator) || !window.isSecureContext) return;
+    // Local development must update the offline bundle too; otherwise an old
+    // worker on localhost keeps serving stale games indefinitely. Do not install
+    // a worker on arbitrary development/preview hosts.
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+    if ((process.env.NODE_ENV !== 'production' && !local) || !('serviceWorker' in navigator) || !window.isSecureContext) return;
     let disposed = false, timer = 0, stopRecovery: (() => void) | undefined;
     let probeBusy = false, disconnected = false;
     const controller = new AbortController();

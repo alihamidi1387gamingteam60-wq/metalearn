@@ -14,15 +14,12 @@ export type PageSection = {
 export const HOME_SECTIONS: readonly PageSection[] = [
   { id: 'home', label: { fa: 'خانه', en: 'Home' } },
   {
-    id: 'about',
-    label: { fa: 'درباره من', en: 'About' },
-    title: { lead: { fa: 'درباره', en: 'About' }, rest: { fa: 'من', en: 'Me' } }
-  },
-  {
     id: 'courses',
     label: { fa: 'دوره‌ها', en: 'Courses' },
     title: { lead: { fa: 'محبوب‌ترین', en: 'Popular' }, rest: { fa: 'دوره‌ها', en: 'Courses' } }
   },
+  { id: 'metacasts', label: { fa: 'متاکست‌ها', en: 'Metacasts' }, title: { lead: { fa: 'جدیدترین', en: 'Latest' }, rest: { fa: 'متاکست‌ها', en: 'Metacasts' } } },
+  { id: 'testimonials', label: { fa: 'نظرات شما', en: 'Your thoughts' } },
   {
     id: 'categories',
     label: { fa: 'دسته‌بندی‌ها', en: 'Categories' },

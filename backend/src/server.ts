@@ -1,3 +1,5 @@
+import {errorLogger,installFatalErrorMonitor} from './observability/error-logger.js';
+import {createNotificationService} from './modules/notifications/services/notification-service.js';
 import { createPodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
 import { createPodcastUploadService } from './modules/cms/content/podcasts/services/podcast-upload-service.js';
 import { createPodcastListService } from './modules/cms/content/podcasts/services/podcast-list-service.js';
@@ -28,6 +30,8 @@ import { createResendEmailProvider, type ResendDiagnostic } from './modules/emai
 import { createRecoveryService, type RecoveryDiagnostic } from './modules/auth/services/recovery-service.js';
 import { createGoogleProvider, createGoogleService, type GoogleProvider } from './modules/auth/services/google-service.js';
 
+// Also protect direct server.js launches after module loading; bootstrap is the recommended entry point.
+installFatalErrorMonitor();
 const config = readAppConfig();
 const lifetimes = readTokenLifetimes();
 // Diagnostics contain fixed labels only; no submitted values, secrets or provider responses.
@@ -85,11 +89,11 @@ const recovery = createRecoveryService(pool, sms, email, otpKey, key, recoveryDi
 const google = { service: createGoogleService(pool, key, googleProvider, callback, googleDiagnostic, lifetimes), frontendOrigin: frontend, diagnostic: googleDiagnostic };
 const purgePending = () => {
   const now = new Date();
-  void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(() => console.warn('Google pending registration cleanup failed.'));
-  void pool.execute('DELETE FROM pending_contacts WHERE expires_at < ?', [now]).catch(() => console.warn('Pending contact cleanup failed.'));
+  void pool.execute('DELETE FROM google_pending_registrations WHERE expires_at < ?', [now]).catch(error => errorLogger.background('google_pending_cleanup',error));
+  void pool.execute('DELETE FROM pending_contacts WHERE expires_at < ?', [now]).catch(error => errorLogger.background('pending_contacts_cleanup',error));
 };
 purgePending();
 setInterval(purgePending, 10 * 60_000).unref();
-createApp(config.origins, { podcastOwner: createPodcastOwnerService(pool), podcastPublicMediaPool: pool, podcastList: createPodcastListService(pool), podcastUpload: createPodcastUploadService(pool, key), administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
+createApp(config.origins, { notifications: createNotificationService(pool), podcastOwner: createPodcastOwnerService(pool), podcastPublicMediaPool: pool, podcastList: createPodcastListService(pool), podcastUpload: createPodcastUploadService(pool, key), administrationUsers: createAdministrationUsers(pool, avatarPhotos), adminWalletHistory: createDemoWallet(pool), demoWallet: isDemoWalletEnabled(config.nodeEnv, process.env.DEMO_WALLET_ENABLED) ? createDemoWallet(pool) : undefined, sessionMetadata: createSessionMetadataWriter(pool), passwordChange: createPasswordChange(pool, key, lifetimes), sessionManagement: createSessionManagement(pool), avatarPhotos, profileWriter: createProfileWriter(pool), accessManagement: createAccessManagement(pool), authorization, pendingContacts, accessTokens, registrationDiagnostic, secureCookies: config.nodeEnv === 'production', passwordAuth, registration, emailVerification, recovery, google }).listen(config.port, '0.0.0.0', () => {
   console.log(`MetaLearn API liveness listening on port ${config.port}`);
 });

@@ -1,11 +1,11 @@
 /**
  * Colour themes, named after programming languages and taken from their logos.
  * This file is the single source: the root layout paints the default theme on
- * <html>, the theme dialog lists these entries and theme-language.ts applies them.
+ * <html>, the theme dialog lists these entries and theme.ts applies them.
  *
  * A theme is two colours and a dark page background in the same family:
  *   primary    main colour — links, buttons, prices, the typed headline
- *   secondary  second colour — the falling characters, the globe, glows, code keywords
+ *   secondary  second colour — the falling characters, glows, code keywords
  */
 export interface Theme {
   id: string;
@@ -31,7 +31,7 @@ export const THEMES: readonly Theme[] = [
   { id: 'go', name: 'Go', badge: 'GO', badgeText: '#FFFFFF', primary: '#00ADD8', secondary: '#5DC9E2', background: '#04121A' }
 ];
 
-export const DEFAULT_THEME_ID = 'js';
+export const DEFAULT_THEME_ID = 'go';
 
 export function getTheme(id: string): Theme | undefined {
   return THEMES.find(theme => theme.id === id);
