@@ -3,6 +3,7 @@ import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,t
 import Link from 'next/link';
 import {podcastHref} from '@/features/home-podcasts/podcast-display';
 import {useLocale} from '@/hooks/use-locale';
+import {SkipButton} from './SkipButton';
 import './podcast-player.css';
 
 type Track={id:string;title:string};
@@ -26,7 +27,7 @@ export function PodcastPlayerProvider({children}:{children:ReactNode}){
 }
 function PersistentBar({player:p}:{player:Player}){const {language}=useLocale(),fa=language==='fa';if(!p.track)return null;return <aside className="persistent-podcast" aria-label={fa?'پخش‌کننده پادکست':'Podcast player'}>
  <button className="persistent-podcast__close" type="button" aria-label={fa?'بستن پخش‌کننده':'Close player'} onClick={p.close}>×</button>
- <div className="persistent-podcast__controls" dir="ltr"><button type="button" className="persistent-podcast__play" onClick={()=>p.toggle(p.track!)} aria-label={p.playing?(fa?'مکث':'Pause'):(fa?'پخش':'Play')}>{p.playing?'❚❚':'▶'}</button><span>{audioClock(p.current)}</span><input type="range" min="0" max={p.duration||0} step="0.1" value={Math.min(p.current,p.duration||0)} disabled={!p.duration} aria-label={fa?'موقعیت پخش':'Playback position'} onChange={e=>p.seek(Number(e.target.value))} /><span>{audioClock(p.duration)}</span><button type="button" className="persistent-podcast__mute" onClick={p.toggleMute} aria-label={p.muted?(fa?'وصل صدا':'Unmute'):(fa?'قطع صدا':'Mute')}>{p.muted?'🔇':'🔊'}</button><input className="persistent-podcast__volume" type="range" min="0" max="1" step="0.05" value={p.muted?0:p.volume} aria-label={fa?'بلندی صدا':'Volume'} onChange={e=>p.setVolume(Number(e.target.value))} /></div>
+ <div className="persistent-podcast__controls" dir="ltr"><button type="button" className="persistent-podcast__play" onClick={()=>p.toggle(p.track!)} aria-label={p.playing?(fa?'مکث':'Pause'):(fa?'پخش':'Play')}>{p.playing?'❚❚':'▶'}</button><SkipButton direction="back" disabled={!p.duration} onSkip={()=>p.seek(p.current-15)} /><SkipButton direction="forward" disabled={!p.duration} onSkip={()=>p.seek(p.current+15)} /><span>{audioClock(p.current)}</span><input type="range" min="0" max={p.duration||0} step="0.1" value={Math.min(p.current,p.duration||0)} disabled={!p.duration} aria-label={fa?'موقعیت پخش':'Playback position'} onChange={e=>p.seek(Number(e.target.value))} /><span>{audioClock(p.duration)}</span><button type="button" className="persistent-podcast__mute" onClick={p.toggleMute} aria-label={p.muted?(fa?'وصل صدا':'Unmute'):(fa?'قطع صدا':'Mute')}>{p.muted?'🔇':'🔊'}</button><input className="persistent-podcast__volume" type="range" min="0" max="1" step="0.05" value={p.muted?0:p.volume} aria-label={fa?'بلندی صدا':'Volume'} onChange={e=>p.setVolume(Number(e.target.value))} /></div>
  <Link className="persistent-podcast__track" href={podcastHref(p.track.id)} aria-label={fa?`جزئیات ${p.track.title}`:`Details of ${p.track.title}`}><span dir="auto">{p.track.title}</span>{/* eslint-disable-next-line @next/next/no-img-element */}
  <img src={`/api/v1/podcasts/${encodeURIComponent(p.track.id)}/cover`} alt="" /></Link>
  {p.error&&<p role="alert" className="persistent-podcast__error">{fa?'پخش ممکن نشد؛ دوباره تلاش کن.':'Playback failed; try again.'}</p>}
