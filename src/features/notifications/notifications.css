@@ -38,4 +38,4 @@
 .notification-detail__recipients h2 { margin:0 0 12px; font-size:13px; }
 .notification-detail__recipients ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .notification-detail__recipients li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; font-size:12px; overflow-wrap:anywhere; }
-.notification-detail__recipients li span,.notification-detail__recipients p { margin:0; color:var(--muted); font-size:11px; line-height:1.9; overflow-wrap:anywhere; }
+.notification-detail__recipients p { margin:0; color:var(--muted); font-size:11px; line-height:1.9; overflow-wrap:anywhere; }
