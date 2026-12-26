@@ -11,6 +11,7 @@ import { AuthUIProvider } from '@/features/auth/auth-ui-context';
 import { DEFAULT_THEME, themeVariables } from '@/features/theme/themes';
 import { AppShellEffects } from '@/app/_components/AppShellEffects';
 import { OfflineController } from '@/features/offline/OfflineController';
+import { PodcastPlayerProvider } from '@/features/persistent-podcast/PodcastPlayer';
 import { ToastViewport } from '@/components/ui/toast/ToastViewport';
 
 const rootThemeStyle: CSSProperties & Record<`--${string}`, string> = themeVariables(DEFAULT_THEME);
@@ -58,11 +59,11 @@ export default function RootLayout({
       <body>
         <canvas id="asciiRain" aria-hidden="true" />
         <canvas id="cursorField" aria-hidden="true" />
-        <AuthUIProvider>
+        <PodcastPlayerProvider><AuthUIProvider>
           <SiteHeader />
           {children}
           {modal}
-        </AuthUIProvider>
+        </AuthUIProvider></PodcastPlayerProvider>
         <ToastViewport />
         <ThemeDialog />
         <CourseSearchDialog />

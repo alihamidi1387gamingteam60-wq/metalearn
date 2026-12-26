@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
-import {AudioPlayer} from '@/components/ui/audio-player/AudioPlayer';
+import {PublicPodcastPlayer} from '@/features/persistent-podcast/PublicPodcastPlayer';
 import {PodcastSidebar} from './PodcastSidebar';
 import './public-podcast-detail.css';
 
@@ -22,7 +22,7 @@ export function PublicPodcastDetail({id}:{id:string}) {
    <div className="public-podcast__hero"><div className="public-podcast__cover card-media">
    {/* eslint-disable-next-line @next/next/no-img-element */}
    <img src={`/api/v1/podcasts/${encodeURIComponent(item.id)}/cover`} alt="" /></div><div><span className="public-podcast__episode">{fa?'اپیزود شماره':'Episode'} {new Intl.NumberFormat(fa?'fa-IR':'en-US').format(item.episodeNumber)}</span><h1 dir="auto">{item.title}</h1><p><bdi>{item.authorName}</bdi></p>{item.publishedAt&&!Number.isNaN(Date.parse(item.publishedAt))&&<p>{fa?'منتشر شده در':'Published on'} {new Intl.DateTimeFormat(fa?'fa-IR':'en-US',{dateStyle:'long'}).format(new Date(item.publishedAt))}</p>}</div></div>
-   <AudioPlayer variant="wide" preload="metadata" src={`/api/v1/podcasts/${encodeURIComponent(item.id)}/audio`} label={fa?`پخش ${item.title}`:`Play ${item.title}`} />
+   <PublicPodcastPlayer id={item.id} title={item.title} />
    <section className="public-podcast__section"><h2>{fa?'درباره این اپیزود':'About this episode'}</h2><p className="public-podcast__description" dir="auto">{item.description||'—'}</p></section>
    {item.tags.length>0&&<section className="public-podcast__section"><h2>{fa?'موضوعات':'Topics'}</h2><div className="public-podcast__tags">{item.tags.map(tag=><span key={tag} dir="auto">{tag}</span>)}</div></section>}
   </>}
