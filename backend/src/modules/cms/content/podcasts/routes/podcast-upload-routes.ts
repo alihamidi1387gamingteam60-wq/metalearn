@@ -24,7 +24,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};
     const allowed=await service.allow(actor,'stage');if(req.aborted||res.destroyed)return;
     if(allowed!=='ok')return res.sendStatus(allowed==='limited'?429:403);
-    if(active>=2)return res.sendStatus(503);active++;let temp:string|undefined;
+    if(active>=2)return res.status(503).json({error:{code:'BUSY',message:'Please try again later.'}});active++;let temp:string|undefined;
     try {
       const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
       const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:1,fields:0,parts:1}}).single('audio');
@@ -55,7 +55,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     const params=ownerPodcastParams.validate(req.params);if(params.error)return res.sendStatus(400);
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};let temp:string|undefined;
     // Reserve an intake slot before consuming quota; busy requests do not count as edits.
-    if(active>=2)return res.sendStatus(503);active++;
+    if(active>=2)return res.status(503).json({error:{code:'BUSY',message:'Please try again later.'}});active++;
     try {
       const allowed=await service.allowEdit(actor,params.value.id);if(req.aborted||res.destroyed)return;
       if(allowed.status==='limited')return res.set('Retry-After',String(allowed.retryAfterSeconds)).status(429).json({error:{code:'RATE_LIMITED',message:'Too many edit requests.'}});

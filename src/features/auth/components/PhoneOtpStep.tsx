@@ -120,8 +120,8 @@ export function PhoneOtpStep({ phone, contactType = 'phone', verificationContext
       setCode(''); setEdited(false); setSecondsLeft(RESEND_COOLDOWN_SECONDS); setResentNotice(true);
       showToast({ fa: 'درخواست ثبت شد.', en: 'Request received.' }, 'info');
       inputRefs.current[0]?.focus();
-    } catch {
-      if (mountedRef.current) { const message = { fa: 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.', en: 'Resending is unavailable. Please try again.' }; setError(message); showToast(message, 'error'); }
+    } catch (failure) {
+      if (mountedRef.current) { const message = failure instanceof AuthApiError && failure.status === 429 ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' } : { fa: 'ارسال مجدد در دسترس نیست؛ دوباره تلاش کنید.', en: 'Resending is unavailable. Please try again.' }; setError(message); showToast(message, 'error'); }
     } finally { if (mountedRef.current) setSubmitting(false); }
   }
 

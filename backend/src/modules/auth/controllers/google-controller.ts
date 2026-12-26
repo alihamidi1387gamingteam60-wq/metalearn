@@ -25,7 +25,7 @@ export function createGoogleController(
     start: async (req: Request, res: Response) => {
       const flow = await service.start(req.ip ?? 'unknown');
       if (!flow)
-        return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests.' } });
+        return res.redirect(303, new URL('/login?oauth=limited', frontendOrigin).href);
       res.cookie(flowName, flow.token, { ...cookie, maxAge: 600000 });
       return res.redirect(302, flow.url);
     },

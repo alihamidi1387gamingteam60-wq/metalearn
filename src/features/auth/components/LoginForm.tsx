@@ -24,10 +24,10 @@ export function LoginForm() {
   useEffect(() => {
     const url = new URL(window.location.href);
     const oauth = url.searchParams.get('oauth');
-    if (oauth !== 'error' && oauth !== 'suspended') return;
+    if (oauth !== 'error' && oauth !== 'suspended' && oauth !== 'limited') return;
     url.searchParams.delete('oauth');
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    showToast(oauth === 'suspended' ? suspendedMessage : { fa: 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.', en: 'Google sign-in failed. Please try again.' }, 'error');
+    showToast(oauth === 'limited' ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : oauth === 'suspended' ? suspendedMessage : { fa: 'ورود با گوگل انجام نشد؛ دوباره تلاش کنید.', en: 'Google sign-in failed. Please try again.' }, 'error');
   }, [language]);
 
   const [method, setMethod] = useState<LoginMethod>('phone');
@@ -65,8 +65,8 @@ export function LoginForm() {
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPhonePassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
-      setPhonePasswordError(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
+      showToast(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
+      setPhonePasswordError(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
         ? { fa: 'شماره یا رمز عبور نامعتبر است.', en: 'Invalid phone number or password.' }
         : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }
@@ -103,8 +103,8 @@ export function LoginForm() {
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
       setPassword(''); consumeModalOpenedInApp(); router.replace('/');
     } catch (error) {
-      showToast(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
-      setPasswordError(error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
+      showToast(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
+      setPasswordError(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
         ? { fa: 'ایمیل یا رمز عبور نامعتبر است.', en: 'Invalid email or password.' }
         : { fa: 'سرویس ورود در دسترس نیست. دوباره تلاش کنید.', en: 'Sign-in is unavailable. Please try again.' });
     } finally { setSubmitting(false); }

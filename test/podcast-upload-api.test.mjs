@@ -15,7 +15,7 @@ test('audio stages immediately with actual progress, final submission references
     const data={stagedAudio:id,cover:new File(['y'],'cover.png'),title:'Title',description:'Text',tags:['#a'],related:[],confirmation:'تایید نهایی'};
     assert.deepEqual(await record.exports.uploadPodcast(data),{status:'published'});assert.equal(last.get('audio'),null);assert.equal(last.get('stagedAudio'),id);assert.equal(JSON.parse(last.get('metadata')).confirmation,'تایید نهایی');assert.equal(finals,1);
     fail=true;await assert.rejects(record.exports.stagePodcastAudio(audio,new AbortController().signal,()=>{},()=>{}));assert.equal(sends,2);
-    fail=false;for(const [status,code,expected] of [[400,'INVALID_AUDIO','INVALID_AUDIO'],[400,'INVALID_UPLOAD','UPLOAD_FAILED'],[413,'PAYLOAD_TOO_LARGE','AUDIO_TOO_LARGE'],[403,'FORBIDDEN','ACCESS_DENIED'],[429,'RATE_LIMITED','RATE_LIMITED'],[500,null,'UPLOAD_FAILED']]){serverError={status,response:{error:{code}}};await assert.rejects(record.exports.stagePodcastAudio(audio,new AbortController().signal,()=>{},()=>{}),{message:expected})}
+    fail=false;for(const [status,code,expected] of [[400,'INVALID_AUDIO','INVALID_AUDIO'],[400,'INVALID_UPLOAD','UPLOAD_FAILED'],[413,'PAYLOAD_TOO_LARGE','AUDIO_TOO_LARGE'],[403,'FORBIDDEN','ACCESS_DENIED'],[429,'RATE_LIMITED','RATE_LIMITED'],[503,'BUSY','BUSY'],[503,'OTHER','UPLOAD_FAILED'],[500,null,'UPLOAD_FAILED']]){serverError={status,response:{error:{code}}};await assert.rejects(record.exports.stagePodcastAudio(audio,new AbortController().signal,()=>{},()=>{}),{message:expected})}
   }finally{globalThis.fetch=priorFetch;globalThis.XMLHttpRequest=priorXhr}
 });
 test('edit responses surface actionable errors without retrying uncertain requests',async()=>{
@@ -40,4 +40,12 @@ test('edit proxy forwards Retry-After and request ID without changing the respon
  const prior=globalThis.fetch;globalThis.fetch=async()=>Response.json({error:{code:'RATE_LIMITED'}},{status:429,headers:{'Retry-After':'32','X-Request-Id':'request-id'}});
  const js=ts.transpileModule(readFileSync('src/app/api/v1/admin/podcasts/edit/[id]/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,record={exports:{}};new Function('require','module','exports',js)(require,record,record.exports);
  try{const request=new Request('http://localhost/api/v1/admin/podcasts/edit/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',{method:'POST',body:'data'});const result=await record.exports.POST(request,{params:Promise.resolve({id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'})});assert.equal(result.status,429);assert.equal(result.headers.get('retry-after'),'32');assert.equal(result.headers.get('x-request-id'),'request-id');assert.equal((await result.json()).error.code,'RATE_LIMITED')}finally{globalThis.fetch=prior}
+});
+
+test('explicit capacity and request limits are actionable and preserve the distinction from uncertain failures',async()=>{
+ const prior=globalThis.fetch;let status=503,code='BUSY';
+ globalThis.fetch=async url=>url==='/api/v1/admin/csrf'?Response.json({data:{csrfToken:'a'.repeat(43)}}):Response.json({error:{code}},{status});
+ const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/podcast-upload-api.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(require,mod,mod.exports);const api=mod.exports;
+ const common={stagedAudio:'staged',cover:new File(['x'],'cover.png'),title:'x',description:'x',tags:['#x'],related:[],confirmation:'x'};
+ try {for(const [http,errorCode] of [[503,'BUSY'],[429,'RATE_LIMITED']]){status=http;code=errorCode;await assert.rejects(api.uploadPodcast(common),e=>e instanceof api.EditRateLimitError&&e.message===errorCode);await assert.rejects(api.editPodcast({...common,id:'id',revisionId:'r'}),e=>e instanceof api.EditRateLimitError&&e.message===errorCode)}status=503;code='OTHER';await assert.rejects(api.editPodcast({...common,id:'id',revisionId:'r'}),e=>!(e instanceof api.EditRateLimitError));await assert.rejects(api.uploadPodcast(common),e=>!(e instanceof api.EditRateLimitError));}finally{globalThis.fetch=prior}
 });

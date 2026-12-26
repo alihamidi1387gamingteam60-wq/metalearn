@@ -3,6 +3,7 @@ export type VerificationContext = 'registration' | 'verification';
 
 /** A 400 may mean an invalid code OR an unavailable registration flow; never infer account existence. */
 export function verificationErrorMessage(language: AuthMessageLanguage, context: VerificationContext, status: number, stage: string): string {
+  if (status === 429) return language === 'fa' ? 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.' : 'Too many requests. Please try again later.';
   if (stage === 'request' && status === 400) {
     if (context === 'registration') return language === 'fa'
       ? 'کد معتبر نیست یا ادامه ثبت‌نام ممکن نیست.'

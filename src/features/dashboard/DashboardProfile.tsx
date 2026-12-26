@@ -94,6 +94,8 @@ function AvatarSelector() {
         ? { fa: 'حجم عکس نباید بیشتر از ۳ مگابایت باشد.', en: 'Image must be at most 3 MB.' }
         : status === 400
           ? { fa: 'عکس معتبر نیست؛ JPG، PNG یا WebP با ابعاد مجاز انتخاب کنید.', en: 'Invalid image; choose a JPG, PNG or WebP within the size limits.' }
+          : error instanceof AuthApiError && error.code === 'BUSY'
+            ? { fa: 'ظرفیت پردازش عکس موقتاً پر است؛ کمی بعد دوباره تلاش کنید.', en: 'Photo processing capacity is temporarily full. Please try again later.' }
           : status === 429
             ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً تلاش کنید.', en: 'Too many uploads; try again later.' }
             : { fa: 'ذخیره عکس انجام نشد؛ اتصال یا وضعیت سرور را بررسی و دوباره تلاش کنید.', en: 'Could not save the photo; check your connection or server and retry.' };

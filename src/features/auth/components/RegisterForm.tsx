@@ -67,7 +67,7 @@ export function RegisterForm() {
     } catch (error) {
       const status = error instanceof AuthApiError ? error.status : 0;
       const stage = error instanceof AuthApiError ? error.stage : 'unknown';
-      const message: Localized = process.env.NODE_ENV === 'production'
+      const message: Localized = status === 429 ? { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' } : process.env.NODE_ENV === 'production'
         ? { fa: 'ثبت‌نام در دسترس نیست؛ دوباره تلاش کنید.', en: 'Registration is unavailable. Please try again.' }
         : { fa: `ثبت‌نام انجام نشد. مرحله: ${stage}، کد: ${status || 'ارتباط'}.`, en: `Registration failed. Stage: ${stage}, status: ${status || 'network'}.` };
       setErrors(previous => ({ ...previous, form: message }));

@@ -30,6 +30,7 @@ export function ForgotPasswordForm() {
   const normalized = method === 'phone' ? normalizePhone(identifier) : identifier.trim();
   const validIdentifier = method === 'phone' ? isValidPhone(identifier) : isValidEmail(identifier);
   function failureMessage(error: unknown): Localized {
+    if (error instanceof AuthApiError && error.status === 429) return { fa: 'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many requests. Please try again later.' };
     if (process.env.NODE_ENV === 'production' || !(error instanceof AuthApiError)) return { fa: 'سرویس بازیابی در دسترس نیست؛ دوباره تلاش کنید.', en: 'Recovery is unavailable. Please try again.' };
     return {
       fa: `بازیابی انجام نشد. مرحله: ${error.stage}، کد: ${error.status || 'ارتباط'}.`,

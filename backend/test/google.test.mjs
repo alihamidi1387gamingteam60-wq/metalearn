@@ -209,7 +209,8 @@ test('Google callback rejects overlong query and masks provider errors', async (
   try {
     const root = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
     const limited = await fetch(`${root}/google`, { redirect: 'manual' });
-    assert.equal(limited.status, 429);
+    assert.equal(limited.status, 303);
+    assert.equal(limited.headers.get('location'), 'http://localhost:3000/login?oauth=limited');
     assert.equal(limited.headers.get('referrer-policy'), 'no-referrer');
     const overlong = await fetch(`${root}/google/callback?state=${'x'.repeat(4100)}`, { redirect: 'manual' });
     assert.equal(overlong.status, 303); assert.equal(overlong.headers.get('location'), 'http://localhost:3000/login?oauth=error'); assert.equal(calls, 0);
