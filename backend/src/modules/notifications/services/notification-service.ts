@@ -9,11 +9,12 @@ export class NotificationCursorError extends Error {}
 export class NotificationInputError extends Error {}
 export class NotificationNotFoundError extends Error {}
 // New public notifications are versioned in the existing message column. Historical
-// targeted messages remain plain text and are never interpreted as structured data.
-const publicPrefix='metalearn-notification:v1:';
+// targeted messages remain plain text unless they use the private envelope.
+const publicPrefix='metalearn-notification:v1:',privatePrefix='metalearn-private-notification:v1:';
 function decodeMessage(audience:string,message:string):{title:string|null;message:string} {
- if(audience==='public'&&message.startsWith(publicPrefix))try {
-  const value:unknown=JSON.parse(message.slice(publicPrefix.length));
+ const prefix=audience==='public'?publicPrefix:audience==='targeted'?privatePrefix:null;
+ if(prefix&&message.startsWith(prefix))try {
+  const value:unknown=JSON.parse(message.slice(prefix.length));
   if(value&&typeof value==='object'&&'title' in value&&'body' in value&&typeof value.title==='string'&&typeof value.body==='string')return {title:value.title,message:value.body};
  }catch{/* Preserve unrecognized historical data as plain text. */}
  return {title:null,message};

@@ -196,7 +196,11 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal(attempts.filter(x => x.status === 'rejected' && x.reason.code === 'CONFLICT').length, 1);
       const [[changeAudit]] = await pool.execute("SELECT reason FROM access_audit WHERE target_id=? AND action='admin_permissions_changed'", [target]);
       assert.equal(changeAudit.reason, 'دلیل تغییر مجوز');
-      const latest = await access.detail(actor, target);
+      let latest = await access.detail(actor, target);
+      latest=await access.update(actor,target,latest.version,[...latest.permissions,'podcasts:approve'],false,null);
+      const [permissionNotices]=await pool.execute("SELECT n.id,n.sender_id,n.sender_name,n.message,r.user_id AS recipient FROM notifications n JOIN notification_recipients r ON r.notification_id=n.id WHERE n.audience='targeted' AND r.user_id=? AND n.message LIKE 'metalearn-private-notification:v1:%'",[target]);
+      assert.equal(permissionNotices.length,1);assert.equal(permissionNotices[0].sender_id,actor.userId);assert.equal(permissionNotices[0].recipient,target);assert.match(permissionNotices[0].message,/podcasts:approve/);
+      const [recipients]=await pool.execute('SELECT user_id FROM notification_recipients WHERE notification_id=?',[permissionNotices[0].id]);assert.equal(recipients.length,1);
       await assert.rejects(access.update(actor, target, latest.version, [], false, null), { code: 'CONFIRM_REQUIRED' });
       assert.equal(await access.update(actor, target, latest.version, [], true, null), null);
       assert.equal(await check(target, 'courses:read'), false);

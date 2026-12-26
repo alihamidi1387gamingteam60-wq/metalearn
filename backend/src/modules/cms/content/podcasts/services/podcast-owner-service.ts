@@ -5,6 +5,7 @@ import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {deletePodcastRows,deleteWorkingPodcastRevision,ownerPodcast,ownerPodcastDetail} from '../repositories/podcast-owner-repository.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 import {inspectPodcastAudio,inspectPodcastCover} from './podcast-media-audit.js';
+import {createTargetedNotification} from '../../../../notifications/services/targeted-notification.js';
 
 type Actor={userId:string;sessionId:string};
 export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'|'MEDIA_UNAVAILABLE'){super(code)}}
@@ -128,9 +129,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         if(item.status!=='pending'||item.revisionId!==revisionId)throw new OwnerPodcastError('CONFLICT');
         const [sender]=await conn.execute<RowDataPacket[]>('SELECT display_name AS name FROM users WHERE id=? FOR UPDATE',[actor.userId]);
         if(sender.length!==1)throw new OwnerPodcastError('FORBIDDEN');
-        const notificationId=randomUUID();
-        await conn.execute("INSERT INTO notifications (id,audience,sender_id,sender_name,message) VALUES (?,'targeted',?,?,?)",[notificationId,actor.userId,sender[0].name,`پادکست «${item.title}» رد شد.\nدلیل رد: ${reason}`]);
-        for(const recipient of new Set([item.authorId,item.submitterId].filter((id):id is string=>Boolean(id))))await conn.execute('INSERT INTO notification_recipients (notification_id,user_id) VALUES (?,?)',[notificationId,recipient]);
+        await createTargetedNotification(conn,actor.userId,String(sender[0].name),`پادکست «${item.title}» رد شد.\nدلیل رد: ${reason}`,[item.authorId,item.submitterId].filter((id):id is string=>Boolean(id)));
         const [published]=await conn.execute<RowDataPacket[]>('SELECT revision_id AS revisionId FROM podcast_publications WHERE podcast_id=? FOR UPDATE',[id]);
         if(!published.length) media=await deletePodcastRows(conn,id);
         else {

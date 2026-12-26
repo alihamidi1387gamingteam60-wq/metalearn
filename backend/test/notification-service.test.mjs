@@ -125,3 +125,9 @@ test('private recipient identities are loaded only after notification authorizat
  const result=await service.detail(actor,id);assert.deepEqual(result.recipients,[{id:'recipient-1',displayName:'Recipient One'},{id:'recipient-2',displayName:'Recipient Two'}]);assert.equal(recipientQueries,1);
  visible=false;await assert.rejects(service.detail(actor,id),NotificationNotFoundError);assert.equal(recipientQueries,1);visible=true;audience='public';assert.equal((await service.detail(actor,id)).recipients,null);assert.equal(recipientQueries,1);role='user';await assert.rejects(service.detail(actor,id),NotificationAccessError);assert.equal(recipientQueries,1);
 });
+
+test('private permission notices expose their title without changing historical targeted messages',async()=>{
+ const prefix='metalearn-private-notification:v1:',entries=[{id:'1',audience:'targeted',message:prefix+JSON.stringify({title:'مجوز جدید',body:'مجوز جدید: podcasts:approve'}),senderName:'Owner'},{id:'2',audience:'targeted',message:'پادکست رد شد',senderName:'Owner'},{id:'3',audience:'targeted',message:'metalearn-notification:v1:{"title":"legacy","body":"keep"}',senderName:'Owner'},{id:'4',audience:'targeted',message:prefix+'not-json',senderName:'Owner'}];
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.startsWith('SELECT user_id AS id'))return [[{id:'staff'}]];if(sql.startsWith('SELECT u.id,u.display_name'))return [[{id:'staff',senderName:'Owner'}]];throw Error(sql)},async query(){return [entries]}};
+ const page=await createNotificationService({async getConnection(){return conn}}).list(actor,null);assert.deepEqual(page.items.map(n=>n.title),['مجوز جدید',null,null,null]);assert.ok(page.items.every(n=>!('message' in n)));
+});

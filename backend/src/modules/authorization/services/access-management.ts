@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {parseDatetimeKeysetCursor} from '../../../support/datetime-keyset-cursor.js';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import {createTargetedNotification,encodePrivateNotification} from '../../notifications/services/targeted-notification.js';
 import { DEFAULT_ADMIN_PERMISSIONS, normalizeAdminPermissions, type AdminPermission } from '../policies/catalog.js';
 
 export type AccessErrorCode = 'BAD_REQUEST' | 'UNAUTHORIZED' | 'NOT_FOUND' | 'CONFLICT' | 'CONFIRM_REQUIRED';
@@ -27,6 +28,7 @@ export interface AccessManagement {
 interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; cursor_created:string; }
 interface Grant extends RowDataPacket { permission: string; }
 interface IdRow extends RowDataPacket { id: string; }
+interface OwnerRow extends IdRow { senderName:string; }
 
 async function transaction<T>(pool: Pool, fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
   const conn = await pool.getConnection();
@@ -35,9 +37,10 @@ async function transaction<T>(pool: Pool, fn: (conn: PoolConnection) => Promise<
   finally { conn.release(); }
 }
 /** Serialize privileged mutations and revalidate ownership/session inside their transaction. */
-async function lockOwner(conn: PoolConnection, actor: Actor): Promise<void> {
-  const [rows] = await conn.execute<IdRow[]>("SELECT p.user_id AS id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE", [actor.userId, actor.sessionId]);
+async function lockOwner(conn: PoolConnection, actor: Actor): Promise<string> {
+  const [rows] = await conn.execute<OwnerRow[]>("SELECT p.user_id AS id, u.display_name AS senderName FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND u.account_status='active' AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) FOR UPDATE", [actor.userId, actor.sessionId]);
   if (rows.length !== 1) throw new AccessError('UNAUTHORIZED');
+  return rows[0].senderName;
 }
 /** Revalidate the actor and grant inside the transaction, serialized against owner changes. */
 async function lockStaffRead(conn: PoolConnection, actor: Actor, permission: 'admins:read' | 'access-audit:read'): Promise<void> {
@@ -187,7 +190,7 @@ export function createAccessManagement(pool: Pool): AccessManagement {
       if (!validated) throw new AccessError('BAD_REQUEST');
       permissions = validated;
       return transaction(pool, async conn => {
-        await lockOwner(conn, actor);
+        const senderName=await lockOwner(conn, actor);
         if (actor.userId === target) throw new AccessError('CONFLICT');
         const user = await lockTarget(conn, target);
         const [rows] = await conn.execute<Row[]>("SELECT a.version FROM admin_access a JOIN user_role_assignments r ON r.user_id=a.user_id AND r.role_id='admin' WHERE a.user_id=? FOR UPDATE", [target]);
@@ -204,6 +207,11 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         } else {
           for (const permission of permissions) await conn.execute('INSERT INTO admin_permission_grants (user_id, permission) VALUES (?, ?)', [target, permission]);
           await conn.execute('UPDATE admin_access SET version=? WHERE user_id=?', [nextVersion, target]);
+        }
+        const added=permissions.filter(permission=>!old.includes(permission));
+        if(added.length){
+          const body=`مجوزهای زیر به حساب شما اضافه شد:\n${added.map(permission=>`• ${permission}`).join('\n')}`;
+          await createTargetedNotification(conn,actor.userId,senderName,encodePrivateNotification('مجوز جدید',body),[target]);
         }
         await audit(conn, actor, target, permissions.length ? 'admin_permissions_changed' : 'admin_removed', { before: old, after: permissions }, reason);
         return permissions.length ? { userId: target, displayName: user.display_name, version: nextVersion, permissions } : null;
