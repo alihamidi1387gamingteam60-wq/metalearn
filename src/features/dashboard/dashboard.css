@@ -774,12 +774,12 @@ body:has(.dashboard-page) #siteSettings { display: none; }
 @media (max-width: 520px) { .dashboard-toolbar { flex-wrap: wrap; } .dashboard-toolbar__search { width: 100%; } .dashboard-toolbar__actions { width: 100%; justify-content: space-around; } .dashboard-stat { padding: 14px; } }
 
 /* One reusable sheen for compact information boxes throughout the workspaces. */
-:is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__body) {
+:is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__recipients,.notification-detail__body) {
   position:relative;
   isolation:isolate;
   overflow:hidden;
 }
-:is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__body)::after {
+:is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__recipients,.notification-detail__body)::after {
   position:absolute;
   z-index:2;
   top:0;
@@ -793,7 +793,7 @@ body:has(.dashboard-page) #siteSettings { display: none; }
   pointer-events:none;
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  :is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__body):hover::after { animation:ui-button-sheen .68s ease-out; }
+  :is(.dashboard-stat,.admin-detail-field,.admin-wallet-balance,.audit-meta > div,.audit-changes > div,.notification-detail__meta > div,.notification-detail__recipients,.notification-detail__body):hover::after { animation:ui-button-sheen .68s ease-out; }
 }
 
 .dashboard-recent {

@@ -57,8 +57,15 @@ export function createNotificationService(pool:Pool) {
    const conn=await pool.getConnection();try{await conn.beginTransaction();try{
     const {isOwner,canDelete}=await lockActor(conn,actor);const scope=visibility(isOwner,actor.userId);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName,DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM notifications n WHERE n.id=? AND ${scope.sql}`,[id,...scope.args]);
-    if(rows.length!==1)throw new NotificationNotFoundError();const row=rows[0];await conn.commit();
-    return {id:row.id,...decodeMessage(String(row.audience),String(row.message)),senderName:row.senderName,createdAt:row.createdAt,canDelete};
+    if(rows.length!==1)throw new NotificationNotFoundError();const row=rows[0];
+    // Resolve current recipients only after authorizing the notification itself.
+    let recipients:{id:string;displayName:string}[]|null=null;
+    if(row.audience==='targeted'){
+     const [people]=await conn.execute<RowDataPacket[]>('SELECT u.id,u.display_name AS displayName FROM notification_recipients r JOIN users u ON u.id=r.user_id WHERE r.notification_id=? ORDER BY u.display_name,u.id',[id]);
+     recipients=people.map(person=>({id:String(person.id),displayName:String(person.displayName)}));
+    }
+    await conn.commit();
+    return {id:row.id,...decodeMessage(String(row.audience),String(row.message)),senderName:row.senderName,createdAt:row.createdAt,recipients,canDelete};
    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
   },
   async remove(actor:Actor,id:string,raw:unknown) {

@@ -111,3 +111,17 @@ test('visibility is shared by list, detail and deletion for sender, recipient, u
  principal='recipient';grants=[];await assert.rejects(service.detail(as(),id(1)),NotificationNotFoundError);principal='other';assert.equal((await service.detail(as(),id(3))).message,'unrelated private');principal='owner';page=await service.list(as(),null);assert.deepEqual(page.items.map(n=>n.id),[id(5),id(4),id(3),id(2)]);assert.equal((await service.detail(as(),id(3))).message,'unrelated private');await service.remove(as(),id(3),{confirmation:'حذف'});await assert.rejects(service.detail(as(),id(3)),NotificationNotFoundError);
  principal='sender';active=false;await assert.rejects(service.list(as(),null),NotificationAccessError);active=true;role='user';await assert.rejects(service.list(as(),null),NotificationAccessError);assert.ok(readSql.some(sql=>sql.includes('FOR UPDATE')));
 });
+
+test('private recipient identities are loaded only after notification authorization',async()=>{
+ const {NotificationNotFoundError}=await import('../dist/modules/notifications/services/notification-service.js'),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';let audience='targeted',visible=true,recipientQueries=0,role='admin';
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+  if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+  if(sql.startsWith('SELECT u.id,u.display_name AS senderName'))return [[{id:'staff',senderName:'Sender'}]];
+  if(sql.startsWith('SELECT role_id'))return [role==='admin'?[{role_id:'admin'}]:[]];
+  if(sql.startsWith('SELECT permission'))return [[]];
+  if(sql.startsWith('SELECT n.id,n.audience'))return [visible?[{id,audience,message:'Message',senderName:'Sender',createdAt:'2026-01-01'}]:[]];
+  if(sql.startsWith('SELECT u.id,u.display_name AS displayName')){recipientQueries++;assert.deepEqual(args,[id]);assert.match(sql,/notification_recipients r JOIN users u ON u.id=r.user_id/);return [[{id:'recipient-1',displayName:'Recipient One',email:'must-not-leak'},{id:'recipient-2',displayName:'Recipient Two'}]]};throw Error(sql)
+ }};const service=createNotificationService({async getConnection(){return conn}});
+ const result=await service.detail(actor,id);assert.deepEqual(result.recipients,[{id:'recipient-1',displayName:'Recipient One'},{id:'recipient-2',displayName:'Recipient Two'}]);assert.equal(recipientQueries,1);
+ visible=false;await assert.rejects(service.detail(actor,id),NotificationNotFoundError);assert.equal(recipientQueries,1);visible=true;audience='public';assert.equal((await service.detail(actor,id)).recipients,null);assert.equal(recipientQueries,1);role='user';await assert.rejects(service.detail(actor,id),NotificationAccessError);assert.equal(recipientQueries,1);
+});

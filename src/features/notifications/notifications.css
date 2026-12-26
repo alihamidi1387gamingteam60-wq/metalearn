@@ -33,3 +33,9 @@
 .notifications-list .users-actions .notification-delete-button { border-color:color-mix(in srgb,#e77 40%,var(--line)); color:#f09c9c; }
 /* The detail surface shares the management-card ring; keep the corner halo above the base surface. */
 .notifications-page.notification-detail { background:radial-gradient(circle at 100% 0%,color-mix(in srgb,var(--accent) 14%,transparent),transparent 48%),color-mix(in srgb,var(--page-bg) 93%,var(--text)); }
+
+.notification-detail__recipients { margin-top:16px; padding:18px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--page-bg) 97%,var(--text)); }
+.notification-detail__recipients h2 { margin:0 0 12px; font-size:13px; }
+.notification-detail__recipients ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
+.notification-detail__recipients li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; font-size:12px; overflow-wrap:anywhere; }
+.notification-detail__recipients li span,.notification-detail__recipients p { margin:0; color:var(--muted); font-size:11px; line-height:1.9; overflow-wrap:anywhere; }
