@@ -22,4 +22,4 @@ export const testimonials = [
  { fa: 'قدم‌های کوچک و پیوسته یادگیری را برایم دلپذیر کردند.', en: 'Small, consistent steps made learning enjoyable for me.' },
 ] as const;
 
-export const testimonialRowCount = 4;
+export const testimonialRowCount = 6;
