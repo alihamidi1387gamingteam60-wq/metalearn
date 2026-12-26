@@ -23,6 +23,7 @@ export const HOME_SECTIONS: readonly PageSection[] = [
     label: { fa: 'دوره‌ها', en: 'Courses' },
     title: { lead: { fa: 'محبوب‌ترین', en: 'Popular' }, rest: { fa: 'دوره‌ها', en: 'Courses' } }
   },
+  { id: 'metacasts', label: { fa: 'متاکست‌ها', en: 'Metacasts' }, title: { lead: { fa: 'جدیدترین', en: 'Latest' }, rest: { fa: 'متاکست‌ها', en: 'Metacasts' } } },
   { id: 'testimonials', label: { fa: 'نظرات شما', en: 'Your thoughts' } },
   {
     id: 'categories',

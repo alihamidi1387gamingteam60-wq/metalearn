@@ -11,7 +11,7 @@ import './nav-scribble.css';
 import './header-actions.css';
 
 /** The header links to every section below the opening header. */
-const NAV_SECTIONS = HOME_SECTIONS.slice(1).filter(section => section.id !== 'testimonials');
+const NAV_SECTIONS = HOME_SECTIONS.slice(1).filter(section => section.id !== 'testimonials' && section.id !== 'metacasts');
 
 export function SiteHeader() {
   const { language } = useLocale();

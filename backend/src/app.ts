@@ -2,6 +2,7 @@ import {createNotificationRoutes} from './modules/notifications/routes/notificat
 import type {NotificationService} from './modules/notifications/services/notification-service.js';
 import { createPodcastOwnerRoutes } from './modules/cms/content/podcasts/routes/podcast-owner-routes.js';
 import type { PodcastOwnerService } from './modules/cms/content/podcasts/services/podcast-owner-service.js';
+import { createPodcastPublicListRoutes } from './modules/cms/content/podcasts/routes/podcast-public-list-routes.js';
 import { createPodcastPublicMediaRoutes } from './modules/cms/content/podcasts/routes/podcast-public-media-routes.js';
 import type { Pool } from 'mysql2/promise';
 import { createPodcastUploadRoutes } from './modules/cms/content/podcasts/routes/podcast-upload-routes.js';
@@ -93,7 +94,10 @@ export function createApp(origins: readonly string[], options: { notifications?:
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
   }
-  if (options.podcastPublicMediaPool) app.use('/api/v1/podcasts', createPodcastPublicMediaRoutes(options.podcastPublicMediaPool));
+  if (options.podcastPublicMediaPool) {
+    app.use('/api/v1/podcasts', createPodcastPublicListRoutes(options.podcastPublicMediaPool));
+    app.use('/api/v1/podcasts', createPodcastPublicMediaRoutes(options.podcastPublicMediaPool));
+  }
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));

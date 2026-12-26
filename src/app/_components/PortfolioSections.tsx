@@ -5,6 +5,7 @@ import { CourseShowcase } from '@/features/courses/components/CourseShowcase';
 import { SectionTitle } from '@/components/ui/section-title/SectionTitle';
 import { sectionTitle } from '@/config/sections';
 import { Testimonials } from '@/features/home-testimonials/Testimonials';
+import { LatestPodcasts } from '@/features/home-podcasts/LatestPodcasts';
 
 function AboutSection() {
   const { language } = useLocale();
@@ -79,5 +80,5 @@ function ContactSection() {
 }
 
 export function PortfolioSections() {
-  return <div className="mock-sections"><AboutSection /><CoursesSection /><Testimonials /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
+  return <div className="mock-sections"><AboutSection /><CoursesSection /><section className="mock-section" id="metacasts"><div className="section-inner"><SectionTitle {...sectionTitle('metacasts')} reveal="start" /><LatestPodcasts /></div></section><Testimonials /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
 }
