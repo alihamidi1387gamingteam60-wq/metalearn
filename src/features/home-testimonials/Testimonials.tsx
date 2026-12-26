@@ -8,7 +8,8 @@ export function Testimonials() {
  const { language } = useLocale();
  const rows = Array.from({ length: testimonialRowCount }, (_, row) => testimonials.filter((_, index) => index % testimonialRowCount === row));
  return <section id="testimonials" className="home-testimonials" aria-label={language === 'fa' ? 'نظرات شما' : 'Your thoughts'}>
-  <div className="home-testimonials__rows">
+  <div className="spotlight-area home-testimonials__spotlight" data-spotlight data-spotlight-radius="165">
+  {[false, true].map(bright => <div key={String(bright)} className={`spotlight-base home-testimonials__rows${bright ? ' spotlight-bright' : ''}`} aria-hidden={bright ? true : undefined}>
    {rows.map((row, index) => <div className="home-testimonials__row" key={index}>
     <div className="home-testimonials__track">
      {[0, 1].map(copy => <div className="home-testimonials__group" key={copy} aria-hidden={copy === 1 ? true : undefined}>
@@ -16,6 +17,7 @@ export function Testimonials() {
      </div>)}
     </div>
    </div>)}
+  </div>)}
   </div>
  </section>;
 }

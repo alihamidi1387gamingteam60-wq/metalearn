@@ -1,6 +1,7 @@
 .home-testimonials { position:relative; isolation:isolate; overflow:hidden; scroll-margin-top:var(--header-offset, 100px); padding:76px 0; background:var(--page-bg, #10110e); }
 .home-testimonials::before { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(90deg,var(--page-bg, #10110e),transparent 14%,transparent 86%,var(--page-bg, #10110e)); }
 .home-testimonials__rows { display:grid; gap:14px; direction:ltr; }
+.home-testimonials__rows:not(.spotlight-bright) .home-testimonials__quote { color:color-mix(in srgb,var(--text, #fff) 45%,transparent); }
 .home-testimonials__row { overflow:hidden; }
 .home-testimonials__track { display:flex; width:max-content; animation:home-thoughts 55s linear infinite; }
 .home-testimonials__row:nth-child(even) .home-testimonials__track { animation-direction:reverse; animation-duration:62s; }
