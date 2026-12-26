@@ -9,6 +9,6 @@ export async function listLatestPublicPodcasts(pool:Pool) {
   JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
   JOIN podcasts p ON p.id=pub.podcast_id
   JOIN users u ON u.id=p.author_id
-  ORDER BY pub.published_at DESC, pub.podcast_id DESC LIMIT 6`);
+  ORDER BY pub.published_at DESC, pub.podcast_id DESC LIMIT 8`);
  return rows.map(({id,title,authorName})=>({id,title,authorName}));
 }
