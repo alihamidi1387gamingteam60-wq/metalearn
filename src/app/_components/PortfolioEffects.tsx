@@ -6,8 +6,7 @@ import { initSectionDots } from '@/components/ui/section-dots/section-dots';
 import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal';
 import { initCodeWindow } from '@/features/hero/code-window';
 import { initHeroStats } from '@/features/hero/hero-stats';
-import { initGlobeMesh } from '@/features/about/globe-mesh';
-import { initSpotlightText } from '@/features/about/spotlight-text';
+import { initSpotlightText } from '@/components/ui/spotlight/spotlight-text';
 import { initCourseSearch } from '@/features/search/course-search';
 import type { Cleanup } from '@/lib/events';
 
@@ -22,7 +21,6 @@ export function PortfolioEffects() {
       initScrollReveal(),
       initTypewriterGlitch(),
       initCodeWindow(),
-      initGlobeMesh(),
       initSpotlightText(),
       initCourseSearch(),
       initHeroStats()

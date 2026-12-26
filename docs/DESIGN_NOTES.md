@@ -10,18 +10,17 @@
 - پنج تم اصلی سایت دقیقاً «Glacier Nebula»، «Emerald Aurora»، «Violet Supernova»، «Solar Rift» و «Crimson Plasma» باشند و گرادینت/افکت‌ها از رنگ همان تم پیروی کنند؛ برچسب آموزشی سفید خالص بماند.
 - هدر: متن تایپی/Glitch فعلی حفظ شود؛ جستجوی دوره‌ها زیر آن بازشوی مرکزی داشته باشد. تا وقتی عنوان واقعی دوره‌ای داده نشده، نتیجهٔ ساختگی نمایش داده نشود.
 - زیر جستجو سه آمار با آیکون و شمارش از صفر تا ۱۷ دوره، ۱۵۵٬۰۰۰ دانشجو و +۱٬۰۰۰ ساعت آموزش نمایش داده شوند.
-- سکشن «درباره من»: کرهٔ تعاملی سمت چپ حدود ۳۵٪ و متن فقط دربارهٔ اطلاعات/علایق بیان‌شدهٔ کاربر در سمت راست.
 - کره در هاور اجزا را با کشیدگی بسیار قوی و ژله‌ای به سمت نشانگر بیرون از سطح کره جذب کند؛ از هایلایتِ مثلث پررنگ استفاده نشود.
 - Spotlight متن سمت راست کوچک و کم‌دامنه بماند؛ ماژول برای استفادهٔ مجدد نگه داشته شود.
 - بخش‌های نمونه می‌توانند اسکلت بصریِ ساختگی داشته باشند؛ متن بی‌دلیل اضافه نشود.
 - از منابع بیرونیِ رندر-بلاک‌کننده و حلقه‌های انیمیشن پرهزینه دوری شود تا لود اولیه روان بماند.
-- ناوبری نقطه‌ای بخش‌ها: ثابت در لبهٔ انتهایی پنجره (فارسی: راست، انگلیسی: چپ). نقطهٔ روشن همیشه بخشی است که بیشترِ پنجره را پر کرده؛ به‌محض رسیدن اسکرول به «درباره من» نقطه‌ها از همان سمت وارد می‌شوند و نقطهٔ «درباره من» روشن است. زیر ۱۰۲۴ پیکسل اصلاً وجود ندارد. نوبار خودِ هدر برای صفحه‌های دیگر حفظ شود.
+- ناوبری نقطه‌ای بخش‌ها: ثابت در لبهٔ انتهایی پنجره (فارسی: راست، انگلیسی: چپ). نقطهٔ روشن همیشه بخشی است که بیشترِ پنجره را پر کرده؛ پس از خروج از بخش آغازین نقطه‌ها از همان سمت وارد می‌شوند و نقطهٔ بخش جاری روشن است. زیر ۱۰۲۴ پیکسل اصلاً وجود ندارد. نوبار خودِ هدر برای صفحه‌های دیگر حفظ شود.
 - هیچ متن، کارت یا المانی در صفحهٔ اصلی از ابتدا دیده نشود: با `data-reveal` هنگام رسیدن اسکرول از کنار و پشت‌سرهم وارد شود، با دور شدن برود و با برگشتن دوباره بیاید.
 - قابلیت‌هایی که دوباره لازم می‌شوند (اسلایدر، کارت دوره، ناوبری نقطه‌ای، Scroll Reveal، عنوان بخش، آیکون شیشه‌ای، داک شناور) مستقل و قابل استفادهٔ مجدد نوشته شوند؛ نه همه‌چیز، فقط آنچه می‌دانیم دوباره لازم می‌شود.
 - رنگ قیمت نهایی، «رایگان»، نشان درصد و برچسب «تخفیف» در کارت دوره سبزِ ثابت نباشد و از رنگ تم فعال (`--accent`) پیروی کند.
 - فونت‌ها: متن‌ها، منو، دکمه‌ها، عنوان و توضیح دوره‌ها با Noto Kufi Arabic (رایگان، OFL؛ جایگزین فونت پولی «مربع»). عنوان اصلی هر بخش و تیتر تایپی بالای هدر با Estedad. هر جا عدد هست با Vazir. کد پنجرهٔ هدر (monospace) دست‌نخورده بماند. نام فونت‌ها فقط در بالای `globals.css` بیاید.
 - کارت دوره با `@container` به عرض خودش واکنش نشان دهد (نه عرض صفحه) تا ردیف دانشجو و قیمت در هر عرضی داخل کارت بماند.
-- عنوان هر بخش با `<SectionTitle>`: کلمهٔ اول به رنگ اصلی تم فعال؛ زیر همان کلمه خطی مثل موشک از حرف اول تا انتهای کلمه کشیده و محو می‌شود و هر ۳ ثانیه تکرار می‌شود. عنوان‌ها: «درباره من»، «محبوب‌ترین دوره‌ها»، «دسته‌بندی دوره‌ها».
+- عنوان هر بخش با `<SectionTitle>`: کلمهٔ اول به رنگ اصلی تم فعال؛ زیر همان کلمه خطی مثل موشک از حرف اول تا انتهای کلمه کشیده و محو می‌شود و هر ۳ ثانیه تکرار می‌شود. عنوان‌ها شامل «محبوب‌ترین دوره‌ها» و «دسته‌بندی دوره‌ها» هستند.
 - دکمه‌های زبان و تم در هدر نیستند: داخل کشوی چرخ‌دندهٔ شناور (`SiteSettings`) در گوشهٔ پایین (فارسی: چپ، انگلیسی: راست) قرار دارند. چرخ‌دنده از ابتدا ثابت است، آرام بالا و پایین می‌رود و می‌چرخد و با هاور کشوی کوچکی بالای آن باز می‌شود.
 - جای قبلی آن دکمه‌ها در هدر: آیکون سبد خرید و دکمهٔ «ورود | ثبت نام» با هاور جذاب.
 - آیکون‌های سبد خرید، چرخ‌دنده و مشابه با `<Icon>` و به سبک خطی ساده، مثل بقیهٔ آیکون‌های سایت باشند (سبک شیشه‌ای کنار گذاشته شد) و از رنگ تم پیروی کنند.
@@ -132,3 +131,7 @@ Home metacasts now show a derived episode position: `ROW_NUMBER()` across all cu
 ### Persian-only controls and home theme picker
 
 The language toggle, its event/DOM switching mechanism, dashboard controls and floating settings dock were removed. The interface now uses Persian/RTL; existing bilingual content types and translations remain as inert compatibility data, not a switchable language feature. The colour-theme button is beside the home header logo and the existing theme dialog still works from staff/dashboard controls. The metacast button uses the shared global button sheen instead of its former custom arcs. This is presentation only: no public or administrative authorization, database schema or migration changed. Automated theme/dialog and UI tests cover this change; real-browser visual and database tests were not run.
+
+### Removal of the about section
+
+The home about section, its navigation entries, globe renderer, canvas and section-specific styles were removed. Spotlight remains shared solely for the testimonials section and is located under `components/ui/spotlight`; this avoids breaking that independently requested effect. No permission, backend or database change.

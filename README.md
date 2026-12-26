@@ -57,9 +57,9 @@ npm audit --prefix backend
 │   │       ├── icon/            Icon (plain line icons: gear, cart)
 │   │       ├── reveal/          Scroll reveal (data-reveal="start|end|fade")
 │   │       ├── section-dots/    SectionDots (dots navigation at the window edge)
+│   │       ├── spotlight/       Spotlight hover effect for shared content
 │   │       └── section-title/   SectionTitle (accent first word + rocket underline)
 │   ├── features/                ONE FOLDER PER PRODUCT AREA: its components, data and behaviour together
-│   │   ├── about/               globe-mesh, spotlight-text
 │   │   ├── courses/             components/ (CourseShowcase, CourseCard, CoursePrice), courses.data.ts, types, strings, select event
 │   │   ├── hero/                HeroSection (+ hero-copy.css), typewriter-glitch (headline), code-window + code-samples, hero-stats
 │   │   ├── search/              CourseSearchDialog, course-search

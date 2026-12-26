@@ -5,7 +5,7 @@
  *
  * A theme is two colours and a dark page background in the same family:
  *   primary    main colour — links, buttons, prices, the typed headline
- *   secondary  second colour — the falling characters, the globe, glows, code keywords
+ *   secondary  second colour — the falling characters, glows, code keywords
  */
 export interface Theme {
   id: string;
