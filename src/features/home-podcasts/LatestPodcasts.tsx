@@ -20,7 +20,7 @@ export function LatestPodcasts() {
     if(!response.ok)throw new Error('Unable to load podcasts');
     const payload:unknown=await response.json();
     const list=(payload as {data?:unknown})?.data;
-    if(!Array.isArray(list)||list.length>8||!list.every(item=>item&&typeof item.id==='string'&&uuid.test(item.id)&&typeof item.title==='string'&&typeof item.authorName==='string'&&Number.isSafeInteger(item.episodeNumber)&&item.episodeNumber>0))throw new Error('Invalid response');
+    if(!Array.isArray(list)||list.length>6||!list.every(item=>item&&typeof item.id==='string'&&uuid.test(item.id)&&typeof item.title==='string'&&typeof item.authorName==='string'&&Number.isSafeInteger(item.episodeNumber)&&item.episodeNumber>0))throw new Error('Invalid response');
     if(!controller.signal.aborted){setItems(list);setStatus('ready')}
    } catch {if(!controller.signal.aborted)setStatus('error')}
   }

@@ -1,4 +1,4 @@
-.latest-podcasts__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.latest-podcasts__grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .latest-podcasts__card { display:flex; align-items:stretch; gap:16px; min-width:0; min-height:145px; padding:16px; border:1px solid var(--line); border-radius:18px; background:color-mix(in srgb,var(--text) 3%,var(--page-bg)); transition:border-color .2s,transform .2s,background .2s; }
 .latest-podcasts__card:hover { border-color:color-mix(in srgb,var(--accent) 50%,var(--line)); transform:translateY(-3px); background:color-mix(in srgb,var(--accent) 5%,var(--page-bg)); }
 .latest-podcasts__media { width:94px; height:94px; flex:none; align-self:flex-start; border-radius:13px; background:color-mix(in srgb,var(--text) 8%,var(--page-bg)); }
