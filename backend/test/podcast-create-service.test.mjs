@@ -24,10 +24,10 @@ function fixture({owner=false,admin=false,publicRelated=true,failInsert=false}={
 }
 test('create validators reject invalid formats, duplicate or private metadata inputs',()=>{
   assert.equal(createPodcastSchema.validate(input).error,undefined);
-  assert.equal(createPodcastSchema.validate({...input,title:'پ'.repeat(150)}).error,undefined);
-  assert.ok(createPodcastSchema.validate({...input,title:'پ'.repeat(151)}).error);
-  assert.equal(createPodcastSchema.validate({...input,title:'😀'.repeat(75)}).error,undefined);
-  assert.ok(createPodcastSchema.validate({...input,title:'😀'.repeat(76)}).error);
+  assert.equal(createPodcastSchema.validate({...input,title:'پ'.repeat(50)}).error,undefined);
+  assert.ok(createPodcastSchema.validate({...input,title:'پ'.repeat(51)}).error);
+  assert.equal(createPodcastSchema.validate({...input,title:'😀'.repeat(25)}).error,undefined);
+  assert.ok(createPodcastSchema.validate({...input,title:'😀'.repeat(26)}).error);
   assert.equal(createPodcastSchema.validate({...input,related:[]}).error,undefined);
   for(const bad of [{...input,title:'   '},{...input,description:'   '},{...input,description:''},{...input,tags:[]},{...input,tags:['missing-hash']},{...input,tags:['#برنامه نویسی']},{...input,tags:['#برنامه\u00a0نویسی']},{...input,tags:['#برنامه\tنویسی']},{...input,tags:['#A','#a']},{...input,tags:['#\u0000']},{...input,related:[c,c.toUpperCase()]},{...input,related:[a,b,c,'44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555']},{...input,coverKey:a},{...input,confirmation:'yes'}])assert.ok(createPodcastSchema.validate(bad).error);
   for(const bad of [{...media,audioBytes:0},{...media,audioBytes:104857601},{...media,audioBytes:'5'},{...media,coverKey:a},{...media,audioFormat:'wav'},{...media,audioKey:'../bad'}])assert.ok(storedPodcastMediaSchema.validate(bad,{convert:false}).error);

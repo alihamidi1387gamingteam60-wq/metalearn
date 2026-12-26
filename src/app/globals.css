@@ -228,6 +228,7 @@ button:not(.auth-link),
 }
 
 button:not(.auth-link)::after,
+.ui-button-sheen::after,
 .auth-submit::after,
 .auth-secondary::after,
 .route-status__action::after {
@@ -246,6 +247,8 @@ button:not(.auth-link)::after,
 
 button:not(.auth-link):not(:disabled):hover::after,
 button:not(.auth-link):not(:disabled):focus-visible::after,
+.ui-button-sheen:hover::after,
+.ui-button-sheen:focus-visible::after,
 .auth-submit:not(:disabled):hover::after,
 .auth-submit:not(:disabled):focus-visible::after,
 .auth-secondary:not(:disabled):hover::after,
@@ -257,6 +260,7 @@ button:not(.auth-link):not(:disabled):focus-visible::after,
 
 @media (prefers-reduced-motion: reduce) {
   button:not(.auth-link)::after,
+  .ui-button-sheen::after,
   .auth-submit::after,
   .auth-secondary::after,
   .route-status__action::after {

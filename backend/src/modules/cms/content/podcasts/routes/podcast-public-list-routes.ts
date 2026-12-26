@@ -5,6 +5,12 @@ import {createPodcastPublicListService} from '../services/podcast-public-list-se
 
 export function createPodcastPublicListRoutes(pool:Pool) {
  const router=Router();
- router.get('/latest',podcastPublicListController(createPodcastPublicListService(pool)));
+ const service=createPodcastPublicListService(pool);
+ router.get('/latest',podcastPublicListController(service));
+ router.get('/detail/:id',async(req,res,next)=>{
+  res.set('Cache-Control','no-store');const id=String(req.params.id);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return res.sendStatus(404);
+  try{const detail=await service.detail(id);return detail?res.json({data:detail}):res.sendStatus(404)}catch(error){return next(error)}
+ });
  return router;
 }

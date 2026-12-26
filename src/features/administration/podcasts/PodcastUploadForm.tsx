@@ -10,7 +10,7 @@ import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker'
 
 const AUDIO_LIMIT=100*1024*1024;
 const COVER_LIMIT=10*1024*1024;
-const TITLE_LIMIT=150;
+const TITLE_LIMIT=50;
 const extension=(name:string)=>name.split('.').pop()?.toLowerCase()??'';
 const normalizeTag=(value:string)=>value.normalize('NFKC').trimStart().replace(/^#\s+/u,'#').replace(/\s+/gu,'_');
 const sizeText=(bytes:number,fa:boolean)=>`${new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(bytes/1024/1024)} ${fa?'مگابایت':'MB'}`;
@@ -106,7 +106,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
       </section>
     </div>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'اطلاعات پادکست':'Podcast details'}</h3><p>{fa?'عنوان و توضیحاتی بنویس که به شنونده در شناخت پادکست کمک کند.':'Add a title and description for listeners.'}</p></div>
-      <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={TITLE_LIMIT} value={title} aria-invalid={title.length>TITLE_LIMIT} aria-describedby="podcast-title-limit" onChange={event=>{const next=event.target.value;if(next.length<=TITLE_LIMIT||next.length<title.length)setTitle(next)}} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /><small id="podcast-title-limit" className={title.length>TITLE_LIMIT?'podcast-input-error':'podcast-title-hint'}>{title.length>TITLE_LIMIT?(fa?'عنوان قبلی بیشتر از ۱۵۰ نویسه است؛ برای ثبت ویرایش آن را کوتاه کن.':'The existing title exceeds 150 characters; shorten it before saving.'):(fa?'حداکثر ۱۵۰ نویسه':'Maximum 150 characters')}</small></label>
+      <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={TITLE_LIMIT} value={title} aria-invalid={title.length>TITLE_LIMIT} aria-describedby="podcast-title-limit" onChange={event=>{const next=event.target.value;if(next.length<=TITLE_LIMIT||next.length<title.length)setTitle(next)}} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /><small id="podcast-title-limit" className={title.length>TITLE_LIMIT?'podcast-input-error':'podcast-title-hint'}>{title.length>TITLE_LIMIT?(fa?'عنوان قبلی بیشتر از ۵۰ نویسه است؛ برای ثبت ویرایش آن را کوتاه کن.':'The existing title exceeds 50 characters; shorten it before saving.'):(fa?'حداکثر ۵۰ نویسه':'Maximum 50 characters')}</small></label>
       <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /></label>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ را با # شروع کن؛ فاصلهٔ بین کلمات به _ تبدیل می‌شود.':'Start with #; spaces between words become underscores.'}</p></div>
