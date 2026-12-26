@@ -3,7 +3,7 @@ import {useEffect,useRef,useState, type ChangeEvent, type KeyboardEvent} from 'r
 import {useLocale} from '@/hooks/use-locale';
 import {useRouter} from 'next/navigation';
 import {showToast} from '@/components/ui/toast/toast';
-import {uploadPodcast,editPodcast,stagePodcastAudio,discardPodcastAudio} from './podcast-upload-api';
+import {uploadPodcast,editPodcast,stagePodcastAudio,discardPodcastAudio,EditRateLimitError} from './podcast-upload-api';
 import {PodcastSubmitDialog} from './PodcastSubmitDialog';
 import {editErrorMessage} from './podcast-edit-errors';
 import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker';
@@ -80,7 +80,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
       if(edit){showToast(result.status==='published'?{fa:'ویرایش منتشر شد.',en:'Edit published.'}:{fa:'ویرایش برای برسی ارسال شد.',en:'Edit submitted for review.'},'success');router.push('/admin/podcasts/mine');router.refresh();return;}
       setOutcome('success');showToast(result.status==='published'?{fa:'پادکست منتشر شد.',en:'Podcast published.'}:{fa:'پادکست برای برسی ارسال شد.',en:'Podcast submitted for review.'},'success');
       if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);clearCoverPreview();setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
-    } catch (error) {if(audioInput.current)audioInput.current.value='';if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null);setOutcome('error');setSubmitError(edit?editErrorMessage(error,fa):(fa?'ثبت ناموفق بود یا پاسخ سرور دریافت نشد. ابتدا فهرست پادکست‌ها را بررسی کن؛ سپس برای تلاش دوباره فایل صوتی را انتخاب کن.':'Submission failed or the response was lost. Check the podcast list, then select the audio again before retrying.'));}
+    } catch (error) {if(!(edit&&error instanceof EditRateLimitError)){if(audioInput.current)audioInput.current.value='';if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null)}setOutcome('error');setSubmitError(edit?editErrorMessage(error,fa):(fa?'ثبت ناموفق بود یا پاسخ سرور دریافت نشد. ابتدا فهرست پادکست‌ها را بررسی کن؛ سپس برای تلاش دوباره فایل صوتی را انتخاب کن.':'Submission failed or the response was lost. Check the podcast list, then select the audio again before retrying.'));}
     finally {uploadLock.current=false;setBusy(false)}
   }
   return <div className="podcast-upload-form">

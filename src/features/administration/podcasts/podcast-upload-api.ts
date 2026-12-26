@@ -22,10 +22,14 @@ export async function uploadPodcast(data:{stagedAudio:string;cover:File;title:st
   if(response.status!==201||(status!=='published'&&status!=='pending'))throw new Error('Submission rejected or uncertain');return {status};
 }
 
+export class EditRateLimitError extends Error {
+  constructor(public readonly retryAfterSeconds:number|null){super('RATE_LIMITED');this.name='EditRateLimitError'}
+}
+
 export async function editPodcast(data:{id:string;revisionId:string;stagedAudio:string|null;cover:File|null;title:string;description:string;tags:string[];related:string[];confirmation:string}):Promise<{status:'published'|'pending';cleanupComplete:boolean}> {
   const token=await csrfToken(),form=new FormData();form.append('metadata',JSON.stringify({title:data.title,description:data.description,tags:data.tags,related:data.related,confirmation:data.confirmation}));form.append('expectedRevision',data.revisionId);
   if(data.stagedAudio)form.append('stagedAudio',data.stagedAudio);if(data.cover)form.append('cover',data.cover);
   const response=await fetch(`/api/v1/admin/podcasts/edit/${encodeURIComponent(data.id)}`,{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token},body:form});
-  const body=await response.json().catch(()=>null);if(!response.ok){const fallback:Record<number,string>={400:'INVALID_UPLOAD',401:'FORBIDDEN',403:'FORBIDDEN',404:'NOT_FOUND',413:'PAYLOAD_TOO_LARGE',429:'RATE_LIMITED'};throw new Error(response.status===401||response.status===403?'FORBIDDEN':body?.error?.code||fallback[response.status]||'EDIT_UNCERTAIN')}
+  const body=await response.json().catch(()=>null);if(!response.ok){if(response.status===429&&body?.error?.code==='RATE_LIMITED'){const header=response.headers.get('retry-after');const seconds=header&&/^\d+$/.test(header)?Number(header):NaN;throw new EditRateLimitError(Number.isSafeInteger(seconds)&&seconds>0&&seconds<=600?seconds:null)}const fallback:Record<number,string>={400:'INVALID_UPLOAD',401:'FORBIDDEN',403:'FORBIDDEN',404:'NOT_FOUND',413:'PAYLOAD_TOO_LARGE',429:'RATE_LIMITED'};throw new Error(response.status===401||response.status===403?'FORBIDDEN':body?.error?.code||fallback[response.status]||'EDIT_UNCERTAIN')}
   if(!['published','pending'].includes(body?.data?.status)||typeof body?.data?.cleanupComplete!=='boolean')throw new Error('EDIT_UNCERTAIN');return body.data;
 }

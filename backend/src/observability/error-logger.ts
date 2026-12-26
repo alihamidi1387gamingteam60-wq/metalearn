@@ -10,7 +10,7 @@ const safeCodes=new Set(['ER_NO_SUCH_TABLE','ER_BAD_DB_ERROR','ER_ACCESS_DENIED_
 const safeResponseCodes=new Set(['BAD_REQUEST','PAYLOAD_TOO_LARGE','INTERNAL_ERROR','NOT_FOUND','FORBIDDEN','UNAUTHORIZED','RATE_LIMITED','BUSY','INVALID_UPLOAD','INVALID_AUDIO','AUDIO_TOO_LARGE','MEDIA_UNAVAILABLE','DELIVERY_UNAVAILABLE','DEMO_UNAVAILABLE','CONFLICT','UNCERTAIN','RELATED_UNAVAILABLE','CONFIRMATION','INVALID_CODE','ACCOUNT_SUSPENDED','RECENT_AUTH_REQUIRED']);
 const safeNames=new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','AggregateError','AbortError','PodcastCommitUncertain','PodcastEditError','PodcastCreateError','OwnerPodcastError','InvalidPodcastAudio','InvalidPodcastMedia','MulterError']);
 // Only known route words are emitted; arbitrary path segments, query strings, headers and bodies never enter a log.
-const pathWords=new Set('api v1 admin auth access me notifications podcasts latest detail edit upload submit audio cover stage review queue mine users admins csrf health profile sessions wallet google callback complete registration login logout password recovery email phone verify reset photo public roles permissions audit approve reject delete count list related'.split(' '));
+const pathWords=new Set('api v1 admin auth access me staff catalog candidates notifications podcasts latest detail edit upload submit audio cover stage review queue mine users admins csrf health profile sessions wallet google callback complete registration login logout password recovery email phone verify reset photo public roles permissions audit approve reject delete count list related'.split(' '));
 function safePath(req:Request) {
  const path=(req.originalUrl||'').split('?',1)[0];
  if(path.length>2048)return '[path-too-long]';

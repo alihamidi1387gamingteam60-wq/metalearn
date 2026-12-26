@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {createTemporaryAudioStore} from './podcast-temporary-audio.js';
 import type {Pool,RowDataPacket} from 'mysql2/promise';
-import {consumeRateLimit} from '../../../../security/mysql-rate-limit.js';
+import {consumeRateLimit,consumeRateLimitDetailed} from '../../../../security/mysql-rate-limit.js';
 import {validatePodcastAudio} from './podcast-audio-validation.js';
 import {createPodcastEditor,PodcastEditError} from './podcast-edit-service.js';
 import {createPodcastWriter,PodcastCreateError} from './podcast-create-service.js';
@@ -35,13 +35,17 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
       return rows.length===1;
     },
     async allowEdit(actor:Actor,id:string) {
-      const detail=await editor.detail(actor,id);
+      const detail=await editor.preflight(actor,id);
       if(detail.hasPending)throw new PodcastEditError('CONFLICT');
-      return await consumeRateLimit({pool,key:rateKey,scope:'podcast-upload-user',identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
+      // Separate edit attempts from the much more expensive audio staging budget.
+      const limit=await consumeRateLimitDetailed({pool,key:rateKey,scope:'podcast-edit-user',identifier:actor.userId,max:30,windowMs:10*60*1000,now:new Date()});
+      return limit.allowed?{status:'ok' as const}:{status:'limited' as const,retryAfterSeconds:limit.retryAfterSeconds};
     },
-    async allow(actor:Actor) {
+    async allow(actor:Actor,operation:'stage'|'create') {
       if(!await this.authorized(actor))return 'forbidden' as const;
-      return await consumeRateLimit({pool,key:rateKey,scope:'podcast-upload-user',identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
+      // Keep the existing staging bucket, but do not charge creation against it as well.
+      const scope=operation==='stage'?'podcast-upload-user':'podcast-create-user';
+      return await consumeRateLimit({pool,key:rateKey,scope,identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
     },
     /** Internal entry point: paths must come from private, server-owned upload intake. */
     async submitEdit(actor:Actor,id:string,expectedRevision:string,rawInput:unknown,audioPath:string|null,coverPath:string|null) {

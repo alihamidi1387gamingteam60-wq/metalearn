@@ -22,7 +22,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
   const router=Router();
   router.post('/audio/stage',authorization.requireAuthenticated(),async(req,res,next)=>{
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};
-    const allowed=await service.allow(actor);if(req.aborted||res.destroyed)return;
+    const allowed=await service.allow(actor,'stage');if(req.aborted||res.destroyed)return;
     if(allowed!=='ok')return res.sendStatus(allowed==='limited'?429:403);
     if(active>=2)return res.sendStatus(503);active++;let temp:string|undefined;
     try {
@@ -54,24 +54,25 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
   router.post('/edit/:id',authorization.requireAuthenticated(),async(req,res,next)=>{
     const params=ownerPodcastParams.validate(req.params);if(params.error)return res.sendStatus(400);
     const p=principalFrom(res),actor={userId:p.user.id,sessionId:p.sessionId};let temp:string|undefined;
+    // Reserve an intake slot before consuming quota; busy requests do not count as edits.
+    if(active>=2)return res.sendStatus(503);active++;
     try {
       const allowed=await service.allowEdit(actor,params.value.id);if(req.aborted||res.destroyed)return;
-      if(allowed==='limited')return res.sendStatus(429);if(active>=2)return res.sendStatus(503);active++;
-      try {
-        const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'edit-'));
-        const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:MAX_PODCAST_COVER_BYTES,files:1,fields:3,fieldSize:MAX_METADATA_BYTES,parts:4}}).single('cover');
-        const parsed=await new Promise<unknown>(resolve=>{let done=false;const finish=(error:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(error)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
-        if(parsed||typeof req.body.metadata!=='string'||typeof req.body.expectedRevision!=='string'||Object.keys(req.body).some(k=>!['metadata','expectedRevision','stagedAudio'].includes(k))||(req.body.stagedAudio!==undefined&&typeof req.body.stagedAudio!=='string'))return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
-        let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID_UPLOAD'}})}
-        const claimed=req.body.stagedAudio?await service.temporary.claim(actor,req.body.stagedAudio):null;
-        if(req.body.stagedAudio&&!claimed)return res.sendStatus(404);
-        try{return res.status(200).json({data:await service.submitEdit(actor,params.value.id,req.body.expectedRevision,metadata,claimed?.path??null,req.file?.path??null)})}finally{if(claimed)await claimed.dispose().catch(()=>{})}
-      }finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(()=>{});active--}
+      if(allowed.status==='limited')return res.set('Retry-After',String(allowed.retryAfterSeconds)).status(429).json({error:{code:'RATE_LIMITED',message:'Too many edit requests.'}});
+      const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'edit-'));
+      const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:MAX_PODCAST_COVER_BYTES,files:1,fields:3,fieldSize:MAX_METADATA_BYTES,parts:4}}).single('cover');
+      const parsed=await new Promise<unknown>(resolve=>{let done=false;const finish=(error:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(error)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
+      if(parsed||typeof req.body.metadata!=='string'||typeof req.body.expectedRevision!=='string'||Object.keys(req.body).some(k=>!['metadata','expectedRevision','stagedAudio'].includes(k))||(req.body.stagedAudio!==undefined&&typeof req.body.stagedAudio!=='string'))return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
+      let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID_UPLOAD'}})}
+      const claimed=req.body.stagedAudio?await service.temporary.claim(actor,req.body.stagedAudio):null;
+      if(req.body.stagedAudio&&!claimed)return res.sendStatus(404);
+      try{return res.status(200).json({data:await service.submitEdit(actor,params.value.id,req.body.expectedRevision,metadata,claimed?.path??null,req.file?.path??null)})}finally{if(claimed)await claimed.dispose().catch(()=>{})}
     }catch(error){return editError(error,res,next)}
+    finally{if(temp)await rm(temp,{recursive:true,force:true}).catch(()=>{});active--}
   });
   router.post('/submit',authorization.requireAuthenticated(),async(req,res,next)=>{
     const principal=principalFrom(res),actor={userId:principal.user.id,sessionId:principal.sessionId};
-    const allowed=await service.allow(actor);
+    const allowed=await service.allow(actor,'create');
     if(req.aborted||res.destroyed)return;
     if(allowed!=='ok')return res.status(allowed==='limited'?429:403).json({error:{code:allowed==='limited'?'RATE_LIMITED':'FORBIDDEN',message:'Upload not available.'}});
     if(active>=2)return res.status(503).json({error:{code:'BUSY',message:'Please try again later.'}});

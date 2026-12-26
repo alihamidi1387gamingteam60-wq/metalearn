@@ -43,6 +43,14 @@ async function lockEditTarget(conn:import('mysql2/promise').PoolConnection,actor
 export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DIR,inspectMedia: (directory:string,media:StoredPodcastMedia)=>Promise<boolean> = async (dir,media)=>
   (await inspectPodcastAudio(join(dir,'audio'),media))==='ok' && await inspectPodcastCover(join(dir,'covers'),media.coverKey)) {
   return {
+  /** Cheap preflight before multipart intake; submit rechecks all permissions and revision under lock. */
+  async preflight(actor:Actor,podcastId:string) {
+    if(!uuid.test(podcastId))throw new PodcastEditError('INVALID');
+    const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+      const {hasPending}=await lockEditTarget(conn,actor,podcastId);
+      await conn.commit();return {hasPending};
+    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+  },
   async detail(actor:Actor,podcastId:string) {
     if(!uuid.test(podcastId))throw new PodcastEditError('INVALID');
     const conn=await pool.getConnection();try{await conn.beginTransaction();try{

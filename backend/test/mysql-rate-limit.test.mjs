@@ -19,3 +19,9 @@ test('rate limiter rejects excess attempts and invalid configuration', async () 
   assert.equal(await consumeRateLimit(options), false);
   await assert.rejects(consumeRateLimit({ ...options, key: Buffer.alloc(4) }), /configuration/);
 });
+
+test('detailed limiter returns bounded wait based on the existing window without extending it',async()=>{
+ const {consumeRateLimitDetailed}=await import('../dist/modules/security/mysql-rate-limit.js');const {options}=fixture(4);const now=options.now;
+ const pool={async getConnection(){return {async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){return sql.startsWith('SELECT')?[[{attempts:4,expires_at:new Date(now.getTime()+20321)}]]:[{affectedRows:1}]}}}};
+ assert.deepEqual(await consumeRateLimitDetailed({...options,pool}),{allowed:false,retryAfterSeconds:21});
+});
