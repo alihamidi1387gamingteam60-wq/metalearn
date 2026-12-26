@@ -1,3 +1,4 @@
+import {reportHandledException} from '../../../../../observability/error-logger.js';
 import {principalFrom} from '../../../../authorization/middleware/authorization.js';
 import {ownerPodcastParams} from '../validators/podcast-owner-validators.js';
 import {approvePodcastSchema,reviewFeedbackSchema} from '../validators/podcast-review-validators.js';
@@ -29,13 +30,13 @@ export function createPodcastOwnerRoutes(authorization:Authorization,service:Pod
     const params=ownerPodcastParams.validate(req.params),body=approvePodcastSchema.validate(req.body);
     if(params.error||body.error)return res.status(400).json({error:{code:'BAD_REQUEST'}});
     const p=principalFrom(res);try{return res.json({data:await service.approve({userId:p.user.id,sessionId:p.sessionId},params.value.id,body.value.revisionId)})}
-    catch(error){if(error instanceof OwnerPodcastError)return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'?409:error.code==='MEDIA_UNAVAILABLE'?422:503).json({error:{code:error.code}});return next(error)}
+    catch(error){if(error instanceof OwnerPodcastError){if(error.code==='UNCERTAIN'){res.status(503);reportHandledException(req,res,error,'podcast_commit_uncertain')}return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'?409:error.code==='MEDIA_UNAVAILABLE'?422:503).json({error:{code:error.code}})}return next(error)}
   });
   router.put('/review/:id/reject',authorization.requireAuthenticated(),async(req,res,next)=>{
     const params=ownerPodcastParams.validate(req.params),body=reviewFeedbackSchema.validate(req.body);
     if(params.error||body.error)return res.status(400).json({error:{code:'BAD_REQUEST'}});
     const p=principalFrom(res);try{return res.json({data:await service.reject({userId:p.user.id,sessionId:p.sessionId},params.value.id,body.value.revisionId,body.value.reason)})}
-    catch(error){if(error instanceof OwnerPodcastError)return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'?409:error.code==='MEDIA_UNAVAILABLE'?422:503).json({error:{code:error.code}});return next(error)}
+    catch(error){if(error instanceof OwnerPodcastError){if(error.code==='UNCERTAIN'){res.status(503);reportHandledException(req,res,error,'podcast_commit_uncertain')}return res.status(error.code==='FORBIDDEN'?403:error.code==='NOT_FOUND'?404:error.code==='CONFLICT'?409:error.code==='MEDIA_UNAVAILABLE'?422:503).json({error:{code:error.code}})}return next(error)}
   });
   router.get('/detail/:id',authorization.requireAuthenticated(),controller.detail);
   router.delete('/detail/:id',authorization.requireAuthenticated(),controller.remove);

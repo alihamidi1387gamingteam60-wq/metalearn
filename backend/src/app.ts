@@ -46,11 +46,14 @@ import { createAvatarPhotoRoutes } from './modules/auth/routes/avatar-photo-rout
 import type { AvatarPhotos } from './modules/auth/services/avatar-photo.js';
 import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
+import {createErrorLogger,requestDiagnostics,type LogSink} from './observability/error-logger.js';
 
-export function createApp(origins: readonly string[], options: { notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
+export function createApp(origins: readonly string[], options: { logSink?: LogSink; notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
+  const logger=createErrorLogger(options.logSink);
+  app.use(requestDiagnostics(logger));
   app.use(helmet({ strictTransportSecurity: false })); // Enable HSTS only after HTTPS deployment is verified.
   app.use(cors({ origin: (origin, callback) => callback(null, !origin || origins.includes(origin)), credentials: true }));
   app.use(express.json({ limit: '16kb' }));
@@ -101,10 +104,13 @@ export function createApp(origins: readonly string[], options: { notifications?:
   // Liveness only; it does not claim database or authentication readiness.
   app.get('/api/v1/health', (_req, res) => res.json({ data: { status: 'ok' } }));
   app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found.' } }));
-  const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+  const handleError: ErrorRequestHandler = (error: unknown, req, res, _next) => {
     const badJson = error instanceof SyntaxError && 'status' in error && error.status === 400;
     const tooLarge = error instanceof Error && 'status' in error && error.status === 413;
-    res.status(badJson ? 400 : tooLarge ? 413 : 500).json({ error: { code: badJson ? 'BAD_REQUEST' : tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INTERNAL_ERROR', message: badJson || tooLarge ? 'Invalid request.' : 'Internal error.' } });
+    const status=badJson ? 400 : tooLarge ? 413 : 500;
+    if(status>=500){res.locals.errorLogged=true;if(!res.headersSent)res.statusCode=status;logger.http(req,res,'http.exception',error)}
+    if(res.headersSent){res.destroy();return}
+    res.status(status).json({ error: { code: badJson ? 'BAD_REQUEST' : tooLarge ? 'PAYLOAD_TOO_LARGE' : 'INTERNAL_ERROR', message: badJson || tooLarge ? 'Invalid request.' : 'Internal error.' } });
   };
   app.use(handleError);
   return app;

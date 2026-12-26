@@ -1,3 +1,4 @@
+import {reportHandledException} from '../../../../../observability/error-logger.js';
 import {constants} from 'node:fs';
 import {open,type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -55,7 +56,7 @@ export async function sendPodcastMedia(req:Request,res:Response,next:NextFunctio
      } finally {await file.close()}
     } catch(error) {
       if(res.destroyed)return;
-      if(res.headersSent){res.destroy();return}
+      if(res.headersSent){reportHandledException(req,res,error,'public_media_stream');res.destroy();return}
       return next(error);
     }
 }

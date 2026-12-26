@@ -86,8 +86,8 @@ export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DI
         await conn.execute('UPDATE podcasts SET updated_at=UTC_TIMESTAMP(3) WHERE id=?',[podcastId]);
         committing=true;await conn.commit();
       } catch(error) {
-        if(committing)throw new PodcastCommitUncertain();
-        try{await conn.rollback()}catch{throw new PodcastCommitUncertain()}
+        if(committing)throw new PodcastCommitUncertain('Commit uncertain',{cause:error});
+        try{await conn.rollback()}catch(rollbackError){throw new PodcastCommitUncertain('Rollback uncertain',{cause:rollbackError})}
         if(journal)await unlink(journal).catch(()=>{});
         if(error instanceof RelatedPodcastUnavailable)throw new PodcastEditError('RELATED_UNAVAILABLE');
         throw error;

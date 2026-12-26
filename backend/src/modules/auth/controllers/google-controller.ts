@@ -1,3 +1,4 @@
+import {reportHandledException} from '../../../observability/error-logger.js';
 import { AccountSuspendedError } from '../repositories/session-store.js';
 import type { Request, Response } from 'express';
 import type { GoogleDiagnostic, GoogleService } from '../services/google-service.js';
@@ -45,7 +46,8 @@ export function createGoogleController(
         return res.redirect(303, success);
       } catch (error) {
         if (error instanceof AccountSuspendedError) return res.redirect(303, new URL('/login?oauth=suspended', frontendOrigin).href);
-        // OAuth and provider errors may contain codes, tokens, PII or internal details.
+        // Record only allowlisted diagnostics; provider messages can contain credentials.
+        reportHandledException(req,res,error,'google_callback');
         return res.redirect(303, fail);
       }
     },

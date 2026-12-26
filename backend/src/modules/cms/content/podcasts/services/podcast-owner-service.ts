@@ -8,7 +8,7 @@ import {inspectPodcastAudio,inspectPodcastCover} from './podcast-media-audit.js'
 import {createTargetedNotification} from '../../../../notifications/services/targeted-notification.js';
 
 type Actor={userId:string;sessionId:string};
-export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'|'MEDIA_UNAVAILABLE'){super(code)}}
+export class OwnerPodcastError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFIRMATION'|'CONFLICT'|'UNCERTAIN'|'MEDIA_UNAVAILABLE',options?:ErrorOptions){super(code,options)}}
 async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boolean) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
   if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
@@ -114,7 +114,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
           const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
         }
         committing=true;await conn.commit();
-      } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+      } catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN',{cause:error});try{await conn.rollback()}catch(rollbackError){throw new OwnerPodcastError('UNCERTAIN',{cause:rollbackError})}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
       const cleanup=journal?await cleanupPodcastMedia(pool,directory,media,journal):{cleanupComplete:true};
       return {status:'published' as const,cleanupComplete:cleanup.cleanupComplete};
     },
@@ -139,7 +139,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
         committing=true;await conn.commit();
-      }catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+      }catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN',{cause:error});try{await conn.rollback()}catch(rollbackError){throw new OwnerPodcastError('UNCERTAIN',{cause:rollbackError})}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
       return cleanupPodcastMedia(pool,directory,media,journal);
     },
     async remove(actor:Actor,id:string,confirmTitle:string) {
@@ -149,7 +149,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
         // Preserve keys before committing: a crash or uncertain commit must remain recoverable.
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}
-        committing=true;await conn.commit()}catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN');try{await conn.rollback()}catch{throw new OwnerPodcastError('UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+        committing=true;await conn.commit()}catch(error){if(committing)throw new OwnerPodcastError('UNCERTAIN',{cause:error});try{await conn.rollback()}catch(rollbackError){throw new OwnerPodcastError('UNCERTAIN',{cause:rollbackError})}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
       return cleanupPodcastMedia(pool,directory,media,journal);
     }
   };

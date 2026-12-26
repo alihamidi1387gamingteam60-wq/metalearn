@@ -38,8 +38,8 @@ export function createPodcastWriter(pool:Pool) {
           const result=await insertPodcast(conn,actor.userId,owner,typed,media.value as StoredPodcastMedia);
           committing=true;await conn.commit();return result;
         } catch(error) {
-          if(committing)throw new PodcastCommitUncertain();
-          try {await conn.rollback()}catch{throw new PodcastCommitUncertain()}
+          if(committing)throw new PodcastCommitUncertain('Commit uncertain',{cause:error});
+          try {await conn.rollback()}catch(rollbackError){throw new PodcastCommitUncertain('Rollback uncertain',{cause:rollbackError})}
           if(error instanceof RelatedPodcastUnavailable)throw new PodcastCreateError('RELATED_UNAVAILABLE');
           throw error;
         }
