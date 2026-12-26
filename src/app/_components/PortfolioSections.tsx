@@ -4,6 +4,7 @@ import { useLocale } from '@/hooks/use-locale';
 import { CourseShowcase } from '@/features/courses/components/CourseShowcase';
 import { SectionTitle } from '@/components/ui/section-title/SectionTitle';
 import { sectionTitle } from '@/config/sections';
+import { Testimonials } from '@/features/home-testimonials/Testimonials';
 
 function AboutSection() {
   const { language } = useLocale();
@@ -78,5 +79,5 @@ function ContactSection() {
 }
 
 export function PortfolioSections() {
-  return <div className="mock-sections"><AboutSection /><CoursesSection /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
+  return <div className="mock-sections"><AboutSection /><CoursesSection /><Testimonials /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
 }
