@@ -31,7 +31,7 @@ export const THEMES: readonly Theme[] = [
   { id: 'go', name: 'Go', badge: 'GO', badgeText: '#FFFFFF', primary: '#00ADD8', secondary: '#5DC9E2', background: '#04121A' }
 ];
 
-export const DEFAULT_THEME_ID = 'js';
+export const DEFAULT_THEME_ID = 'go';
 
 export function getTheme(id: string): Theme | undefined {
   return THEMES.find(theme => theme.id === id);

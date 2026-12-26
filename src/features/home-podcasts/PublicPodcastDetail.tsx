@@ -1,24 +1,22 @@
 'use client';
 import Link from 'next/link';
-import {useRouter} from 'next/navigation';
 import {useEffect,useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {AudioPlayer} from '@/components/ui/audio-player/AudioPlayer';
-import {podcastHref} from './podcast-display';
 import './public-podcast-detail.css';
 
 type Detail={id:string;title:string;description:string|null;authorName:string;episodeNumber:number;publishedAt:string;tags:string[]};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export function PublicPodcastDetail({id,episode}:{id:string;episode:string}) {
- const {language}=useLocale(),fa=language==='fa',router=useRouter();
+export function PublicPodcastDetail({id}:{id:string}) {
+ const {language}=useLocale(),fa=language==='fa';
  const [item,setItem]=useState<Detail|null>(null),[state,setState]=useState<'loading'|'ready'|'missing'|'error'>('loading'),[attempt,setAttempt]=useState(0);
  useEffect(()=>{const controller=new AbortController();async function load(){
-  setState('loading');if(!uuid.test(id)||!/^[1-9]\d{0,15}$/.test(episode)){setState('missing');return}
+  setState('loading');if(!uuid.test(id)){setState('missing');return}
   try{const response=await fetch(`/api/v1/podcasts/detail/${encodeURIComponent(id)}`,{credentials:'omit',cache:'no-store',signal:controller.signal});if(response.status===404){setState('missing');return}if(!response.ok)throw Error();const data=(await response.json()).data as Detail;
    if(!data||data.id.toLowerCase()!==id.toLowerCase()||typeof data.title!=='string'||typeof data.authorName!=='string'||!Number.isSafeInteger(data.episodeNumber)||data.episodeNumber<1||!Array.isArray(data.tags)||!data.tags.every(tag=>typeof tag==='string'))throw Error();
-   if(!controller.signal.aborted){setItem(data);setState('ready');if(String(data.episodeNumber)!==episode)router.replace(podcastHref(data.episodeNumber,data.id),{scroll:false})}
+   if(!controller.signal.aborted){setItem(data);setState('ready')}
   }catch{if(!controller.signal.aborted)setState('error')}
- }void load();return()=>controller.abort()},[id,episode,attempt,router]);
+ }void load();return()=>controller.abort()},[id,attempt]);
  return <main className="public-podcast"><div className="public-podcast__shell">
   <div className="public-podcast__top"><span>{fa?'متاکست':'Metacast'}</span><Link href="/#metacasts">{fa?'بازگشت به متاکست‌ها':'Back to metacasts'} ←</Link></div>
   {state==='loading'?<p role="status">{fa?'در حال دریافت پادکست…':'Loading podcast…'}</p>:state==='missing'?<p role="alert">{fa?'این پادکست منتشر نشده یا دیگر در دسترس نیست.':'This podcast is not published or is no longer available.'}</p>:state==='error'?<div role="alert"><p>{fa?'دریافت پادکست ممکن نشد.':'Could not load the podcast.'}</p><button onClick={()=>setAttempt(n=>n+1)}>{fa?'تلاش دوباره':'Try again'}</button></div>:item&&<>

@@ -24,3 +24,5 @@ test('both panels use the shared palette mark without a tile',()=>{
  for(const file of ['src/features/administration/AdminWorkspace.tsx','src/features/dashboard/DashboardShell.tsx']){const source=readFileSync(file,'utf8');assert.match(source,/className="dashboard-toolbar__theme"/);assert.match(source,/getElementById\('openTheme'\)\?\.click\(\)/);assert.match(source,/<Icon name="palette"\s*\/>/);assert.doesNotMatch(source,/<Icon name="gear"/)}
  assert.match(readFileSync('src/app/globals.css','utf8'),/\.palette-icon i\{[^}]*background:currentColor/);assert.match(readFileSync('src/features/dashboard/dashboard.css','utf8'),/button\.dashboard-toolbar__theme:not\(:disabled\):hover \{ background:transparent;/);
 });
+
+test('Go is the server-rendered default theme',()=>{const themes=compile('src/features/theme/themes.ts');assert.equal(themes.DEFAULT_THEME_ID,'go');assert.equal(themes.DEFAULT_THEME.id,'go');assert.equal(themes.themeVariables(themes.DEFAULT_THEME)['--accent'],'#00ADD8');assert.match(readFileSync('src/app/layout.tsx','utf8'),/data-theme=\{DEFAULT_THEME.id\}/)});

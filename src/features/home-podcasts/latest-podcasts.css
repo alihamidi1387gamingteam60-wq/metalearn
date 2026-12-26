@@ -13,7 +13,8 @@
 .latest-podcasts button:focus-visible,.latest-podcasts a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .latest-podcasts__state { color:var(--muted); font-size:14px; line-height:2; }
  .latest-podcasts__footer { grid-column:1/-1; display:flex; justify-content:space-between; align-items:end; gap:12px; }
-.latest-podcasts__duration { color:var(--muted); }
+.latest-podcasts__duration { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; vertical-align:middle; }
+.latest-podcasts__duration .ui-icon { font-size:1.25em; }
 /* Uses the site-wide button hover sheen. */
 .latest-podcasts__listen { text-decoration:none; position:relative; isolation:isolate; overflow:hidden; border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line)); border-radius:9px; padding:7px 12px; background:color-mix(in srgb,var(--accent) 9%,var(--page-bg)); color:var(--accent); font:inherit; font-size:12px; font-weight:700; cursor:pointer; transition:border-color .2s,box-shadow .2s,background .2s; }
 .latest-podcasts__listen span { position:relative; z-index:1; }
