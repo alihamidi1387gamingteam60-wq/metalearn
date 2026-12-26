@@ -135,3 +135,5 @@ The language toggle, its event/DOM switching mechanism, dashboard controls and f
 ### Removal of the about section
 
 The home about section, its navigation entries, globe renderer, canvas and section-specific styles were removed. Spotlight remains shared solely for the testimonials section and is located under `components/ui/spotlight`; this avoids breaking that independently requested effect. No permission, backend or database change.
+
+Dashboard and management theme controls now reuse the header's three-bar palette icon, inheriting the toolbar's current text/hover colour without the header tile background. The existing theme dialog trigger, focus and permissions are unchanged; this is presentation only, with no backend or database changes.

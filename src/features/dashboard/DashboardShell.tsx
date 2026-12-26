@@ -164,7 +164,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 <input type="search" disabled aria-label={fa ? 'جستجو (به‌زودی)' : 'Search (coming soon)'} placeholder={fa ? 'جستجو در پنل · به‌زودی' : 'Search dashboard · coming soon'} />
               </div>
               <div className="dashboard-toolbar__actions">
-                <button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button>
+                <button type="button" className="dashboard-toolbar__theme" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="palette" /></button>
                 <button type="button" disabled aria-label={fa ? 'سبد خرید (به‌زودی)' : 'Cart (coming soon)'} title={fa ? 'سبد خرید به‌زودی' : 'Cart coming soon'}><Icon name="cart" /></button>
               </div>
             </header>

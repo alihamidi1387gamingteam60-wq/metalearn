@@ -762,6 +762,7 @@ body:has(.dashboard-gate) .site-header {
 .dashboard-toolbar__actions { display: flex; align-items: center; gap: 5px; }
 .dashboard-toolbar__actions button { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 12px; }
 .dashboard-toolbar__actions button:not(:disabled):hover { background: #ffffff12; color: var(--accent); }
+.dashboard-toolbar__actions button.dashboard-toolbar__theme:not(:disabled):hover { background:transparent; }
 .dashboard-toolbar__actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dashboard-toolbar__actions button:disabled { opacity: .45; cursor: not-allowed; }
 .dashboard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }

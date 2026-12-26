@@ -23,7 +23,7 @@ export function SiteHeader() {
         <div className="nav-brand">
           <BrandLogo href="/#home" />
           <button className="palette-button" id="openTheme" type="button" aria-label="انتخاب تم رنگی" aria-haspopup="dialog" aria-controls="themeDialog">
-            <span className="palette-icon" aria-hidden="true"><i /><i /><i /></span>
+            <Icon name="palette" />
           </button>
         </div>
         <button className="mobile-toggle" type="button" aria-label="باز کردن منو" aria-expanded="false" aria-controls="primary-links">
