@@ -22,6 +22,7 @@ export function PodcastSidebar({id,authorName,authorAvatarId,authorHasPhoto,fa}:
     // eslint-disable-next-line @next/next/no-img-element
     <img src={image} alt="" onError={()=>setPhotoFailed(true)} />:<Icon name="user" />}</div>
    <h2 dir="auto">{authorName}</h2>
+   <button type="button" className="public-podcast__profile" disabled title={fa?'پروفایل ضبط‌کننده هنوز در دسترس نیست':'Recorder profile is not available yet'}>{fa?'پروفایل ضبط‌کننده':'Recorder profile'}</button>
   </section>
   <section className="public-podcast__share" aria-labelledby="podcast-share-title">
    <h2 id="podcast-share-title"><Icon name="share" />{fa?'اشتراک‌گذاری':'Share'}</h2>
