@@ -24,6 +24,7 @@ test('upload route requires CSRF and a live principal and validates multipart be
     const invalid=new FormData();invalid.set('metadata','{}');invalid.set('audio',new Blob(['audio']),'x.mp3');assert.equal((await post(headers,invalid)).status,400);assert.equal(calls,1);
     const huge=new FormData();huge.set('metadata','{}');huge.set('audio',new Blob(['audio']),'x.mp3');huge.set('cover',new Blob([new Uint8Array(10*1024*1024+1)]),'x.png');assert.equal((await post(headers,huge)).status,413);assert.equal(calls,1);
     const maximum=form();maximum.set('cover',new Blob([new Uint8Array(10*1024*1024)]),'x.png');assert.equal((await post(headers,maximum)).status,201);assert.equal(calls,2);
-    valid=false;assert.equal((await post(headers)).status,401);assert.equal(calls,2);
+    const long=form();long.set('metadata',JSON.stringify({title:'title',description:'پ'.repeat(9000)}));assert.ok(Buffer.byteLength(long.get('metadata'))>16384);assert.equal((await post(headers,long)).status,201);assert.equal(calls,3);
+    valid=false;assert.equal((await post(headers)).status,401);assert.equal(calls,3);
   } finally {await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true});}
 });

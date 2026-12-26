@@ -20,6 +20,9 @@ test('edit endpoints require authentication and CSRF, recheck target and reject 
   pending=true;assert.equal((await fetch(url,{method:'POST',headers,body:form(rev)})).status,409);assert.equal(calls.filter(x=>x[0]==='submit').length,0);pending=false;
   assert.equal((await fetch(url,{method:'POST',headers,body:form(id)})).status,409);assert.ok(calls.some(x=>x[0]==='dispose'));
   result=await fetch(url,{method:'POST',headers,body:form(rev)});assert.equal(result.status,200);assert.equal((await result.json()).data.status,'pending');assert.equal(calls.filter(x=>x[0]==='submit').length,2);
+  // A valid 9,000-character Persian description can exceed 16 KiB once UTF-8 encoded.
+  const longForm=new FormData(),longDescription='پ'.repeat(9000);longForm.set('metadata',JSON.stringify({title:'Title',description:longDescription,tags:['#تست'],related:[],confirmation:'ارسال برای بررسی'}));longForm.set('expectedRevision',rev);assert.ok(Buffer.byteLength(longForm.get('metadata'),'utf8')>16384);result=await fetch(url,{method:'POST',headers,body:longForm});assert.equal(result.status,200);assert.equal(calls.filter(x=>x[0]==='submit').at(-1)[4].description,longDescription);
+  const overLimit=new FormData();overLimit.set('metadata','x'.repeat(128*1024+1));overLimit.set('expectedRevision',rev);const before=calls.filter(x=>x[0]==='submit').length;result=await fetch(url,{method:'POST',headers,body:overLimit});assert.equal(result.status,400);assert.equal((await result.json()).error.code,'INVALID_UPLOAD');assert.equal(calls.filter(x=>x[0]==='submit').length,before);
   denied=true;assert.equal((await fetch(url,{headers})).status,403);assert.equal((await fetch(url,{method:'POST',headers,body:form(rev)})).status,403);
  }finally{await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
 });

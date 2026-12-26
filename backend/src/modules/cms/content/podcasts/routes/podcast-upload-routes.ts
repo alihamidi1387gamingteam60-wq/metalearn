@@ -15,6 +15,8 @@ import type {PodcastUploadService} from '../services/podcast-upload-service.js';
 import {sendPodcastMedia,type PublishedMedia} from './podcast-public-media-routes.js';
 import {privateUploadStorage} from './podcast-upload-storage.js';
 
+// JSON escaping and UTF-8 can require much more than one byte per allowed character.
+const MAX_METADATA_BYTES=128*1024;
 let active=0;
 export function createPodcastUploadRoutes(authorization:Authorization,service:PodcastUploadService) {
   const router=Router();
@@ -57,7 +59,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
       if(allowed==='limited')return res.sendStatus(429);if(active>=2)return res.sendStatus(503);active++;
       try {
         const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'edit-'));
-        const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:MAX_PODCAST_COVER_BYTES,files:1,fields:3,fieldSize:16384,parts:4}}).single('cover');
+        const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:MAX_PODCAST_COVER_BYTES,files:1,fields:3,fieldSize:MAX_METADATA_BYTES,parts:4}}).single('cover');
         const parsed=await new Promise<unknown>(resolve=>{let done=false;const finish=(error:unknown)=>{if(done)return;done=true;req.off('aborted',aborted);resolve(error)};const aborted=()=>finish(new Error('aborted'));req.once('aborted',aborted);if(req.aborted)aborted();else parser(req,res,finish)});
         if(parsed||typeof req.body.metadata!=='string'||typeof req.body.expectedRevision!=='string'||Object.keys(req.body).some(k=>!['metadata','expectedRevision','stagedAudio'].includes(k))||(req.body.stagedAudio!==undefined&&typeof req.body.stagedAudio!=='string'))return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
         let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID_UPLOAD'}})}
@@ -77,7 +79,7 @@ export function createPodcastUploadRoutes(authorization:Authorization,service:Po
     let temp:string|undefined;
     try {
       const base=join(service.mediaDirectory,'staging');await mkdir(base,{recursive:true,mode:0o700});temp=await mkdtemp(join(base,'incoming-'));
-      const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:2,fields:2,fieldSize:16384,parts:4}}).fields([{name:'audio',maxCount:1},{name:'cover',maxCount:1}]);
+      const parser=multer({storage:privateUploadStorage(temp),limits:{fileSize:100*1024*1024,files:2,fields:2,fieldSize:MAX_METADATA_BYTES,parts:4}}).fields([{name:'audio',maxCount:1},{name:'cover',maxCount:1}]);
       const parsed=await new Promise<unknown>(resolve=>{
         let settled=false;
         const done=(error:unknown)=>{if(settled)return;settled=true;req.off('aborted',aborted);resolve(error)};

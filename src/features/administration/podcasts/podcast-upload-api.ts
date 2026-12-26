@@ -1,8 +1,8 @@
 let cachedCsrf:string|null=null;
 async function csrfToken():Promise<string> {
-  const response=await fetch('/api/v1/admin/csrf',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok)throw new Error('CSRF unavailable');const token:unknown=(await response.json())?.data?.csrfToken;
-  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new Error('Invalid CSRF');cachedCsrf=token;return token;
+  let response:Response;try{response=await fetch('/api/v1/admin/csrf',{credentials:'same-origin',cache:'no-store'})}catch{throw new Error('CSRF_UNAVAILABLE')}
+  if(!response.ok)throw new Error('CSRF_UNAVAILABLE');const body=await response.json().catch(()=>null);const token:unknown=body?.data?.csrfToken;
+  if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))throw new Error('CSRF_UNAVAILABLE');cachedCsrf=token;return token;
 }
 export async function stagePodcastAudio(audio:File,signal:AbortSignal,onProgress:(value:number|null)=>void,onUploaded:()=>void):Promise<string> {
   const token=await csrfToken();if(signal.aborted)throw new Error('Interrupted');const form=new FormData();form.append('audio',audio);
@@ -26,6 +26,6 @@ export async function editPodcast(data:{id:string;revisionId:string;stagedAudio:
   const token=await csrfToken(),form=new FormData();form.append('metadata',JSON.stringify({title:data.title,description:data.description,tags:data.tags,related:data.related,confirmation:data.confirmation}));form.append('expectedRevision',data.revisionId);
   if(data.stagedAudio)form.append('stagedAudio',data.stagedAudio);if(data.cover)form.append('cover',data.cover);
   const response=await fetch(`/api/v1/admin/podcasts/edit/${encodeURIComponent(data.id)}`,{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token},body:form});
-  const body=await response.json().catch(()=>null);if(!response.ok)throw new Error(body?.error?.code||'EDIT_FAILED');
+  const body=await response.json().catch(()=>null);if(!response.ok){const fallback:Record<number,string>={400:'INVALID_UPLOAD',401:'FORBIDDEN',403:'FORBIDDEN',404:'NOT_FOUND',413:'PAYLOAD_TOO_LARGE',429:'RATE_LIMITED'};throw new Error(response.status===401||response.status===403?'FORBIDDEN':body?.error?.code||fallback[response.status]||'EDIT_UNCERTAIN')}
   if(!['published','pending'].includes(body?.data?.status)||typeof body?.data?.cleanupComplete!=='boolean')throw new Error('EDIT_UNCERTAIN');return body.data;
 }
