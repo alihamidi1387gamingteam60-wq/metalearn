@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { AuthApiError } from '@/features/auth/auth-api';
 import { useLocale } from '@/hooks/use-locale';
 import { accessGet } from './access-api';
-import { labelPermission } from './AdminDetailPage';
+import { labelPermission } from './permission-labels';
 import { auditDate, auditTitle, type AuditDetail } from './audit-format';
 
 function Changes({changes, fa}:{changes:unknown;fa:boolean}) {

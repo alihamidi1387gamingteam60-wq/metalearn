@@ -17,6 +17,7 @@ import { PodcastEditPage } from './podcasts/PodcastEditPage';
 import { PodcastDetailPage } from './podcasts/PodcastDetailPage';
 import { PodcastsPage } from './podcasts/PodcastsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { NotificationUnreadBadge } from '@/features/notifications/NotificationUnreadBadge';
 import { NotificationDetailPage } from '@/features/notifications/NotificationDetailPage';
 import '@/features/dashboard/dashboard.css';
 import './administration.css';
@@ -80,7 +81,7 @@ export function AdminWorkspace({ tab, userId, notificationId, podcastId, podcast
         {links.filter(item=>!staff || (item.tab==='users' && canReadUsers) || (item.tab==='admins' && staffPermissions.includes('admins:read'))).map(item => <Link key={item.tab} href={`/admin/${item.tab}`} onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab === item.tab ? ' is-active' : ''}`} aria-current={tab === item.tab ? 'page' : undefined}><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span>{tab === item.tab && <i />}</Link>)}
         {<Link href={!staff || staffPermissions.includes('podcasts:update') || staffPermissions.includes('podcasts:edit-others') ? '/admin/podcasts' : staffPermissions.includes('podcasts:approve') ? '/admin/podcasts/queue' : '/admin/podcasts/mine'} onClick={()=>setMenuOpen(false)} className={`dashboard-nav__item${tab==='podcasts'?' is-active':''}`} aria-current={tab==='podcasts'?'page':undefined}><DashboardIcon name="podcast" /><span>{fa?'پادکست‌ها':'Podcasts'}</span>{tab==='podcasts'&&<i />}</Link>}
         {(!staff || staffPermissions.includes('access-audit:read')) && <Link href="/admin/audit" onClick={() => setMenuOpen(false)} className={`dashboard-nav__item${tab==='audit'?' is-active':''}`} aria-current={tab==='audit'?'page':undefined}><DashboardIcon name="shield" /><span>{fa?'گزارش دسترسی':'Access audit'}</span>{tab==='audit'&&<i />}</Link>}
-        <Link href="/admin/notifications" className={`dashboard-nav__item${tab==='notifications'?' is-active':''}`} aria-current={tab==='notifications'?'page':undefined} onClick={() => setMenuOpen(false)}><DashboardIcon name="bell" /><span>{fa?'اعلان‌ها':'Notifications'}</span>{tab==='notifications'&&<i />}</Link>
+        <Link href="/admin/notifications" className={`dashboard-nav__item${tab==='notifications'?' is-active':''}`} aria-current={tab==='notifications'?'page':undefined} onClick={() => setMenuOpen(false)}><DashboardIcon name="bell" /><span>{fa?'اعلان‌ها':'Notifications'}</span><NotificationUnreadBadge key={profile.userId??'anonymous'} userId={profile.userId} />{tab==='notifications'&&<i />}</Link>
         {!staff && future.map(item => <button key={item.en} type="button" className="dashboard-nav__item dashboard-nav__item--disabled" disabled><DashboardIcon name={item.icon} /><span>{fa ? item.fa : item.en}</span><small>{fa ? 'به‌زودی' : 'Soon'}</small></button>)}
         <Link href="/dashboard" className="dashboard-nav__item" onClick={() => setMenuOpen(false)}><DashboardIcon name="home" /><span>{fa?'پیشخوان':'Dashboard'}</span></Link>
       </nav></div>

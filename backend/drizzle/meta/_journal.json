@@ -141,6 +141,13 @@
       "when": 1798087824195,
       "tag": "0019_workable_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1798266168990,
+      "tag": "0020_abnormal_emma_frost",
+      "breakpoints": true
     }
   ]
 }

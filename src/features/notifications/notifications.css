@@ -39,3 +39,11 @@
 .notification-detail__recipients ul { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .notification-detail__recipients li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; font-size:12px; overflow-wrap:anywhere; }
 .notification-detail__recipients p { margin:0; color:var(--muted); font-size:11px; line-height:1.9; overflow-wrap:anywhere; }
+.notification-send-dialog h2 { margin:0 0 14px; line-height:1.7; }
+.notification-send-dialog p { margin:0 0 18px; line-height:2; }
+.notification-unread-badge { display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:22px; margin-inline-start:auto; padding:0 6px; border-radius:999px; background:var(--accent); color:var(--page-bg); font-size:11px; font-weight:800; }
+.notification-unread-label { display:inline-flex; align-items:center; gap:5px; margin-inline-start:10px; color:var(--accent); font-size:10px; }
+.notification-unread-label::before { content:''; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.notification-read-error { margin-top:16px; color:#f58c96; font-size:12px; line-height:1.8; }
+.notification-read-error button { border:0; background:transparent; color:var(--accent); font:inherit; text-decoration:underline; cursor:pointer; }
+.notification-unread-badge--error { background:transparent; color:#f58c96; border:1px solid currentColor; }

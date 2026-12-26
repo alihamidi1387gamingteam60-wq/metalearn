@@ -20,6 +20,7 @@ test('permission tabs follow backend defaults and retain independent edits acros
     '@/components/ui/toast/toast':{showToast(){}},
     '@/hooks/use-locale':{useLocale:()=>({language:'en'})},
     '@/lib/date/format-stored-date-time':{formatStoredDateTime:()=>''},
+    './permission-labels':{labelPermission:value=>value},
     './ConfirmUserAction':{ConfirmUserAction:()=>null},
     './access-api':{getAdminDetail:async()=>({userId:'id',displayName:'Admin',permissions:['users:read'],appointedAt:'2026-01-01'}),accessGet:async()=>({data:{permissions:catalog,defaults:['users:read']}}),updateAdminPermissions:async(_admin,draft)=>saved.push([...draft]),adminChangeError:()=>''}
   };
