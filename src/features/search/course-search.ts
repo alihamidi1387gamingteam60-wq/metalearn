@@ -1,6 +1,5 @@
 import { selectCourse } from '@/features/courses/course-events';
 import { COURSES } from '@/features/courses/courses.data';
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 interface CourseSearchEntry {
@@ -144,7 +143,6 @@ export function initCourseSearch(): Cleanup {
   closeButton.addEventListener('click', close, { signal });
   backdrop.addEventListener('click', close, { signal });
   input.addEventListener('input', () => search(input.value), { signal });
-  onLanguageChange(updateLanguage, signal);
   document.addEventListener('keydown', (event: KeyboardEvent) => {
     if (dialog.hidden) return;
     if (event.key === 'Escape') {

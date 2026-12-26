@@ -1,5 +1,4 @@
 import type { Language } from '@/hooks/use-locale';
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 // Promises; the fixed line under the headline (HeroSection.tsx) completes them.
@@ -32,7 +31,7 @@ export function initTypewriterGlitch(): Cleanup {
   const controller = new AbortController();
   const { signal } = controller;
 
-  let english = root.lang === 'en';
+  const english = root.lang === 'en';
   let phraseIndex = 0;
   let charIndex = 0;
   let deleting = false;
@@ -108,15 +107,6 @@ export function initTypewriterGlitch(): Cleanup {
     }, 120);
   }, { passive: true, signal });
 
-  onLanguageChange(detail => {
-    english = detail.english;
-    phraseIndex = 0;
-    charIndex = 0;
-    deleting = false;
-    window.clearTimeout(typingTimer);
-    fitHeadline();
-    typeNext();
-  }, signal);
 
   return () => {
     controller.abort();

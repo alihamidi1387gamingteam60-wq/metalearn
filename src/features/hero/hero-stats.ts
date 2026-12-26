@@ -1,4 +1,3 @@
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 export function initHeroStats(): Cleanup {
@@ -7,14 +6,13 @@ export function initHeroStats(): Cleanup {
   if (!container || counters.length === 0) return () => {};
 
   const controller = new AbortController();
-  const { signal } = controller;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = 1800;
   let started = false;
   let progress = 0;
   let frame = 0;
-  let english = document.documentElement.lang === 'en';
-  let numberFormat = new Intl.NumberFormat(english ? 'en-US' : 'fa-IR');
+  const english = document.documentElement.lang === 'en';
+  const numberFormat = new Intl.NumberFormat(english ? 'en-US' : 'fa-IR');
 
   function paint(counter: HTMLElement, value: number, complete = false): void {
     const output = counter.querySelector<HTMLElement>('.hero-stat-number');
@@ -53,11 +51,6 @@ export function initHeroStats(): Cleanup {
     animate(performance.now());
   }
 
-  onLanguageChange(detail => {
-    english = detail.english;
-    numberFormat = new Intl.NumberFormat(english ? 'en-US' : 'fa-IR');
-    paintAll(progress, progress >= 1);
-  }, signal);
 
   let observer: IntersectionObserver | null = null;
   if ('IntersectionObserver' in window) {

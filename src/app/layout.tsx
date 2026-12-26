@@ -5,7 +5,6 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import '@/features/auth/components/auth.css';
 import { SiteHeader } from '@/components/layout/SiteHeader';
-import { SiteSettings } from '@/components/layout/SiteSettings';
 import { ThemeDialog } from '@/features/theme/ThemeDialog';
 import { CourseSearchDialog } from '@/features/search/CourseSearchDialog';
 import { AuthUIProvider } from '@/features/auth/auth-ui-context';
@@ -25,8 +24,7 @@ export const metadata: Metadata = {
     title: 'Ali Voryn | Software Engineer',
     description: 'Portfolio of Ali Voryn — Backend Engineering, Web3, and decentralized technologies.',
     type: 'website',
-    locale: 'fa_IR',
-    alternateLocale: ['en_US']
+    locale: 'fa_IR'
   },
   twitter: {
     card: 'summary_large_image',
@@ -62,7 +60,6 @@ export default function RootLayout({
         <canvas id="cursorField" aria-hidden="true" />
         <AuthUIProvider>
           <SiteHeader />
-          <SiteSettings />
           {children}
           {modal}
         </AuthUIProvider>

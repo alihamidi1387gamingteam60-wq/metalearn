@@ -1,7 +1,7 @@
 /**
  * Colour themes, named after programming languages and taken from their logos.
  * This file is the single source: the root layout paints the default theme on
- * <html>, the theme dialog lists these entries and theme-language.ts applies them.
+ * <html>, the theme dialog lists these entries and theme.ts applies them.
  *
  * A theme is two colours and a dark page background in the same family:
  *   primary    main colour — links, buttons, prices, the typed headline

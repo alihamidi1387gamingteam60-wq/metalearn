@@ -11,7 +11,6 @@
  *  - the animation loop runs only while the stroke is moving and stops at rest;
  *  - geometry is re-measured by a ResizeObserver, not polled.
  */
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 const ENABLED_QUERY = '(min-width: 681px) and (hover: hover) and (pointer: fine)'; // 681px: above the phone menu breakpoint
@@ -510,7 +509,6 @@ export function createScribbleLoop(
   container.addEventListener('focusin', onFocusIn, { signal });
   container.addEventListener('focusout', onFocusOut, { signal });
   enabledQuery.addEventListener('change', () => setEnabled(enabledQuery.matches), { signal });
-  onLanguageChange(scheduleRebuild, signal);
   document.fonts?.ready.then(() => {
     if (!disposed) scheduleRebuild();
   });

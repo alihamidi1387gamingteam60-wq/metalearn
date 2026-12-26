@@ -1,5 +1,4 @@
 import type { Language, Localized } from '@/hooks/use-locale';
-import { onLanguageChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 
 const MOBILE_QUERY = '(max-width: 680px)'; // same breakpoint as the header styles in globals.css
@@ -52,7 +51,6 @@ export function initMobileMenu(): Cleanup {
   window.matchMedia(MOBILE_QUERY).addEventListener('change', (event: MediaQueryListEvent) => {
     if (!event.matches) setOpen(false);
   }, { signal });
-  onLanguageChange(updateLabel, signal);
   updateLabel();
 
   return () => {

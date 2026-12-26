@@ -10,16 +10,10 @@
 .latest-podcasts__state button { border:0; padding:3px 0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; }
 .latest-podcasts button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .latest-podcasts__state { color:var(--muted); font-size:14px; line-height:2; }
-/* Decorative arcs are clipped to the button; the label remains legible and on top. */
+/* Uses the site-wide button hover sheen. */
 .latest-podcasts__listen { margin-top:auto; margin-right:auto; margin-left:0; align-self:flex-start; position:relative; isolation:isolate; overflow:hidden; border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line)); border-radius:9px; padding:7px 12px; background:color-mix(in srgb,var(--accent) 9%,var(--page-bg)); color:var(--accent); font:inherit; font-size:12px; font-weight:700; cursor:not-allowed; transition:border-color .2s,box-shadow .2s,background .2s; }
 .latest-podcasts__listen span { position:relative; z-index:1; }
-.latest-podcasts__listen::before,.latest-podcasts__listen::after { content:''; position:absolute; inset:0; z-index:0; opacity:0; pointer-events:none; background:var(--accent); }
-.latest-podcasts__listen::before { clip-path:polygon(0 27%,20% 32%,25% 22%,40% 43%,52% 35%,68% 54%,82% 42%,100% 48%,100% 53%,80% 49%,68% 61%,52% 42%,40% 50%,25% 29%,20% 39%,0 33%); }
-.latest-podcasts__listen::after { clip-path:polygon(0 73%,18% 61%,30% 70%,47% 49%,60% 60%,76% 37%,88% 48%,100% 34%,100% 40%,88% 55%,76% 44%,60% 67%,47% 56%,30% 77%,18% 68%,0 80%); }
 .latest-podcasts__listen:hover,.latest-podcasts__listen:focus-visible { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 16%,var(--page-bg)); box-shadow:0 0 14px color-mix(in srgb,var(--accent) 35%,transparent),inset 0 0 10px color-mix(in srgb,var(--accent) 12%,transparent); }
-.latest-podcasts__listen:hover::before,.latest-podcasts__listen:focus-visible::before { animation:metacast-spark 1.25s steps(2,end) infinite; }
-.latest-podcasts__listen:hover::after,.latest-podcasts__listen:focus-visible::after { animation:metacast-spark 1.25s .25s steps(2,end) infinite; }
-@keyframes metacast-spark { 0%,100% { opacity:0; } 8%,14% { opacity:.35; } 18%,55% { opacity:0; } 58% { opacity:.25; } 65% { opacity:0; } }
 @media (max-width:1000px) { .latest-podcasts__grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:600px) { .latest-podcasts__grid { grid-template-columns:1fr; } }
-@media (prefers-reduced-motion:reduce) { .latest-podcasts__card { transition:none; }.latest-podcasts__card:hover { transform:none; } .latest-podcasts__listen { transition:none; } .latest-podcasts__listen:hover::before,.latest-podcasts__listen:hover::after,.latest-podcasts__listen:focus-visible::before,.latest-podcasts__listen:focus-visible::after { animation:none; } }
+@media (prefers-reduced-motion:reduce) { .latest-podcasts__card { transition:none; }.latest-podcasts__card:hover { transform:none; } .latest-podcasts__listen { transition:none; } }

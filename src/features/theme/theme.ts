@@ -1,20 +1,18 @@
-import { dispatchLanguageChange, dispatchThemeChange } from '@/lib/events';
+import { dispatchThemeChange } from '@/lib/events';
 import type { Cleanup } from '@/lib/events';
 import { DEFAULT_THEME_ID, getTheme, themeVariables } from './themes';
 
-export function initThemeLanguage(): Cleanup {
+export function initTheme(): Cleanup {
   const root = document.documentElement;
   const dialogEl = document.getElementById('themeDialog');
   const backdropEl = document.getElementById('dialogBackdrop');
   const openButtonEl = document.getElementById('openTheme');
   const closeButtonEl = document.getElementById('closeTheme');
-  const languageButtonEl = document.getElementById('languageToggle');
   if (
     !dialogEl
     || !backdropEl
     || !(openButtonEl instanceof HTMLButtonElement)
     || !(closeButtonEl instanceof HTMLButtonElement)
-    || !(languageButtonEl instanceof HTMLButtonElement)
   ) {
     return () => {};
   }
@@ -23,12 +21,10 @@ export function initThemeLanguage(): Cleanup {
   const backdrop = backdropEl;
   const openButton = openButtonEl;
   const closeButton = closeButtonEl;
-  const languageButton = languageButtonEl;
   const presets = [...document.querySelectorAll<HTMLButtonElement>('.preset')];
   const controller = new AbortController();
   const { signal } = controller;
 
-  let english = root.lang === 'en';
   let previousFocus: Element | null = null;
 
   function announceThemeChange(): void {
@@ -55,15 +51,6 @@ export function initThemeLanguage(): Cleanup {
       button.setAttribute('aria-pressed', String(active));
     });
     announceThemeChange();
-  }
-
-  function setLanguage(nextEnglish: boolean, announce = true): void {
-    english = Boolean(nextEnglish);
-    const lang = english ? 'en' : 'fa';
-    const dir = english ? 'ltr' : 'rtl';
-    if (root.lang !== lang) root.lang = lang;
-    if (root.dir !== dir) root.dir = dir;
-    if (announce) dispatchLanguageChange({ english, lang, dir });
   }
 
   function openDialog(): void {
@@ -107,9 +94,6 @@ export function initThemeLanguage(): Cleanup {
   presets.forEach(button => {
     button.addEventListener('click', () => applyTheme(button.dataset.preset), { signal });
   });
-  languageButton.addEventListener('click', () => setLanguage(!english), { signal });
-
-  setLanguage(english, false);
   const initialTheme = root.dataset.theme || DEFAULT_THEME_ID;
   presets.forEach(button => {
     const active = button.dataset.preset === initialTheme;

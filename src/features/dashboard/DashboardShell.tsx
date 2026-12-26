@@ -165,7 +165,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               </div>
               <div className="dashboard-toolbar__actions">
                 <button type="button" onClick={() => document.getElementById('openTheme')?.click()} aria-label={fa ? 'تغییر تم' : 'Change theme'} title={fa ? 'تغییر تم' : 'Change theme'}><Icon name="gear" /></button>
-                <button type="button" onClick={() => document.getElementById('languageToggle')?.click()} aria-label={fa ? 'تغییر زبان به انگلیسی' : 'Switch language to Persian'} title={fa ? 'تغییر زبان' : 'Change language'}>{fa ? 'EN' : 'فا'}</button>
                 <button type="button" disabled aria-label={fa ? 'سبد خرید (به‌زودی)' : 'Cart (coming soon)'} title={fa ? 'سبد خرید به‌زودی' : 'Cart coming soon'}><Icon name="cart" /></button>
               </div>
             </header>
