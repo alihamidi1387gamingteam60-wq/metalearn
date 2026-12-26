@@ -26,17 +26,17 @@ export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCA
   router.get('/:id/:kind',async(req,res,next)=>{
     res.set('Cache-Control','no-store');
     const {id,kind}=req.params;
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||(kind!=='audio'&&kind!=='cover'))return res.sendStatus(404);
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||(kind!=='audio'&&kind!=='cover'&&kind!=='download'))return res.sendStatus(404);
     const [rows]=await pool.execute<PublishedMedia[]>(`SELECT r.audio_key AS audioKey,r.audio_format AS audioFormat,r.cover_key AS coverKey
       FROM podcast_publications p JOIN podcast_revisions r ON r.id=p.revision_id AND r.podcast_id=p.podcast_id WHERE p.podcast_id=?`,[id]);
     const media=rows[0];if(!media)return res.sendStatus(404);
-    return sendPodcastMedia(req,res,next,media,kind,directory);
+    return sendPodcastMedia(req,res,next,media,kind==='download'?'audio':kind,directory,open,kind==='download');
   });
   return router;
 }
 
 /** Stream a server-selected media record without exposing its storage key. */
-export async function sendPodcastMedia(req:Request,res:Response,next:NextFunction,media:PublishedMedia,kind:string,directory=DEFAULT_PODCAST_MEDIA_DIR,openFile:(path:string,flags:number)=>Promise<FileHandle>=open) {
+export async function sendPodcastMedia(req:Request,res:Response,next:NextFunction,media:PublishedMedia,kind:string,directory=DEFAULT_PODCAST_MEDIA_DIR,openFile:(path:string,flags:number)=>Promise<FileHandle>=open,download=false) {
     const key=kind==='audio'?media.audioKey:media.coverKey;
     if(!key||!uuid.test(key)||(kind==='audio'&&!['mp3','m4a'].includes(media.audioFormat??'')))return res.sendStatus(404);
     const suffix=kind==='audio'?media.audioFormat:'webp';
@@ -58,7 +58,7 @@ export async function sendPodcastMedia(req:Request,res:Response,next:NextFunctio
         if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>=info.size||end<start){return res.status(416).set('Content-Range',`bytes */${info.size}`).end()}
         end=Math.min(end,info.size-1);res.status(206).set('Content-Range',`bytes ${start}-${end}/${info.size}`);
       }
-      res.set({'Content-Type':kind==='cover'?'image/webp':media.audioFormat==='mp3'?'audio/mpeg':'audio/mp4','Content-Length':String(end-start+1),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',...(kind==='audio'?{'Accept-Ranges':'bytes'}:{})});
+      res.set({'Content-Type':kind==='cover'?'image/webp':media.audioFormat==='mp3'?'audio/mpeg':'audio/mp4','Content-Length':String(end-start+1),'X-Content-Type-Options':'nosniff','Cache-Control':'no-store',...(kind==='audio'?{'Accept-Ranges':'bytes'}:{}),...(download&&kind==='audio'?{'Content-Disposition':`attachment; filename="podcast.${media.audioFormat}"`}:{})});
       // Keep the FileHandle alive until the pipeline finishes or the client disconnects.
       // The response may already have closed while open/stat was in flight, so a late
       // 'close' listener alone cannot reliably clean up the descriptor.
