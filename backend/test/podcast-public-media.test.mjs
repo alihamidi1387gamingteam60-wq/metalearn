@@ -21,3 +21,34 @@ test('public media serves only published revisions, safely supports single range
     published=true;await rm(join(dir,'audio',`${audio}.mp3`));await symlink('/etc/passwd',join(dir,'audio',`${audio}.mp3`));assert.equal((await fetch(`${base}/audio`)).status,404);
   } finally {await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
 });
+
+test('disconnects while opening or stating media still close the file explicitly',async()=>{
+  const {sendPodcastMedia}=await import('../dist/modules/cms/content/podcasts/routes/podcast-public-media-routes.js');
+  const {open}=await import('node:fs/promises');const dir=await mkdtemp(join(tmpdir(),'podcast-race-'));await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');
+  const media={audioKey:audio,audioFormat:'mp3'},req={get(){throw Error('range should not be read after disconnect')}},errors=[];
+  try {
+    for(const stage of ['open','stat']) {
+      let release,entered,closed=0;const waiting=new Promise(resolve=>{release=resolve}),reached=new Promise(resolve=>{entered=resolve}),res={destroyed:false};
+      const opener=async(path,flags)=>{const file=await open(path,flags);if(stage==='open'){entered();await waiting}
+        return {async stat(){if(stage==='stat'){entered();await waiting}return file.stat()},async close(){closed++;await file.close()},createReadStream(){throw Error('stream should not start after disconnect')}}};
+      const task=sendPodcastMedia(req,res,error=>errors.push(error),media,'audio',dir,opener);await reached;res.destroyed=true;release();await task;assert.equal(closed,1,stage);
+    }
+    assert.deepEqual(errors,[]);
+  } finally {await rm(dir,{recursive:true,force:true})}
+});
+
+test('file handle closes on invalid range, stream setup failure and client abort',async()=>{
+  const {sendPodcastMedia}=await import('../dist/modules/cms/content/podcasts/routes/podcast-public-media-routes.js');const {open}=await import('node:fs/promises');const http=await import('node:http');const {Readable}=await import('node:stream');
+  const dir=await mkdtemp(join(tmpdir(),'podcast-lifecycle-'));await mkdir(join(dir,'audio'));await writeFile(join(dir,'audio',`${audio}.mp3`),Buffer.alloc(2*1024*1024,1));
+  let opens=0,closes=0,streams=0,failSetup=false,failRead=false,errors=[];
+  const opener=async(path,flags)=>{const file=await open(path,flags);opens++;return {stat:()=>file.stat(),createReadStream(options){streams++;if(failSetup)throw Error('simulated stream error');if(failRead)return new Readable({read(){this.destroy(Error('simulated read failure'))}});return file.createReadStream(options)},async close(){closes++;await file.close()}}};
+  const tasks=new Set(),app=express();app.get('/audio',(req,res,next)=>{const task=sendPodcastMedia(req,res,next,{audioKey:audio,audioFormat:'mp3'},'audio',dir,opener);tasks.add(task);void task.finally(()=>tasks.delete(task));return task});app.use((error,req,res,next)=>{errors.push(error.message);if(!res.headersSent)res.sendStatus(500);else next(error)});
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));const url=`http://127.0.0.1:${server.address().port}/audio`;
+  try {
+    let response=await fetch(url,{headers:{Range:'bytes=999999999-'}});assert.equal(response.status,416);await response.arrayBuffer();
+    failSetup=true;response=await fetch(url);assert.equal(response.status,500);await response.arrayBuffer();failSetup=false;
+    await new Promise((resolve,reject)=>{const request=http.get(url,res=>res.once('data',()=>{res.destroy();resolve()}));request.on('error',reject)});
+    failRead=true;await new Promise(resolve=>{const request=http.get(url,res=>{res.on('error',resolve);res.on('end',resolve);res.resume()});request.on('error',resolve)});failRead=false;
+    await new Promise(resolve=>server.close(resolve));await Promise.all([...tasks]);assert.equal(opens,4);assert.equal(closes,opens);assert.equal(streams,3);assert.deepEqual(errors,['simulated stream error']);
+  } finally {if(server.listening)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
+});
