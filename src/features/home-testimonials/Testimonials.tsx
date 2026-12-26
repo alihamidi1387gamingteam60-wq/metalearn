@@ -5,7 +5,7 @@ import { useLocale } from '@/hooks/use-locale';
 import { testimonials, testimonialRowCount } from './content';
 import './testimonials.css';
 
-// A complete group must cover the viewport: the second group fills its place
+// A complete group must cover the container: the second group fills its place
 // while the first travels one group-width, in either animation direction.
 export function repetitionsForWidth(rowWidth: number, sequenceWidth: number): number {
  return rowWidth > 0 && sequenceWidth > 0 ? Math.max(1, Math.ceil(rowWidth / sequenceWidth)) : 4;
@@ -35,7 +35,7 @@ export function Testimonials() {
  }, [language]);
  const rows = Array.from({ length: testimonialRowCount }, (_, row) => testimonials.filter((_, index) => index % testimonialRowCount === row));
  return <section id="testimonials" className="home-testimonials" aria-label={language === 'fa' ? 'نظرات شما' : 'Your thoughts'}>
-  <div ref={spotlight} className="spotlight-area home-testimonials__spotlight" data-spotlight data-spotlight-radius="165">
+  <div ref={spotlight} className="section-inner spotlight-area home-testimonials__spotlight" data-spotlight data-spotlight-radius="165">
   {[false, true].map(bright => <div key={String(bright)} className={`spotlight-base home-testimonials__rows${bright ? ' spotlight-bright' : ''}`} aria-hidden={bright ? true : undefined}>
    {rows.map((row, index) => <div className="home-testimonials__row" key={index}>
     <div className="home-testimonials__track">
