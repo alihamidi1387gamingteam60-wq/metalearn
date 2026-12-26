@@ -21,7 +21,7 @@ export function PodcastSidebar({id,authorName,authorAvatarId,authorHasPhoto,fa}:
     // Same-origin image is either the published podcast author's photo or a built-in avatar.
     // eslint-disable-next-line @next/next/no-img-element
     <img src={image} alt="" onError={()=>setPhotoFailed(true)} />:<Icon name="user" />}</div>
-   <span className="public-podcast__recorder-label">{fa?'ضبط‌کننده':'Recorded by'}</span><h2 dir="auto">{authorName}</h2>
+   <h2 dir="auto">{authorName}</h2>
   </section>
   <section className="public-podcast__share" aria-labelledby="podcast-share-title">
    <h2 id="podcast-share-title"><Icon name="share" />{fa?'اشتراک‌گذاری':'Share'}</h2>
