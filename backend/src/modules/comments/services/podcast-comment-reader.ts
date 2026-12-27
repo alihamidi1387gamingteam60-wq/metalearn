@@ -19,11 +19,12 @@ export function createPodcastCommentReader(pool:Pool){
    }
    let created:string|null=null;
    if(cursor){const [c]=await conn.execute<RowDataPacket[]>("SELECT DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s.%f') AS created FROM comments WHERE id=? AND podcast_id=? AND parent_id <=> ? AND status='approved'",[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created)}
-   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(c.author_id=p.author_id) AS highlighted
+   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(c.author_id=p.author_id) AS highlighted,
+    EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
     FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
     WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND (? IS NULL OR c.created_at<? OR (c.created_at=? AND c.id<?))
     ORDER BY c.created_at DESC,c.id DESC LIMIT 8`,[podcastId,parentId,created,created,created,cursor]);
-   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,highlighted:Number(r.highlighted)===1}));
+   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,highlighted:Number(r.highlighted)===1,hasReplies:Number(r.hasReplies)===1}));
    await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
   }catch(error){await conn.rollback();throw error}}
   finally{conn.release()}
