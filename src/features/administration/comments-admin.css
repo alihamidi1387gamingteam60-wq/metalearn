@@ -2,3 +2,7 @@
 .comments-admin__overlay{position:fixed;inset:0;background:#0009;z-index:1000;display:grid;place-items:center;padding:20px}.comments-admin__overlay section{width:min(100%,600px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--page-bg);color:var(--text);padding:24px}.comments-admin__overlay textarea{width:100%;min-height:150px;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}.comments-admin__body{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .comments-admin .users-identity__text strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; white-space:pre-wrap; }
+
+/* Keep row identity at the reading-direction start and actions at the opposite edge. */
+.comments-admin .users-identity { order:-1; flex:1 1 0; justify-content:flex-start; }
+@media(max-width:900px) { .comments-admin .users-identity { flex:initial; width:100%; } }
