@@ -41,9 +41,3 @@
 @media(max-width:480px) { .public-podcast__sidebar { grid-template-columns:1fr; } }
 @media(prefers-reduced-motion:reduce) { .public-podcast__socials a,.public-podcast__recorder,.public-podcast__share,.public-podcast__recorder::before,.public-podcast__share::before { transition:none; } }
 .public-podcast__related-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-
-/* Related cards keep the footer alongside the cover, not in a separate full-width row. */
-.public-podcast__related-list .latest-podcasts__card { grid-template-rows:minmax(0,1fr) auto; row-gap:8px; min-height:0; }
-.public-podcast__related-list .latest-podcasts__media { grid-column:1; grid-row:1 / 3; }
-.public-podcast__related-list .latest-podcasts__content { grid-column:2; grid-row:1; }
-.public-podcast__related-list .latest-podcasts__footer { grid-column:2; grid-row:2; align-self:end; flex-wrap:wrap; }
