@@ -64,3 +64,15 @@ test('public comment avatar is scoped to an approved comment and its public ance
  const server=createApp(['https://example.test'],{podcastPublicMediaPool:pool,authorization:auth,commentRateKey:Buffer.alloc(32,1),avatarPhotos:photos}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}/api/v1/comments/${podcast}/${comment}/author-photo`;
  try{let res=await fetch(base);assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'image/webp');assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(await res.text(),'image');for(mode of ['hidden','hidden-parent','unpublished','no-photo']){res=await fetch(base);assert.equal(res.status,404)}assert.equal(reads,1);res=await fetch(base.replace(comment,'invalid'));assert.equal(res.status,404);assert.equal(reads,1)}finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
+
+test('HTTP creation rejects replies to replies even when their author is the recorder',async()=>{
+ const reply='44444444-4444-4444-8444-444444444444',root='55555555-5555-4555-8555-555555555555';let inserted=0;
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){
+  if(sql.startsWith('INSERT INTO auth_rate_limits'))return [{affectedRows:1}];if(sql.startsWith('SELECT attempts'))return [[{attempts:1,expires_at:new Date(Date.now()+3600000)}]];
+  if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:user}]];if(sql.includes('SELECT p.author_id AS authorId'))return [[{authorId:user}]];
+  if(sql.startsWith('SELECT id,parent_id AS parentId FROM comments'))return [[{id:reply,parentId:root}]];if(sql.startsWith('INSERT INTO comments')){inserted++;return [{affectedRows:1}]}throw Error(sql);
+ }};
+ const pool={async getConnection(){return conn}},auth={requireAuthenticated(){return (_req,res,next)=>{res.locals.principal={user:{id:user},sessionId:session};next()}}};
+ const server=createApp(['https://example.test'],{podcastPublicMediaPool:pool,authorization:auth,commentRateKey:Buffer.alloc(32,1)}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}`;
+ try{let res=await fetch(`${base}/api/v1/comments/csrf`);const token=(await res.json()).data.csrfToken,cookie=res.headers.get('set-cookie').split(';')[0];res=await fetch(`${base}/api/v1/comments/${podcast}`,{method:'POST',headers:{'content-type':'application/json',origin:'https://example.test','x-csrf-token':token,cookie},body:JSON.stringify({body:'Nested',parentId:reply})});assert.equal(res.status,409);assert.equal((await res.json()).error.code,'PARENT_UNAVAILABLE');assert.equal(inserted,0)}finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+});

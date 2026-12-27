@@ -15,7 +15,6 @@
 .comment-thread__reply:disabled { opacity:.5; cursor:not-allowed; }
 .comment-thread__reply:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .comment-thread__body { margin:16px 0 0; color:var(--text); font-size:14px; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
-.comment-thread__replies { display:grid; gap:12px; margin:18px 0 0; }
-.comment-thread__card[data-reply=true] { margin-inline-start:clamp(0px,2vw,18px); background:color-mix(in srgb,var(--text) 4%,var(--page-bg)); }
-.comment-thread__card[data-deep=true] { margin-inline-start:0; }
-@media(max-width:480px) { .comment-thread__card { padding:14px; }.comment-thread__card[data-reply=true] { margin-inline-start:0; }.comment-thread__avatar { width:40px; height:40px; } }
+.comment-thread__replies { display:grid; gap:12px; margin:20px clamp(4px,1.2vw,12px) 0; }
+.comment-thread__card[data-reply=true] { padding:clamp(14px,2vw,20px); background:color-mix(in srgb,var(--text) 6%,var(--page-bg)); }
+@media(max-width:480px) { .comment-thread__card { padding:14px; }.comment-thread__avatar { width:40px; height:40px; } }

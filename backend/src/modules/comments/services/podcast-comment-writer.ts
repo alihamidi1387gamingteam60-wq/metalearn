@@ -27,11 +27,9 @@ export function createPodcastCommentWriter(pool:Pool) {
      JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? FOR UPDATE`,[podcastId]);
     if(podcast.length!==1)throw new CommentWriteError('NOT_FOUND');
     if(parentId){
-     let ancestor:string|null=parentId;const seen=new Set<string>();
-     while(ancestor){if(seen.has(ancestor)||seen.size>=9)throw new CommentWriteError('PARENT_UNAVAILABLE');seen.add(ancestor);
-      const [rows]:[RowDataPacket[],unknown]=await conn.execute<RowDataPacket[]>("SELECT id,parent_id AS parentId FROM comments WHERE id=? AND podcast_id=? AND status='approved' FOR UPDATE",[ancestor,podcastId]);
-      if(rows.length!==1)throw new CommentWriteError('PARENT_UNAVAILABLE');ancestor=(rows[0].parentId as string|null)??null;
-     }
+     // New replies may target only a public top-level comment; historical deeper replies remain readable.
+     const [rows]=await conn.execute<RowDataPacket[]>("SELECT id,parent_id AS parentId FROM comments WHERE id=? AND podcast_id=? AND status='approved' FOR UPDATE",[parentId,podcastId]);
+     if(rows.length!==1||rows[0].parentId!=null)throw new CommentWriteError('PARENT_UNAVAILABLE');
     }
     const id=randomUUID(),status=podcast[0].authorId===actor.userId?'approved':'pending';
     await conn.execute('INSERT INTO comments (id,podcast_id,parent_id,author_id,body,status) VALUES (?,?,?,?,?,?)',[id,podcastId,parentId,actor.userId,body,status]);
