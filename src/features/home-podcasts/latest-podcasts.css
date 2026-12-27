@@ -22,3 +22,6 @@
 @media (max-width:1000px) { .latest-podcasts__grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:600px) { .latest-podcasts__grid { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion:reduce) { .latest-podcasts__card { transition:none; }.latest-podcasts__card:hover { transform:none; } .latest-podcasts__listen { transition:none; } }
+
+.latest-podcasts__card--full-link { position:relative; }
+.latest-podcasts__row-link { position:absolute; inset:0; z-index:1; border-radius:inherit; }

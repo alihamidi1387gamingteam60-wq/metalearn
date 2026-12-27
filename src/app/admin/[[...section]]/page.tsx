@@ -10,10 +10,11 @@ export const dynamic = 'force-dynamic';
 export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
   const { section = [] } = await params;
   const validAccountDetail = section.length === 2 && ['users', 'admins', 'audit'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
+  const commentDetail = section.length === 2 && section[0] === 'comments' && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
   const notificationDetail = section.length === 2 && section[0] === 'notifications' && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
   const podcastDetail = section.length===3 && section[0]==='podcasts' && ['detail','edit'].includes(section[1]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[2]);
   const validPodcastSection = podcastDetail || section[0] === 'podcasts' && (section.length === 1 || (section.length === 2 && ['upload','queue','all','mine'].includes(section[1])));
-  if ((!validAccountDetail && !validPodcastSection && !notificationDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit', 'podcasts', 'notifications', 'comments'].includes(section[0]))) notFound();
+  if ((!validAccountDetail && !validPodcastSection && !notificationDetail && !commentDetail && section.length > 1) || (section.length && !['users', 'admins', 'candidates', 'audit', 'podcasts', 'notifications', 'comments'].includes(section[0]))) notFound();
   const tab = (section[0] ?? 'users') as 'users' | 'admins' | 'candidates' | 'audit' | 'podcasts' | 'notifications' | 'comments';
   const origin = new URL(process.env.BACKEND_INTERNAL_URL || 'http://127.0.0.1:4000');
   if (!['http:', 'https:'].includes(origin.protocol) || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash) throw new Error('Invalid backend origin');
@@ -47,5 +48,5 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
     const allowed = (tab === 'comments' && staffPermissions.includes('comments:podcasts:review')) || tab === 'notifications' || (tab === 'podcasts' && (podcastDetail ? (podcastEdit || ['podcasts:update','podcasts:approve','podcasts:edit-others'].some(p=>staffPermissions.includes(p))) : (section[1]==='mine' || staffPermissions.includes(podcastGrant) || (section[1]!=='queue' && section[1]!=='upload' && staffPermissions.includes('podcasts:edit-others'))))) || (tab === 'users' && (!section.length || staffPermissions.includes('users:read'))) || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
     if (!allowed) return <AdminGate status={403} />;
   }
-  return <AdminWorkspace tab={tab} notificationId={notificationDetail ? section[1] : undefined} userId={validAccountDetail ? section[1] : undefined} podcastId={podcastDetail ? section[2] : undefined} podcastEdit={podcastDetail && section[1] === 'edit'} podcastSection={tab === 'podcasts' ? (podcastDetail ? 'all' : (section[1] ?? 'all')) as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;
+  return <AdminWorkspace tab={tab} commentId={commentDetail ? section[1] : undefined} notificationId={notificationDetail ? section[1] : undefined} userId={validAccountDetail ? section[1] : undefined} podcastId={podcastDetail ? section[2] : undefined} podcastEdit={podcastDetail && section[1] === 'edit'} podcastSection={tab === 'podcasts' ? (podcastDetail ? 'all' : (section[1] ?? 'all')) as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;
 }

@@ -8,9 +8,10 @@ import '@/components/ui/card-media/card-media.css';
 
 export type Podcast={id:string;title:string;authorName:string;episodeNumber:number};
 
-export function PodcastCard({item,fa}:{item:Podcast;fa:boolean}) {
+export function PodcastCard({item,fa,fullLink=false}:{item:Podcast;fa:boolean;fullLink?:boolean}) {
  const [duration,setDuration]=useState<number|null>(null);
- return <article className="latest-podcasts__card card-media-owner">
+ return <article className={`latest-podcasts__card card-media-owner${fullLink?' latest-podcasts__card--full-link':''}`}>
+  {fullLink&&<Link className="latest-podcasts__row-link" href={podcastHref(item.id)} aria-label={fa?`مشاهده پادکست ${item.title}`:`View podcast ${item.title}`} />}
   <Link href={podcastHref(item.id)} className="latest-podcasts__media card-media" aria-label={fa?`جزئیات ${item.title}`:`Details of ${item.title}`}>
    {/* Public media always resolves the published revision. */}
    {/* eslint-disable-next-line @next/next/no-img-element */}

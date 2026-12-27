@@ -6,3 +6,8 @@
 /* Keep row identity at the reading-direction start and actions at the opposite edge. */
 .comments-admin .users-identity { order:-1; flex:1 1 0; justify-content:flex-start; }
 @media(max-width:900px) { .comments-admin .users-identity { flex:initial; width:100%; } }
+.comment-detail__head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
+.comment-detail__head h1 { margin:0; font-size:19px; }
+.comment-detail__body { margin-top:22px; padding:16px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--text) 3%,var(--page-bg)); }
+.comment-detail__body h2,.comment-detail__podcast h2 { margin:0 0 14px; font-size:15px; }
+.comment-detail__body p { margin:0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
