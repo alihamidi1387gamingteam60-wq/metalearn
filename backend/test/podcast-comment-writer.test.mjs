@@ -11,7 +11,7 @@ test('session and published podcast are locked; recorder is derived on server an
 });
 test('rejects forged fields, empty bodies, revoked sessions, unpublished targets and unavailable replies',async()=>{
  const invalidTarget=fixture();await assert.rejects(invalidTarget.write(actor,'bad',{body:'text'}),{code:'INVALID'});assert.deepEqual(invalidTarget.calls,[]);
- for(const input of [{body:' '},{body:'x',status:'approved'},{body:'x',authorId:actor.userId},{body:'x',parentId:'bad'},{body:'x'.repeat(5001)}]){const f=fixture();await assert.rejects(f.write(actor,podcast,input),{code:'INVALID'});assert.deepEqual(f.calls,[])}
+ for(const input of [{body:' '},{body:'x',status:'approved'},{body:'x',authorId:actor.userId},{body:'x',parentId:'bad'},{body:'x'.repeat(1001)}]){const f=fixture();await assert.rejects(f.write(actor,podcast,input),{code:'INVALID'});assert.deepEqual(f.calls,[])}
  for(const [opts,code] of [[{validSession:false},'UNAUTHORIZED'],[{published:false},'NOT_FOUND'],[{parentExists:false},'PARENT_UNAVAILABLE']]){const f=fixture(opts);await assert.rejects(f.write(actor,podcast,{body:'text',parentId:parent}),{code});assert.ok(f.calls.includes('rollback'));assert.ok(!f.calls.some(x=>Array.isArray(x)&&x[0].startsWith('INSERT')))}
 });
 test('unknown commit result is reported as uncertain and never retried',async()=>{const f=fixture({failCommit:true});await assert.rejects(f.write(actor,podcast,{body:'text'}),{code:'UNCERTAIN'});assert.equal(f.calls.filter(x=>Array.isArray(x)&&x[0].startsWith('INSERT')).length,1);assert.ok(!f.calls.includes('rollback'));});

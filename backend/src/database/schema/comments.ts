@@ -16,9 +16,6 @@ export const comments=mysqlTable('comments',{
  authorId:char('author_id',{length:36}).notNull().references(()=>users.id),
  body:text('body').notNull(),
  status:mysqlEnum('status',['pending','approved','rejected']).notNull().default('pending'),
- reviewedBy:char('reviewed_by',{length:36}).references(()=>users.id,{onDelete:'set null'}),
- reviewedAt:datetime('reviewed_at',{fsp:3}),
- rejectionReason:text('rejection_reason'),
  createdAt:datetime('created_at',{fsp:3}).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
  updatedAt:datetime('updated_at',{fsp:3}).notNull().default(sql`CURRENT_TIMESTAMP(3)`)
 },t=>[
@@ -34,7 +31,6 @@ export const comments=mysqlTable('comments',{
  index('comments_status_created_idx').on(t.status,t.createdAt,t.id),
  index('comments_parent_podcast_created_idx').on(t.parentId,t.podcastId,t.createdAt,t.id),
  index('comments_author_idx').on(t.authorId,t.id),
- index('comments_reviewer_idx').on(t.reviewedBy),
  check('comments_target_check',sql`(${t.podcastId} IS NOT NULL) + (${t.articleId} IS NOT NULL) + (${t.courseId} IS NOT NULL) = 1`),
  check('comments_future_targets_disabled_check',sql`${t.articleId} IS NULL AND ${t.courseId} IS NULL`),
  check('comments_parent_not_self_check',sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
