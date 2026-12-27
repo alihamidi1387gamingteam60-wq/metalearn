@@ -18,3 +18,11 @@
 .comment-thread__replies { display:grid; gap:12px; margin:20px clamp(4px,1.2vw,12px) 0; }
 .comment-thread__card[data-reply=true] { padding:clamp(14px,2vw,20px); background:color-mix(in srgb,var(--text) 6%,var(--page-bg)); }
 @media(max-width:480px) { .comment-thread__card { padding:14px; }.comment-thread__avatar { width:40px; height:40px; } }
+
+.comment-thread__actions { display:flex; flex:none; gap:8px; }
+.comment-thread__pin { display:grid; place-items:center; flex:none; width:40px; height:40px; border:1px solid var(--line); border-radius:11px; color:var(--accent); background:color-mix(in srgb,var(--accent) 7%,var(--page-bg)); cursor:pointer; }
+.comment-thread__pin[aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 20%,var(--page-bg)); }
+.comment-thread__pin:disabled { opacity:.5; cursor:not-allowed; }
+.comment-thread__pin:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.comment-thread__pin svg,.comment-thread__pinned svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.comment-thread__pinned { display:inline-flex; align-items:center; gap:5px; color:var(--accent); font-size:12px; }

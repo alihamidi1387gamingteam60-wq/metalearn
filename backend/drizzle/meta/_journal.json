@@ -162,6 +162,13 @@
       "when": 1798356744066,
       "tag": "0022_puzzling_shockwave",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1798368527677,
+      "tag": "0023_minor_gwen_stacy",
+      "breakpoints": true
     }
   ]
 }

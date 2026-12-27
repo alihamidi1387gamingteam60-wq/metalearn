@@ -5,8 +5,8 @@ test('public reader rejects a hidden or cyclic ancestor and never returns its ch
  for(const cycle of [false,true]){let reads=0;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.startsWith('SELECT parent_id')){reads++;if(args[0]===parent)return [[{parentId:grand}]];return cycle?[[{parentId:parent}]]:[[]]}throw Error('private children must not be queried')}};const read=createPodcastCommentReader({async getConnection(){return conn}});await assert.rejects(read(podcast,parent,null),{code:'NOT_FOUND'});assert.equal(reads,2)}
 });
 test('public reply indicator considers approved children only on the same podcast',async()=>{
- const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.includes('FROM comments c JOIN users u')){assert.match(sql,/child\.parent_id=c\.id AND child\.podcast_id=c\.podcast_id AND child\.status='approved'/);return [[{id:parent,parentId:null,body:'text',createdAt:new Date(),authorName:'User',avatarId:null,hasPhoto:1,photoKey:'must-not-leak',highlighted:0,hasReplies:1}]]}throw Error(sql)}};
- const result=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null);assert.equal(result.items[0].hasReplies,true);assert.equal(result.items[0].hasPhoto,true);assert.equal('photoKey' in result.items[0],false);
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.includes('FROM comments c JOIN users u')){assert.match(sql,/child\.parent_id=c\.id AND child\.podcast_id=c\.podcast_id AND child\.status='approved'/);return [[{id:parent,parentId:null,body:'text',createdAt:new Date(),authorName:'User',avatarId:null,hasPhoto:1,photoKey:'must-not-leak',highlighted:0,pinned:1,hasReplies:1}]]}throw Error(sql)}};
+ const result=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null);assert.equal(result.items[0].hasReplies,true);assert.equal(result.items[0].pinned,true);assert.equal(result.items[0].hasPhoto,true);assert.equal('photoKey' in result.items[0],false);
 });
 
 test('public comment photo lookup rejects hidden comments and hidden ancestors without exposing keys',async()=>{
@@ -31,7 +31,16 @@ test('root pages stay newest first while reply pages use chronological keyset or
   if(sql.includes('FROM comments c JOIN users u')){seen.push({sql,args});return [[]]}throw Error(sql);
  }};const read=createPodcastCommentReader({async getConnection(){return conn}});
  await read(podcast,null,grand);await read(podcast,parent,grand);
- assert.match(seen[0].sql,/c.created_at<\? OR \(c.created_at=\? AND c.id<\?\)/);assert.match(seen[0].sql,/ORDER BY c.created_at DESC,c.id DESC/);
+ assert.match(seen[0].sql,/c.created_at<\? OR \(c.created_at=\? AND c.id<\?\)/);assert.match(seen[0].sql,/ORDER BY \(pin.comment_id IS NOT NULL\) DESC,c.created_at DESC,c.id DESC/);
  assert.match(seen[1].sql,/c.created_at>\? OR \(c.created_at=\? AND c.id>\?\)/);assert.match(seen[1].sql,/ORDER BY c.created_at ASC,c.id ASC/);
  assert.equal(seen[1].args.at(-1),grand);
+});
+
+
+test('root cursor retains pinned group as part of the keyset',async()=>{
+ let queryArgs;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+  if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];
+  if(sql.startsWith('SELECT DATE_FORMAT'))return [[{created:'2026-01-01 00:00:00.000000',pinned:1}]];
+  if(sql.includes('FROM comments c JOIN users u')){queryArgs=args;return [[]]}throw Error(sql);
+ }};await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,grand);assert.deepEqual(queryArgs,[podcast,null,'2026-01-01 00:00:00.000000',1,1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000',grand]);
 });

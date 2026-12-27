@@ -1,5 +1,5 @@
 'use client';
-import {useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {useAuthUI} from '@/features/auth/auth-ui-context';
 import {showToast} from '@/components/ui/toast/toast';
 import './comments-section.css';
@@ -12,7 +12,11 @@ type Props={fa:boolean;firstMessage:string;podcastId?:string};
 export function CommentsSection({fa,firstMessage,podcastId}:Props) {
  const id=useId(),titleId=`${id}-title`,statusId=`${id}-status`,formId=`${id}-form`,hintId=`${id}-hint`,inputId=`${id}-input`;
  const [open,setOpen]=useState(false),[body,setBody]=useState(''),[parentId,setParentId]=useState<string|null>(null),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[revision,setRevision]=useState(0);const createRef=useRef<HTMLButtonElement>(null),sending=useRef(false);
- const {isSignedIn,sessionStatus}=useAuthUI();
+ const {isSignedIn,sessionStatus,profile}=useAuthUI();
+ const [pinAccess,setPinAccess]=useState<string|null>(null),[pinBusy,setPinBusy]=useState(false);const pinLock=useRef(false);
+ const accessKey=podcastId&&profile?.userId?`${podcastId}:${profile.userId}`:null,canPin=!!accessKey&&isSignedIn&&sessionStatus==='ready'&&pinAccess===accessKey;
+ useEffect(()=>{const abort=new AbortController();if(!podcastId||!accessKey||!isSignedIn||sessionStatus!=='ready')return()=>abort.abort();void fetch(`/api/v1/comments/${encodeURIComponent(podcastId)}/pin-access`,{credentials:'same-origin',cache:'no-store',signal:abort.signal}).then(async response=>response.ok?(await response.json())?.data?.canPin===true:false).then(allowed=>{if(!abort.signal.aborted)setPinAccess(allowed?accessKey:null)}).catch(()=>{});return()=>abort.abort()},[podcastId,isSignedIn,sessionStatus,accessKey]);
+ const pin=async(id:string,pinned:boolean)=>{if(!podcastId||!canPin||pinLock.current)return;pinLock.current=true;setPinBusy(true);try{const csrf=await fetch('/api/v1/comments/csrf',{credentials:'same-origin',cache:'no-store'});if(!csrf.ok)throw Error();const token=(await csrf.json())?.data?.csrfToken;if(typeof token!=='string'||! /^[A-Za-z0-9_-]{43}$/.test(token))throw Error();const response=await fetch(`/api/v1/comments/${encodeURIComponent(podcastId)}/${encodeURIComponent(id)}/pin`,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({pinned})});if(!response.ok)throw Error();showToast(pinned?{fa:'دیدگاه پین شد.',en:'Comment pinned.'}:{fa:'پین دیدگاه برداشته شد.',en:'Comment unpinned.'},'success');setRevision(n=>n+1)}catch{showToast({fa:'نتیجه مشخص نیست؛ پیش از تلاش دوباره وضعیت پین را بررسی کن.',en:'The result is unknown; check the pin before trying again.'},'error');setRevision(n=>n+1)}finally{pinLock.current=false;setPinBusy(false)}};
  const formOpen=open&&isSignedIn&&sessionStatus==='ready';
  const begin=()=>{
   if(busy)return;
@@ -37,6 +41,6 @@ export function CommentsSection({fa,firstMessage,podcastId}:Props) {
    <div className="comments-section__actions"><button type="submit" className="comments-section__submit" disabled={!podcastId||busy||!body.trim()} aria-describedby={podcastId?hintId:statusId}>{fa?'ارسال':'Send'}</button><button type="button" className="comments-section__cancel" disabled={busy} onClick={cancel}>{fa?'لغو':'Cancel'}</button></div>
   </form>}
   {confirm&&formOpen&&<CommentConfirm fa={fa} busy={busy} onCancel={()=>{if(!busy)setConfirm(false)}} onConfirm={()=>void submit()}/>}
-  {podcastId?<CommentList key={revision} podcastId={podcastId} firstMessage={firstMessage} fa={fa} onReply={reply} revision={revision}/>:<div className="comments-section__empty"><div className="comments-section__empty-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M12 12.5h24v17H22l-7 5v-5h-3v-17Z"/><path d="M18 19h12M18 24h8"/><circle cx="36" cy="35" r="6"/><path d="M36 32v6m-3-3h6"/></svg></div><strong>{firstMessage}</strong><p id={statusId}>{fa?'ثبت و نمایش دیدگاه‌ها هنوز فعال نشده است.':'Comments are not available yet.'}</p></div>}
+  {podcastId?<CommentList key={revision} podcastId={podcastId} firstMessage={firstMessage} fa={fa} onReply={reply} revision={revision} onPin={canPin?pin:undefined} pinBusy={pinBusy}/>:<div className="comments-section__empty"><div className="comments-section__empty-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M12 12.5h24v17H22l-7 5v-5h-3v-17Z"/><path d="M18 19h12M18 24h8"/><circle cx="36" cy="35" r="6"/><path d="M36 32v6m-3-3h6"/></svg></div><strong>{firstMessage}</strong><p id={statusId}>{fa?'ثبت و نمایش دیدگاه‌ها هنوز فعال نشده است.':'Comments are not available yet.'}</p></div>}
  </section>;
 }

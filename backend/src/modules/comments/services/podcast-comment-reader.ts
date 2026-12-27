@@ -32,16 +32,19 @@ export function createPodcastCommentReader(pool:Pool){
    const [publication]=await conn.execute<RowDataPacket[]>('SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? LOCK IN SHARE MODE',[podcastId]);
    if(!publication.length)throw new CommentReadError('NOT_FOUND');
    await assertPublicAncestors(conn,podcastId,parentId);
-   let created:string|null=null;
-   if(cursor){const [c]=await conn.execute<RowDataPacket[]>("SELECT DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s.%f') AS created FROM comments WHERE id=? AND podcast_id=? AND parent_id <=> ? AND status='approved'",[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created)}
-   // Top-level comments remain newest first; replies are chronological.
+   let created:string|null=null,cursorPinned=0;
+   if(cursor){const [c]=await conn.execute<RowDataPacket[]>(`SELECT DATE_FORMAT(c.created_at,'%Y-%m-%d %H:%i:%s.%f') AS created, (pin.comment_id IS NOT NULL) AS pinned FROM comments c LEFT JOIN podcast_comment_pins pin ON pin.podcast_id=c.podcast_id AND pin.comment_id=c.id WHERE c.id=? AND c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved'`,[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created);cursorPinned=Number(c[0].pinned)===1?1:0}
+   // Direct children are chronological; roots are newest first with the pinned root first.
    const comparison=parentId?'>':'<',order=parentId?'ASC':'DESC';
-   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,
+   const cursorFilter=parentId?`(? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))`:`(? IS NULL OR (pin.comment_id IS NOT NULL)<? OR ((pin.comment_id IS NOT NULL)=? AND (c.created_at<? OR (c.created_at=? AND c.id<?))))`;
+   const cursorArgs=parentId?[created,created,created,cursor]:[created,cursorPinned,cursorPinned,created,created,cursor];
+   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,(pin.comment_id IS NOT NULL) AS pinned,
     EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
     FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
-    WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND (? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))
-    ORDER BY c.created_at ${order},c.id ${order} LIMIT 8`,[podcastId,parentId,created,created,created,cursor]);
-   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,hasReplies:Number(r.hasReplies)===1}));
+    LEFT JOIN podcast_comment_pins pin ON pin.podcast_id=c.podcast_id AND pin.comment_id=c.id
+    WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND ${cursorFilter}
+    ORDER BY ${parentId?'':'(pin.comment_id IS NOT NULL) DESC,'}c.created_at ${order},c.id ${order} LIMIT 8`,[podcastId,parentId,...cursorArgs]);
+   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,pinned:Number(r.pinned)===1,hasReplies:Number(r.hasReplies)===1}));
    await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
   }catch(error){await conn.rollback();throw error}}
   finally{conn.release()}

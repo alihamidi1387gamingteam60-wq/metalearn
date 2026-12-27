@@ -36,3 +36,11 @@ export const comments=mysqlTable('comments',{
  check('comments_parent_not_self_check',sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
  check('comments_body_length_check',sql`CHAR_LENGTH(TRIM(${t.body})) BETWEEN 1 AND 5000`)
 ]);
+
+/** At most one root comment can be pinned per podcast. Deleting it removes the pin. */
+export const podcastCommentPins=mysqlTable('podcast_comment_pins',{
+ podcastId:char('podcast_id',{length:36}).primaryKey().references(()=>podcasts.id,{onDelete:'cascade'}),
+ commentId:char('comment_id',{length:36}).notNull()
+},t=>[
+ foreignKey({name:'podcast_comment_pins_comment_fk',columns:[t.commentId,t.podcastId],foreignColumns:[comments.id,comments.podcastId]}).onDelete('cascade')
+]);
