@@ -16,3 +16,5 @@
 .comment-detail__parent h2 { margin:0 0 10px; font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
 .comment-detail__parent p { margin:8px 0 0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
 .comment-detail__review { display:flex; direction:ltr; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
+
+.comment-review-confirm > p { margin:0 0 20px; }

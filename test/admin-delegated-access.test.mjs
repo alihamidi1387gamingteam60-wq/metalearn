@@ -26,7 +26,7 @@ test('server gate grants independent read-only staff pages and still blocks appo
   });
   try {
     globalThis.fetch=async url=>String(url).includes('/catalog')?new Response('',{status:403}):Response.json({data:{roles:['user','admin'],adminPermissions:permissions}});
-    const page=async (...section)=>adminPageModule.default({params:Promise.resolve({section})});
+    const page=async (...section)=>adminPageModule.default({params:Promise.resolve({section}),searchParams:Promise.resolve({})});
     assert.equal((await page('comments')).type,AdminGate);await assert.rejects(page('comments','unexpected'),/not found/);assert.equal((await page('notifications')).type,AdminWorkspace);assert.equal((await page('notifications','44444444-4444-4444-8444-444444444444')).props.notificationId,'44444444-4444-4444-8444-444444444444');await assert.rejects(page('notifications','invalid'),/not found/);
     assert.equal((await page('admins')).type,AdminGate);assert.equal((await page('audit')).type,AdminGate);
     assert.equal((await page()).type,AdminWorkspace);assert.equal((await page('users')).props.status,403);assert.equal((await page('users','44444444-4444-4444-8444-444444444444')).type,AdminGate);

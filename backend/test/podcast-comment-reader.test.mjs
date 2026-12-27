@@ -21,3 +21,17 @@ test('public comment photo lookup rejects hidden comments and hidden ancestors w
   else assert.equal(await publicCommentPhotoKey(pool,podcast,parent),mode==='no-photo'?null:'private-key');
  }
 });
+
+
+test('root pages stay newest first while reply pages use chronological keyset order',async()=>{
+ const seen=[];const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+  if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];
+  if(sql.startsWith('SELECT parent_id'))return [[{parentId:null}]];
+  if(sql.startsWith('SELECT DATE_FORMAT'))return [[{created:'2026-01-01 00:00:00.000000'}]];
+  if(sql.includes('FROM comments c JOIN users u')){seen.push({sql,args});return [[]]}throw Error(sql);
+ }};const read=createPodcastCommentReader({async getConnection(){return conn}});
+ await read(podcast,null,grand);await read(podcast,parent,grand);
+ assert.match(seen[0].sql,/c.created_at<\? OR \(c.created_at=\? AND c.id<\?\)/);assert.match(seen[0].sql,/ORDER BY c.created_at DESC,c.id DESC/);
+ assert.match(seen[1].sql,/c.created_at>\? OR \(c.created_at=\? AND c.id>\?\)/);assert.match(seen[1].sql,/ORDER BY c.created_at ASC,c.id ASC/);
+ assert.equal(seen[1].args.at(-1),grand);
+});

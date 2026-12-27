@@ -7,8 +7,9 @@ import { AdminGate } from '@/features/administration/AdminGate';
 export const metadata: Metadata = { title: 'پنل مدیریت | MetaLearn', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage({ params }: { params: Promise<{ section?: string[] }> }) {
+export default async function AdminPage({ params, searchParams }: { params: Promise<{ section?: string[] }>; searchParams: Promise<{ status?: string | string[] }> }) {
   const { section = [] } = await params;
+  const commentStatus = (await searchParams).status === 'pending' ? 'pending' : 'approved';
   const validAccountDetail = section.length === 2 && ['users', 'admins', 'audit'].includes(section[0]) && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
   const commentDetail = section.length === 2 && section[0] === 'comments' && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
   const notificationDetail = section.length === 2 && section[0] === 'notifications' && /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(section[1]);
@@ -48,5 +49,5 @@ export default async function AdminPage({ params }: { params: Promise<{ section?
     const allowed = (tab === 'comments' && staffPermissions.includes('comments:podcasts:review')) || tab === 'notifications' || (tab === 'podcasts' && (podcastDetail ? (podcastEdit || ['podcasts:update','podcasts:approve','podcasts:edit-others'].some(p=>staffPermissions.includes(p))) : (section[1]==='mine' || staffPermissions.includes(podcastGrant) || (section[1]!=='queue' && section[1]!=='upload' && staffPermissions.includes('podcasts:edit-others'))))) || (tab === 'users' && (!section.length || staffPermissions.includes('users:read'))) || (tab === 'admins' && staffPermissions.includes('admins:read')) || (tab === 'audit' && staffPermissions.includes('access-audit:read'));
     if (!allowed) return <AdminGate status={403} />;
   }
-  return <AdminWorkspace tab={tab} commentId={commentDetail ? section[1] : undefined} notificationId={notificationDetail ? section[1] : undefined} userId={validAccountDetail ? section[1] : undefined} podcastId={podcastDetail ? section[2] : undefined} podcastEdit={podcastDetail && section[1] === 'edit'} podcastSection={tab === 'podcasts' ? (podcastDetail ? 'all' : (section[1] ?? 'all')) as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;
+  return <AdminWorkspace commentStatus={commentStatus} tab={tab} commentId={commentDetail ? section[1] : undefined} notificationId={notificationDetail ? section[1] : undefined} userId={validAccountDetail ? section[1] : undefined} podcastId={podcastDetail ? section[2] : undefined} podcastEdit={podcastDetail && section[1] === 'edit'} podcastSection={tab === 'podcasts' ? (podcastDetail ? 'all' : (section[1] ?? 'all')) as 'mine'|'upload'|'queue'|'all' : undefined} staffPermissions={staffPermissions ?? undefined} />;
 }
