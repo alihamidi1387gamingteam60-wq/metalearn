@@ -128,7 +128,7 @@ test('staff roster and audit transaction recheck grants, active session and priv
 
 test('retired podcast grants do not grant new access or block an existing admin', async()=>{
   const {createAccessManagement}=await import('../dist/modules/authorization/services/access-management.js');
-  const pool={async execute(){return [[{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'podcasts:update'}]]}};
+  const pool={async execute(){return [[{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'comments:podcasts:review'},{permission:'podcasts:update'}]]}};
   assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),['podcasts:update']);
   pool.execute=async()=>[[{permission:'unexpected:permission'}]];
   await assert.rejects(createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}));
@@ -158,4 +158,10 @@ test('newly delegated permissions produce one atomic private notification for th
  db.setFailAudit(true);await assert.rejects(access.update(actor,target,update.version,[...update.permissions,'podcasts:approve'],false,null),/audit unavailable/);assert.deepEqual(db.state,before);db.setFailAudit(false);
  update=await access.update(actor,target,update.version,[...update.permissions,'podcasts:approve'],false,null);assert.equal(db.state.notifications.length,2);assert.equal(db.state.recipients.length,2);contents=JSON.parse(db.state.notifications[1].message.slice(prefix.length));assert.match(contents.body,/podcasts:approve/);assert.doesNotMatch(contents.body,/notifications:delete/);
  const final=db.state;await assert.rejects(access.update(actor,target,initial.version,['podcasts:delete'],false,null),{code:'CONFLICT'});db.setOwnerActive(false);await assert.rejects(access.update(actor,target,update.version,['podcasts:delete'],false,null),{code:'UNAUTHORIZED'});assert.deepEqual(db.state.notifications,final.notifications);
+});
+
+
+test('retired comment grant is excluded from catalog and effective grants without granting podcast access',async()=>{
+ const {ADMIN_PERMISSIONS,normalizeAdminPermissions}=await import('../dist/modules/authorization/policies/catalog.js');assert.ok(!ADMIN_PERMISSIONS.includes('comments:podcasts:review'));assert.ok(ADMIN_PERMISSIONS.includes('podcasts:update'));assert.equal(normalizeAdminPermissions(['comments:podcasts:review']),null);
+ const pool={async execute(){return [[{permission:'comments:podcasts:review'}]]}};assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),[]);
 });

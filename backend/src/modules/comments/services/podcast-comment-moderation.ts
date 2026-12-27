@@ -6,13 +6,13 @@ type Actor={userId:string;sessionId:string};
 export class CommentModerationError extends Error {constructor(readonly code:'INVALID'|'UNAUTHORIZED'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'UNCERTAIN'|'UNAVAILABLE',options?:ErrorOptions){super(code,options)}}
 
 /** The session and authorization are rechecked inside the transaction. Owner or
- * an active admin with the independent podcast-comment review capability only. */
+ * an active admin with podcast management access only. */
 export async function authorizePodcastCommentReviewer(conn:PoolConnection,actor:Actor) {
  const [owner]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
  if(owner.length!==1)throw new CommentModerationError('UNAUTHORIZED');
  const [sessions]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
  if(sessions.length!==1)throw new CommentModerationError('UNAUTHORIZED');
- const [grants]=await conn.execute<RowDataPacket[]>(`SELECT 1 FROM platform_owner WHERE singleton=1 AND user_id=? UNION ALL SELECT 1 FROM user_role_assignments r JOIN admin_permission_grants g ON g.user_id=r.user_id AND g.permission='comments:podcasts:review' WHERE r.user_id=? AND r.role_id='admin' LIMIT 1`,[actor.userId,actor.userId]);
+ const [grants]=await conn.execute<RowDataPacket[]>(`SELECT 1 FROM platform_owner WHERE singleton=1 AND user_id=? UNION ALL SELECT 1 FROM user_role_assignments r JOIN admin_permission_grants g ON g.user_id=r.user_id AND g.permission='podcasts:update' WHERE r.user_id=? AND r.role_id='admin' LIMIT 1`,[actor.userId,actor.userId]);
  if(!grants.length)throw new CommentModerationError('FORBIDDEN');
 }
 export function createPodcastCommentModeration(pool:Pool) {

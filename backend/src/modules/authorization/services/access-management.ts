@@ -27,6 +27,11 @@ export interface AccessManagement {
 }
 interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; cursor_created:string; }
 interface Grant extends RowDataPacket { permission: string; }
+// Retired grants are ignored when reading existing data; they never grant new access.
+const retiredPermissions=new Set(['podcasts:read','podcasts:all:read','comments:podcasts:review']);
+function currentPermissions(rows:Grant[]):AdminPermission[]|null {
+  return normalizeAdminPermissions(rows.map(row=>row.permission).filter(permission=>!retiredPermissions.has(permission)));
+}
 interface IdRow extends RowDataPacket { id: string; }
 interface OwnerRow extends IdRow { senderName:string; }
 
@@ -63,7 +68,7 @@ async function audit(conn: PoolConnection, actor: Actor, target: string, action:
 }
 async function readGrants(conn: PoolConnection, target: string): Promise<AdminPermission[]> {
   const [rows] = await conn.execute<Grant[]>('SELECT permission FROM admin_permission_grants WHERE user_id=? ORDER BY permission', [target]);
-  const normalized = normalizeAdminPermissions(rows.map(r => r.permission).filter(p => p !== 'podcasts:read' && p !== 'podcasts:all:read'));
+  const normalized = currentPermissions(rows);
   if (!normalized) throw new Error('Unknown persisted admin permission; access change blocked.');
   return normalized;
 }
@@ -74,7 +79,7 @@ async function listAdmins(conn:PoolConnection,limit:number,after:string|null,sta
   const args:(string|number)[]=staffId?[staffId]:[];
   if(cursor)args.push(cursor.createdAt,cursor.createdAt,cursor.id);
   args.push(limit+1);
-  const [rows]=await conn.query<Row[]>(`SELECT u.id, u.display_name, DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s.%f') AS cursor_created${staffId?'':', (SELECT COUNT(*) FROM admin_permission_grants g WHERE g.user_id=u.id) AS permission_count'} FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE ${where} ${cursor?'AND (a.created_at < ? OR (a.created_at = ? AND u.id < ?))':''} ORDER BY a.created_at DESC, u.id DESC LIMIT ?`,args);
+  const [rows]=await conn.query<Row[]>(`SELECT u.id, u.display_name, DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s.%f') AS cursor_created${staffId?'':", (SELECT COUNT(*) FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission NOT IN ('podcasts:read','podcasts:all:read','comments:podcasts:review')) AS permission_count"} FROM admin_access a JOIN users u ON u.id=a.user_id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE ${where} ${cursor?'AND (a.created_at < ? OR (a.created_at = ? AND u.id < ?))':''} ORDER BY a.created_at DESC, u.id DESC LIMIT ?`,args);
   const page=rows.slice(0,limit),last=page.at(-1);
   return {rows:page,nextCursor:rows.length>limit&&last?`${last.cursor_created}~${last.id}`:null};
 }
@@ -82,7 +87,7 @@ export function createAccessManagement(pool: Pool): AccessManagement {
   return {
     async effective(actor) {
       const [rows] = await pool.execute<Grant[]>("SELECT g.permission FROM admin_permission_grants g JOIN user_role_assignments r ON r.user_id=g.user_id AND r.role_id='admin' JOIN users u ON u.id=g.user_id AND u.account_status='active' JOIN auth_sessions s ON s.user_id=u.id AND s.id=? AND s.status='active' AND s.expires_at>CURRENT_TIMESTAMP(3) WHERE g.user_id=? ORDER BY g.permission", [actor.sessionId, actor.userId]);
-      const permissions = normalizeAdminPermissions(rows.map(row => row.permission).filter(p => p !== 'podcasts:read' && p !== 'podcasts:all:read'));
+      const permissions = currentPermissions(rows);
       if (!permissions) throw new Error('Unknown persisted admin permission.');
       return permissions;
     },
