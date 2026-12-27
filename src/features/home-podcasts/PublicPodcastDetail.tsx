@@ -26,8 +26,8 @@ export function PublicPodcastDetail({id}:{id:string}) {
    <img src={`/api/v1/podcasts/${encodeURIComponent(item.id)}/cover`} alt="" /></div><div><span className="public-podcast__episode">{fa?'اپیزود شماره':'Episode'} {new Intl.NumberFormat(fa?'fa-IR':'en-US').format(item.episodeNumber)}</span><h1 dir="auto">{item.title}</h1>{item.publishedAt&&!Number.isNaN(Date.parse(item.publishedAt))&&<p>{fa?'منتشر شده در':'Published on'} {new Intl.DateTimeFormat(fa?'fa-IR':'en-US',{dateStyle:'long'}).format(new Date(item.publishedAt))}</p>}</div></div>
    <PublicPodcastPlayer id={item.id} title={item.title} />
    <section className="public-podcast__section"><h2>{fa?'درباره این اپیزود':'About this episode'}</h2><p className="public-podcast__description" dir="auto">{item.description||'—'}</p></section>
-   {item.tags.length>0&&<section className="public-podcast__section"><h2>{fa?'موضوعات':'Topics'}</h2><div className="public-podcast__tags">{item.tags.map(tag=><span key={tag} dir="auto">{tag}</span>)}</div></section>}
    <RelatedPodcasts items={item.related} fa={fa} />
+   {item.tags.length>0&&<section className="public-podcast__section"><h2>{fa?'موضوعات':'Topics'}</h2><div className="public-podcast__tags">{item.tags.map(tag=><span key={tag} dir="auto">{tag}</span>)}</div></section>}
   </>}
  </div><div className="public-podcast__sidebar-slot" dir={fa?'rtl':'ltr'}>{state==='ready'&&item&&<PodcastSidebar key={item.id} id={item.id} authorName={item.authorName} authorAvatarId={item.authorAvatarId} authorHasPhoto={item.authorHasPhoto} fa={fa} />}</div></div></main>;
 }
