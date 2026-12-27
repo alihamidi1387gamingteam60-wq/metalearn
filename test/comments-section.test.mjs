@@ -13,7 +13,7 @@ const mocks={'./CommentList':{CommentList:()=>null},'@/features/auth/auth-ui-con
 
 test('shared comment presentation accepts domain copy and truthfully indicates unavailable functionality',()=>{
  const js=ts.transpileModule(readFileSync('src/components/ui/comments/CommentsSection.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:name.endsWith('.css')?{}:require(name),mod,mod.exports);
- for(const [fa,copy] of [[true,'اولین نظر دهنده پادکست باش !'],[false,'Be the first to comment on this article!']]){
+ for(const [fa,copy] of [[true,'اولین نظر دهنده پادکست باش!'],[false,'Be the first to comment on this article!']]){
   const dom=new JSDOM(renderToStaticMarkup(React.createElement(mod.exports.CommentsSection,{fa,firstMessage:copy}))),doc=dom.window.document,section=doc.querySelector('section'),button=doc.querySelector('button');
   assert.equal(section.dir,fa?'rtl':'ltr');assert.equal(doc.getElementById(section.getAttribute('aria-labelledby')).tagName,'H2');assert.equal(button.disabled,false);assert.equal(button.getAttribute('aria-expanded'),'false');assert.match(section.textContent,fa?/هنوز فعال نشده/:/not available yet/);assert.ok(section.textContent.includes(copy));dom.window.close();
  }
@@ -37,4 +37,9 @@ test('signed-in author submits through CSRF-protected endpoint and sees pending 
  globalThis.fetch=async(url,options)=>{calls.push([url,options]);return url==='/api/v1/comments/csrf'?{ok:true,json:async()=>({data:{csrfToken:'a'.repeat(43)}})}:{ok:true,json:async()=>({data:{status:'pending'}})}};
  const js=ts.transpileModule(readFileSync('src/components/ui/comments/CommentsSection.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:name.endsWith('.css')?{}:require(name),mod,mod.exports);const root=createRoot(document.getElementById('root'));
  try{await act(async()=>root.render(React.createElement(mod.exports.CommentsSection,{fa:true,firstMessage:'اولین نظر',podcastId:'11111111-1111-4111-8111-111111111111'})));await act(async()=>document.querySelector('.comments-section__create').click());const input=document.querySelector('textarea');await act(async()=>{input[Object.keys(input).find(key=>key.startsWith('__reactProps$'))].onChange({target:{value:'دیدگاه'}})});assert.equal(document.querySelector('.comments-section__submit').disabled,false);await act(async()=>{document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,0))});assert.equal(calls.length,2);assert.equal(calls[1][1].headers['X-CSRF-Token'],'a'.repeat(43));assert.deepEqual(JSON.parse(calls[1][1].body),{body:'دیدگاه',parentId:null});assert.match(toasts.at(-1)[0].fa,/برای بررسی ارسال شد/);assert.equal(document.querySelector('form'),null)}finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(old))globalThis[key]=old[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
+});
+
+test('empty published podcast comments use a visible discussion icon and no space before punctuation',()=>{
+ const list=readFileSync('src/components/ui/comments/CommentList.tsx','utf8'),detail=readFileSync('src/features/home-podcasts/PublicPodcastDetail.tsx','utf8');
+ assert.match(list,/comments-section__empty-icon[^>]*><svg viewBox="0 0 48 48"/);for(const source of [list,detail]){assert.ok(source.includes('اولین نظر دهنده پادکست باش!'));assert.ok(!source.includes('اولین نظر دهنده پادکست باش !'))}
 });

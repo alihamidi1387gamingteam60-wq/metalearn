@@ -30,5 +30,5 @@ export function PublicPodcastDetail({id}:{id:string}) {
    <RelatedPodcasts items={item.related} fa={fa} />
    {item.tags.length>0&&<section className="public-podcast__section"><h2>{fa?'موضوعات':'Topics'}</h2><div className="public-podcast__tags">{item.tags.map(tag=><span key={tag} dir="auto">{tag}</span>)}</div></section>}
   </>}
- </div>{state==='ready'&&item&&<div className="public-podcast__comments-slot"><CommentsSection key={item.id} podcastId={item.id} fa={fa} firstMessage={fa?'اولین نظر دهنده پادکست باش !':'Be the first to comment on this podcast!'} /></div>}<div className="public-podcast__sidebar-slot" dir={fa?'rtl':'ltr'}>{state==='ready'&&item&&<PodcastSidebar key={item.id} id={item.id} authorName={item.authorName} authorAvatarId={item.authorAvatarId} authorHasPhoto={item.authorHasPhoto} fa={fa} />}</div></div></main>;
+ </div>{state==='ready'&&item&&<div className="public-podcast__comments-slot"><CommentsSection key={item.id} podcastId={item.id} fa={fa} firstMessage={fa?'اولین نظر دهنده پادکست باش!':'Be the first to comment on this podcast!'} /></div>}<div className="public-podcast__sidebar-slot" dir={fa?'rtl':'ltr'}>{state==='ready'&&item&&<PodcastSidebar key={item.id} id={item.id} authorName={item.authorName} authorAvatarId={item.authorAvatarId} authorHasPhoto={item.authorHasPhoto} fa={fa} />}</div></div></main>;
 }
