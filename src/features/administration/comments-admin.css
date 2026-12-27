@@ -15,4 +15,4 @@
 .comment-detail__parent h2 { margin:0 0 10px; font-size:14px; }
 .comment-detail__parent strong { font-size:13px; }
 .comment-detail__parent p { margin:8px 0 0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
-.comment-detail__review { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+.comment-detail__review { display:flex; direction:ltr; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
