@@ -16,8 +16,8 @@ export async function authorizePodcastCommentReviewer(conn:PoolConnection,actor:
  if(!grants.length)throw new CommentModerationError('FORBIDDEN');
 }
 export function createPodcastCommentModeration(pool:Pool) {
- return async (actor:Actor,podcastId:string,commentId:string,action:'approve'|'delete'|'edit',body?:string)=>{
-  if(!uuid.test(podcastId)||!uuid.test(commentId)||!['approve','delete','edit'].includes(action))throw new CommentModerationError('INVALID');
+ return async (actor:Actor,podcastId:string,commentId:string,action:'approve'|'reject'|'delete'|'edit',body?:string)=>{
+  if(!uuid.test(podcastId)||!uuid.test(commentId)||!['approve','reject','delete','edit'].includes(action))throw new CommentModerationError('INVALID');
   if(action==='edit'&&(typeof body!=='string'||!body.trim()||body.length>1000))throw new CommentModerationError('INVALID');
   const conn=await pool.getConnection();let committing=false;
   try {await conn.beginTransaction();try {
@@ -33,6 +33,9 @@ export function createPodcastCommentModeration(pool:Pool) {
     while(parent){if(seen.has(parent)||seen.size>=10)throw new CommentModerationError('CONFLICT');seen.add(parent);const [rows]=await conn.execute<RowDataPacket[]>('SELECT parent_id AS parentId,status FROM comments WHERE id=? AND podcast_id=? FOR UPDATE',[parent,podcastId]);if(!rows.length||rows[0].status!=='approved')throw new CommentModerationError('CONFLICT');parent=rows[0].parentId as string|null}
     const [published]=await conn.execute<RowDataPacket[]>('SELECT podcast_id FROM podcast_publications WHERE podcast_id=?',[podcastId]);if(!published.length)throw new CommentModerationError('CONFLICT');
     await conn.execute("UPDATE comments SET status='approved',updated_at=UTC_TIMESTAMP(3) WHERE id=? AND podcast_id=?",[commentId,podcastId]);
+   } else if(action==='reject'){
+    if(comment.status!=='pending')throw new CommentModerationError('CONFLICT');
+    await deletePodcastCommentTrees(conn,podcastId,undefined,commentId);
    } else if(action==='edit') await conn.execute('UPDATE comments SET body=?,updated_at=UTC_TIMESTAMP(3) WHERE id=? AND podcast_id=?',[body!.trim(),commentId,podcastId]);
    else await deletePodcastCommentTrees(conn,podcastId,undefined,commentId);
    committing=true;await conn.commit();
