@@ -165,3 +165,21 @@ test('retired comment grant is excluded from catalog and effective grants withou
  const {ADMIN_PERMISSIONS,normalizeAdminPermissions}=await import('../dist/modules/authorization/policies/catalog.js');assert.ok(!ADMIN_PERMISSIONS.includes('comments:podcasts:review'));assert.ok(ADMIN_PERMISSIONS.includes('podcasts:update'));assert.equal(normalizeAdminPermissions(['comments:podcasts:review']),null);
  const pool={async execute(){return [[{permission:'comments:podcasts:review'}]]}};assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),[]);
 });
+
+
+test('independent comment moderation is opt-in and legacy grants remain retired',async()=>{
+ const {ADMIN_PERMISSIONS,DEFAULT_ADMIN_PERMISSIONS,normalizeAdminPermissions}=await import('../dist/modules/authorization/policies/catalog.js');
+ assert.ok(ADMIN_PERMISSIONS.includes('comments:podcasts:moderate'));assert.ok(!DEFAULT_ADMIN_PERMISSIONS.includes('comments:podcasts:moderate'));assert.deepEqual(normalizeAdminPermissions(['comments:podcasts:moderate']),['comments:podcasts:moderate']);
+ const pool={async execute(){return [[{permission:'comments:podcasts:review'},{permission:'comments:podcasts:moderate'}]]}};assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),['comments:podcasts:moderate']);
+});
+
+test('owner grants and revokes comment moderation independently with audit',async()=>{
+ const db=fakeDatabase(),access=createAccessManagement(db),initial=await access.appoint(actor,target,null);
+ assert.ok(!initial.permissions.includes('comments:podcasts:moderate'));
+ const added=await access.update(actor,target,initial.version,[...initial.permissions,'comments:podcasts:moderate'],false,null);
+ assert.ok(db.state.grants.includes('comments:podcasts:moderate'));assert.ok(!db.state.grants.includes('podcasts:update'));
+ assert.ok(JSON.stringify(db.state.audit.at(-1).changes).includes('comments:podcasts:moderate'));
+ await access.update(actor,target,added.version,initial.permissions,false,null);
+ assert.ok(!db.state.grants.includes('comments:podcasts:moderate'));
+ await assert.rejects(access.update({userId:target,sessionId},target,added.version,['comments:podcasts:moderate'],false,null),{code:'UNAUTHORIZED'});
+});

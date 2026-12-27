@@ -390,3 +390,7 @@ Podcast creation and edit forms now limit titles to 150 UTF-16 code units (the b
 ### Comment moderation routing and delegated access
 - The administration users router applies its owner-only middleware only to `/admin/users`, so it cannot intercept independently authorized admin domains such as comments. Staff user endpoints keep their own granular permission checks.
 - Comment queue, count, detail and moderation still revalidate the active session and require Owner or an active admin with `podcasts:update`; unrelated grants and the retired comment grant do not confer access. Integration coverage mounts users and comments together to catch routing-order regressions. No database migration is required for this fix.
+
+### بازگشت به مجوز مستقل بررسی دیدگاه
+- مجوز جدید و پیش‌فرض خاموش `comments:podcasts:moderate` جای وابستگی به `podcasts:update` را در کاتالوگ، پنل و همه عملیات خصوصی دیدگاه می‌گیرد. Owner یا ادمین فعال دارای این مجوز به هر دو تب و عملیات مربوط دسترسی دارد؛ مجوزهای پادکست به‌تنهایی کافی نیستند. محافظ مسیر کاربران محدود به همان مسیر باقی مانده تا ۴۰۳ قبلی تکرار نشود.
+- کلید قدیمی بازنشسته `comments:podcasts:review` عمداً احیا یا تبدیل نمی‌شود تا دسترسی ذخیره‌شده غیرفعال ناخواسته دوباره فعال نشود؛ Owner باید مجوز جدید را اعطا کند. خودتأییدی ممنوع، حذف زیرشاخه و سیاست پین بدون تغییرند. migration لازم نیست و اجرا نشده است.
