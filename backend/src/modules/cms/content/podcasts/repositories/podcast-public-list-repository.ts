@@ -30,7 +30,14 @@ export async function findPublicPodcast(pool:Pool,id:string) {
  const [tags]=await pool.execute<RowDataPacket[]>(`SELECT t.name FROM podcast_revision_tags rt
   JOIN podcast_tags t ON t.id=rt.tag_id JOIN podcast_publications pub ON pub.revision_id=rt.revision_id
   WHERE pub.podcast_id=? AND pub.revision_id=? ORDER BY t.name`,[id,row.revisionId]);
- return {id:row.id,title:row.title,description:row.description,authorName:row.authorName,authorAvatarId:typeof row.authorAvatarId==='number'&&Number.isInteger(row.authorAvatarId)&&row.authorAvatarId>=1&&row.authorAvatarId<=8?row.authorAvatarId:null,authorHasPhoto:Number(row.authorHasPhoto)===1,publishedAt:row.publishedAt,episodeNumber:Number(row.episodeNumber),tags:tags.map(tag=>String(tag.name))};
+ const [related]=await pool.execute<RowDataPacket[]>(`SELECT target_pub.podcast_id AS id, target_revision.title, author.display_name AS authorName
+  FROM podcast_related rel
+  JOIN podcast_publications source_pub ON source_pub.podcast_id=rel.podcast_id AND source_pub.revision_id=rel.revision_id
+  JOIN podcast_publications target_pub ON target_pub.podcast_id=rel.related_podcast_id
+  JOIN podcast_revisions target_revision ON target_revision.id=target_pub.revision_id AND target_revision.podcast_id=target_pub.podcast_id
+  JOIN podcasts target ON target.id=target_pub.podcast_id JOIN users author ON author.id=target.author_id
+  WHERE source_pub.podcast_id=? AND source_pub.revision_id=? ORDER BY rel.position LIMIT 4`,[id,row.revisionId]);
+ return {id:row.id,title:row.title,description:row.description,authorName:row.authorName,authorAvatarId:typeof row.authorAvatarId==='number'&&Number.isInteger(row.authorAvatarId)&&row.authorAvatarId>=1&&row.authorAvatarId<=8?row.authorAvatarId:null,authorHasPhoto:Number(row.authorHasPhoto)===1,publishedAt:row.publishedAt,episodeNumber:Number(row.episodeNumber),tags:tags.map(tag=>String(tag.name)),related:related.map(({id,title,authorName})=>({id,title,authorName}))};
 }
 
 interface PublicNeighbors extends RowDataPacket {previousId:string|null;previousTitle:string|null;nextId:string|null;nextTitle:string|null}

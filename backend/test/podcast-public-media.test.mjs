@@ -70,3 +70,15 @@ test('application wires the existing avatar reader to public podcast photo only'
  const authorization=createAuthorization(async()=>null,false),server=createApp([],{podcastPublicMediaPool:pool,avatarPhotos:photos,authorization,logSink:()=>{}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  try{const response=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/podcasts/${id}/author-photo`);assert.equal(response.status,200);assert.equal(await response.text(),'image')}finally{await new Promise(r=>server.close(r))}
 });
+
+test('social cover produces bounded JPEG only from the published cover',async()=>{
+ const sharp=(await import('sharp')).default,dir=await mkdtemp(join(tmpdir(),'podcast-social-'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'covers',`${cover}.webp`),await sharp({create:{width:80,height:80,channels:3,background:'#00aacc'}}).webp().toBuffer());
+ let published=true,queries=0;const pool={async execute(sql,args){queries++;assert.match(sql,/FROM podcast_publications p/);assert.match(sql,/r\.id=p\.revision_id AND r\.podcast_id=p\.podcast_id/);assert.doesNotMatch(sql,/working/);assert.deepEqual(args,[id]);return [published?[{coverKey:cover}]:[]]}};
+ const app=express();app.use('/podcasts',createPodcastPublicMediaRoutes(pool,dir));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const url=`http://127.0.0.1:${server.address().port}/podcasts/${id}/social-cover`;
+ try{let r=await fetch(url);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/jpeg');assert.equal(r.headers.get('cache-control'),'no-store');const image=Buffer.from(await r.arrayBuffer()),meta=await sharp(image).metadata();assert.equal(meta.format,'jpeg');assert.equal(meta.width,1200);assert.equal(meta.height,630);published=false;assert.equal((await fetch(url)).status,404);const before=queries;assert.equal((await fetch(`http://127.0.0.1:${server.address().port}/podcasts/bad/social-cover`)).status,404);assert.equal(queries,before);published=true;await rm(join(dir,'covers',`${cover}.webp`));await symlink('/etc/passwd',join(dir,'covers',`${cover}.webp`));assert.equal((await fetch(url)).status,404)}finally{await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+});
+
+test('social cover transforms have a per-process concurrency ceiling',async()=>{
+ let entered=0,release;const blocked=new Promise(r=>release=r),pool={async execute(){entered++;await blocked;return [[]]}};const app=express();app.use('/podcasts',createPodcastPublicMediaRoutes(pool));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const url=`http://127.0.0.1:${server.address().port}/podcasts/${id}/social-cover`;
+ try{const a=fetch(url),b=fetch(url);while(entered<2)await new Promise(r=>setTimeout(r,5));const busy=await fetch(url);assert.equal(busy.status,503);assert.equal((await busy.json()).error.code,'BUSY');release();assert.equal((await a).status,404);assert.equal((await b).status,404);assert.equal((await fetch(url)).status,404)}finally{release();await new Promise(r=>server.close(r))}
+});

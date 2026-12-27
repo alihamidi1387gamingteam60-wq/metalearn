@@ -4,10 +4,12 @@ import {open,type FileHandle} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {Router,type Request,type Response,type NextFunction} from 'express';
+import sharp from 'sharp';
 import type {Pool,RowDataPacket} from 'mysql2/promise';
 import type {AvatarPhotos} from '../../../../auth/services/avatar-photo.js';
 import {DEFAULT_PODCAST_MEDIA_DIR} from '../services/podcast-media-storage.js';
 
+let activeSocialCovers=0;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export interface PublishedMedia extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
 /** Public media resolves exclusively through the current published revision, never a working copy. */
@@ -22,6 +24,24 @@ export function createPodcastPublicMediaRoutes(pool:Pool,directory=DEFAULT_PODCA
     const key=rows[0]?.photoKey;if(typeof key!=='string')return res.sendStatus(404);
     const image=await photos.read(key);if(!image)return res.sendStatus(404);
     res.set({'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'});return res.send(image);
+  });
+  // JPEG supports social crawlers which do not accept the stored WebP cover.
+  // Limit concurrent transforms per process; never expose an arbitrary file key.
+  router.get('/:id/social-cover',async(req,res,next)=>{
+    res.set('Cache-Control','no-store');const id=String(req.params.id);
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return res.sendStatus(404);
+    if(activeSocialCovers>=2)return res.status(503).json({error:{code:'BUSY',message:'Please try again later.'}});
+    activeSocialCovers++;let file:FileHandle|undefined;
+    try{
+      const [rows]=await pool.execute<PublishedMedia[]>(`SELECT r.cover_key AS coverKey FROM podcast_publications p
+        JOIN podcast_revisions r ON r.id=p.revision_id AND r.podcast_id=p.podcast_id WHERE p.podcast_id=?`,[id]);
+      const key=rows[0]?.coverKey;if(!key||!uuid.test(key))return res.sendStatus(404);
+      try{file=await open(join(directory,'covers',`${key}.webp`),constants.O_RDONLY|constants.O_NOFOLLOW)}catch(error){if(['ENOENT','ELOOP'].includes((error as NodeJS.ErrnoException).code??''))return res.sendStatus(404);throw error}
+      const info=await file.stat();if(!info.isFile()||info.size<1||info.size>10*1024*1024)return res.sendStatus(404);
+      const bytes=await file.readFile();if(res.destroyed)return;if(bytes.length!==info.size)return res.sendStatus(404);
+      const image=await sharp(bytes,{limitInputPixels:20_000_000,animated:false,failOn:'warning'}).resize(1200,630,{fit:'cover'}).jpeg({quality:82}).toBuffer();
+      if(res.destroyed)return;res.set({'Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff'});return res.send(image);
+    }catch(error){if(res.destroyed)return;return next(error)}finally{if(file)await file.close().catch(()=>{});activeSocialCovers--}
   });
   router.get('/:id/:kind',async(req,res,next)=>{
     res.set('Cache-Control','no-store');

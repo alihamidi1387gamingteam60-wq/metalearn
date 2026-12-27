@@ -3,9 +3,10 @@ import {useEffect,useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {PublicPodcastPlayer} from '@/features/persistent-podcast/PublicPodcastPlayer';
 import {PodcastSidebar} from './PodcastSidebar';
+import {RelatedPodcasts} from './RelatedPodcasts';
 import './public-podcast-detail.css';
 
-type Detail={id:string;title:string;description:string|null;authorName:string;authorAvatarId:number|null;authorHasPhoto:boolean;episodeNumber:number;publishedAt:string;tags:string[]};
+type Detail={id:string;title:string;description:string|null;authorName:string;authorAvatarId:number|null;authorHasPhoto:boolean;episodeNumber:number;publishedAt:string;tags:string[];related:{id:string;title:string;authorName:string}[]};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function PublicPodcastDetail({id}:{id:string}) {
  const {language}=useLocale(),fa=language==='fa';
@@ -13,7 +14,7 @@ export function PublicPodcastDetail({id}:{id:string}) {
  useEffect(()=>{const controller=new AbortController();async function load(){
   setState('loading');if(!uuid.test(id)){setState('missing');return}
   try{const response=await fetch(`/api/v1/podcasts/detail/${encodeURIComponent(id)}`,{credentials:'omit',cache:'no-store',signal:controller.signal});if(response.status===404){setState('missing');return}if(!response.ok)throw Error();const data=(await response.json()).data as Detail;
-   if(!data||data.id.toLowerCase()!==id.toLowerCase()||typeof data.title!=='string'||typeof data.authorName!=='string'||!Number.isSafeInteger(data.episodeNumber)||data.episodeNumber<1||(data.authorAvatarId!==null&&(!Number.isInteger(data.authorAvatarId)||data.authorAvatarId<1||data.authorAvatarId>8))||typeof data.authorHasPhoto!=='boolean'||!Array.isArray(data.tags)||!data.tags.every(tag=>typeof tag==='string'))throw Error();
+   if(!data||data.id.toLowerCase()!==id.toLowerCase()||typeof data.title!=='string'||typeof data.authorName!=='string'||!Number.isSafeInteger(data.episodeNumber)||data.episodeNumber<1||(data.authorAvatarId!==null&&(!Number.isInteger(data.authorAvatarId)||data.authorAvatarId<1||data.authorAvatarId>8))||typeof data.authorHasPhoto!=='boolean'||!Array.isArray(data.tags)||!data.tags.every(tag=>typeof tag==='string')||!Array.isArray(data.related)||data.related.length>4||!data.related.every(entry=>entry&&uuid.test(entry.id)&&typeof entry.title==='string'&&typeof entry.authorName==='string'))throw Error();
    if(!controller.signal.aborted){setItem(data);setState('ready')}
   }catch{if(!controller.signal.aborted)setState('error')}
  }void load();return()=>controller.abort()},[id,attempt]);
@@ -25,6 +26,7 @@ export function PublicPodcastDetail({id}:{id:string}) {
    <PublicPodcastPlayer id={item.id} title={item.title} />
    <section className="public-podcast__section"><h2>{fa?'درباره این اپیزود':'About this episode'}</h2><p className="public-podcast__description" dir="auto">{item.description||'—'}</p></section>
    {item.tags.length>0&&<section className="public-podcast__section"><h2>{fa?'موضوعات':'Topics'}</h2><div className="public-podcast__tags">{item.tags.map(tag=><span key={tag} dir="auto">{tag}</span>)}</div></section>}
+   <RelatedPodcasts items={item.related} fa={fa} />
   </>}
  </div><div className="public-podcast__sidebar-slot" dir={fa?'rtl':'ltr'}>{state==='ready'&&item&&<PodcastSidebar key={item.id} id={item.id} authorName={item.authorName} authorAvatarId={item.authorAvatarId} authorHasPhoto={item.authorHasPhoto} fa={fa} />}</div></div></main>;
 }
