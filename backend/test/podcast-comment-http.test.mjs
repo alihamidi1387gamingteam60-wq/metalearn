@@ -8,7 +8,7 @@ test('comment HTTP flow enforces CSRF, session, independent review grant and ser
   if(sql.startsWith('INSERT INTO auth_rate_limits'))return [{affectedRows:1}];if(sql.startsWith('SELECT attempts'))return [[{attempts:1,expires_at:new Date(Date.now()+3600000)}]];
   if(sql.startsWith('SELECT user_id AS id FROM platform_owner'))return [[{id:'owner'}]];
   if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:user}]];
-  if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id')){assert.match(sql,/g.permission='comments:podcasts:moderate'/);return [review?[{}]:[]]};
+  if(sql.startsWith('SELECT 1 FROM user_role_assignments'))return [[]];if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id')){assert.match(sql,/g.permission='comments:podcasts:moderate'/);return [review?[{}]:[]]};
   if(sql.includes('SELECT p.author_id AS authorId FROM podcasts'))return [[{authorId:author}]];
   if(sql.startsWith('INSERT INTO comments')){inserts.push(args);return [{affectedRows:1}]}
   if(sql.includes("WHERE c.status='pending' AND c.podcast_id IS NOT NULL")){assert.match(sql,/JOIN users u ON u.id=c.author_id JOIN podcast_publications/);return [[{total:3}]];}
@@ -35,8 +35,8 @@ test('comment-only admin CSRF and authorized deletion remove the selected subtre
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
   if(sql.startsWith('SELECT user_id AS id FROM platform_owner'))return [[{id:'owner'}]];
   if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:user}]];
-  if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id')){assert.match(sql,/g.permission='comments:podcasts:moderate'/);return [review?[{}]:[]]};
-  if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];
+  if(sql.startsWith('SELECT 1 FROM user_role_assignments'))return [[]];if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id')){assert.match(sql,/g.permission='comments:podcasts:moderate'/);return [review?[{}]:[]]};
+  if(sql.startsWith('SELECT id,author_id AS authorId FROM podcasts'))return [[{id:podcast}]];
   if(sql.startsWith('SELECT id,parent_id AS parentId,author_id AS authorId'))return [rows.filter(row=>sql.includes('parent_id IN')?args.slice(1).includes(row.parentId):row.id===args[1]).map(row=>({...row,status:'approved'}))];
   if(sql.startsWith('DELETE FROM comments')){const ids=args.slice(1);for(let i=rows.length-1;i>=0;i--)if(ids.includes(rows[i].id))rows.splice(i,1);return [{affectedRows:ids.length}]}
   throw Error(sql);

@@ -3,8 +3,8 @@ const user='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-82
 test('review HTTP publishes approved comments and permanently rejects only pending comments',async()=>{
  let signedIn=true,allowed=false;const rows=[{id:approved,parentId:null,authorId:'other',body:'approve me',status:'pending'},{id:rejected,parentId:null,authorId:'other',body:'reject me',status:'pending'}];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
-  if(sql.startsWith('SELECT user_id AS id FROM platform_owner'))return [[{id:'owner'}]];if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:user}]];if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id'))return [allowed?[{}]:[]];
-  if(sql.startsWith('SELECT id FROM podcasts'))return [[{id:podcast}]];
+  if(sql.startsWith('SELECT user_id AS id FROM platform_owner'))return [[{id:'owner'}]];if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:user}]];if(sql.startsWith('SELECT 1 FROM user_role_assignments'))return [[]];if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id'))return [allowed?[{}]:[]];
+  if(sql.startsWith('SELECT id,author_id AS authorId FROM podcasts'))return [[{id:podcast}]];
   if(sql.includes('FROM podcasts p JOIN podcast_publications'))return [[{authorId:'other'}]];
   if(sql.startsWith('SELECT id,parent_id AS parentId,author_id AS authorId,status'))return [rows.filter(row=>row.id===args[1])];
   if(sql.startsWith('SELECT podcast_id FROM podcast_publications'))return [[{podcast_id:podcast}]];

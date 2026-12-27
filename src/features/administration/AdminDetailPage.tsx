@@ -15,7 +15,7 @@ const permissionDescriptions: Record<string, {fa:string; en:string}> = {
   'notifications:delete': {fa:'حذف دائمی اعلان‌های قابل مشاهده؛ حذف برای همهٔ گیرندگان اعمال می‌شود.', en:'Permanently delete visible notifications for every recipient.'},
   'notifications:send': {fa:'ساخت و ارسال اعلان عمومی به Owner، همهٔ ادمین‌ها و مدرسان؛ ادمین‌ها و مدرسان آینده هم آن را می‌بینند.', en:'Send broadcasts visible to the Owner and all current and future administrators and teachers.'},
   'comments:podcasts:moderate': {fa:'مشاهده صف و دیدگاه‌های منتشرشده پادکست و بررسی، ویرایش یا حذف آن‌ها؛ تأیید دیدگاه خود مجاز نیست و حذف، همه پاسخ‌های زیر آن را حذف می‌کند.', en:'View and moderate pending and published podcast comments; self-approval is prohibited and deletion includes all replies.'},
-  'podcasts:update': {fa:'مشاهده پادکست‌های منتشرشده و ارسال پادکست خود برای بررسی.', en:'View published podcasts and submit your own for review.'},
+  'podcasts:update': {fa:'مشاهده پادکست‌ها، ارسال پادکست و مدیریت دیدگاه‌های پادکست‌های خود؛ تأیید دیدگاه خود مجاز نیست.', en:'View and submit podcasts and manage comments on your own podcasts; self-approval is prohibited.'},
   'podcasts:approve': {fa:'مشاهده و تأیید یا رد آثار ارسالی دیگران؛ رد باعث حذف نسخهٔ ارسالی می‌شود. بررسی اثر خود مجاز نیست.', en:'View, approve or reject others’ submissions; rejection removes the submitted revision. Self-review is forbidden.'},
   'podcasts:edit-others': {fa:'ارسال ویرایش پادکست‌های دیگران برای برسی؛ انتشار مستقیم مجاز نیست.', en:'Submit edits to other authors’ podcasts for review; direct publication is not allowed.'},
   'podcasts:delete': {fa:'حذف آثار منتشرشده دیگران؛ حذف اثر خود مجاز نیست.', en:'Delete others’ published podcasts, not your own.'}
