@@ -17,3 +17,13 @@ export function createPodcastCommentQueue(pool:Pool){return async(actor:{userId:
   await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null,totalPublished};
  }catch(error){await conn.rollback();throw error}}finally{conn.release()}
 }}
+
+/** Count the same pending comments visible in the queue, under the reviewer gate. */
+export function createPodcastCommentQueueCount(pool:Pool){return async(actor:{userId:string;sessionId:string})=>{
+ const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+  await authorizePodcastCommentReviewer(conn,actor);
+  const [rows]=await conn.execute<RowDataPacket[]>("SELECT COUNT(*) AS total FROM comments c JOIN users u ON u.id=c.author_id JOIN podcast_publications pub ON pub.podcast_id=c.podcast_id WHERE c.status='pending' AND c.podcast_id IS NOT NULL");
+  const count=Number(rows[0]?.total);if(!Number.isSafeInteger(count)||count<0)throw new Error('Invalid pending comment count');
+  await conn.commit();return {count};
+ }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+}}

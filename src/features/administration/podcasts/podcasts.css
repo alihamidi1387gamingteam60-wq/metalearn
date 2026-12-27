@@ -1,11 +1,9 @@
 .admin-workspace .dashboard-main > .podcast-management { margin-top:24px; }
 .podcast-management { overflow:hidden; }
 
-.podcast-queue-count { display:inline-grid; place-items:center; min-width:20px; height:20px; margin-inline-start:7px; padding:0 5px; border-radius:999px; background:var(--accent); color:var(--page-bg); font-size:10px; font-weight:700; }
 .podcast-notice { border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line)); background:color-mix(in srgb,var(--accent) 7%,transparent); border-radius:12px; padding:12px 14px; color:var(--muted); font-size:12px; line-height:1.9; margin-bottom:18px; }
 .podcast-status { display:inline-block; padding:4px 9px; border-radius:99px; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); font-size:10px; }
 .podcast-feedback { margin-top:12px; padding:10px; border:1px solid var(--line); border-radius:10px; font-size:11px; overflow-wrap:anywhere; }
-.podcast-empty { display:grid; justify-items:center; gap:9px; padding:40px 16px; text-align:center; color:var(--muted); font-size:12px; line-height:1.9; }.podcast-empty strong { color:var(--text); }.podcast-empty p { margin:0; }.podcast-empty__icon { width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent); }.podcast-empty__icon svg { width:24px; }.podcast-empty button { color:var(--accent); background:transparent; border:0; cursor:pointer; }
 
 /* Podcast upload form. */
 .podcast-upload-form { display:grid; gap:18px; }
