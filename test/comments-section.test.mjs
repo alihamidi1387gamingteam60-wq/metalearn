@@ -44,4 +44,4 @@ test('empty published podcast comments use a visible discussion icon and no spac
  assert.match(list,/comments-section__empty-icon[^>]*><svg viewBox="0 0 48 48"/);for(const source of [list,detail]){assert.ok(source.includes('اولین نظر دهنده پادکست باش!'));assert.ok(!source.includes('اولین نظر دهنده پادکست باش !'))}
 });
 
-test('nested replies have breathing room and confirmation actions are centered',()=>{const css=readFileSync('src/components/ui/comments/comments-section.css','utf8');assert.match(css,/\.comment-list__nested\s*\{[^}]*margin-block:14px/);assert.match(css,/\.comment-confirm__actions\s*\{[^}]*justify-content:center/)});
+test('nested replies have breathing room and confirmation actions are centered',()=>{const css=readFileSync('src/components/ui/comments/comments-section.css','utf8');assert.match(css,/\.comment-list__nested\s*\{[^}]*margin-block:14px/);assert.match(css,/\.comment-confirm__actions\s*\{[^}]*justify-content:center/);assert.match(css,/\.comment-confirm\s*\{[^}]*aspect-ratio:1;[^}]*margin:auto;[^}]*text-align:center/);assert.match(css,/\.comment-confirm\[open\]\s*\{[^}]*align-items:center;[^}]*justify-content:center/)});

@@ -25,8 +25,8 @@ export function createPodcastCommentModeration(pool:Pool) {
    const [target]=await conn.execute<RowDataPacket[]>('SELECT id FROM podcasts WHERE id=? FOR UPDATE',[podcastId]);if(!target.length)throw new CommentModerationError('NOT_FOUND');
    const [comments]=await conn.execute<RowDataPacket[]>('SELECT id,parent_id AS parentId,author_id AS authorId,status FROM comments WHERE podcast_id=? AND id=? FOR UPDATE',[podcastId,commentId]);
    const comment=comments[0];if(!comment)throw new CommentModerationError('NOT_FOUND');
-   if(comment.authorId===actor.userId)throw new CommentModerationError('FORBIDDEN');
    if(action==='approve'){
+    if(comment.authorId===actor.userId)throw new CommentModerationError('FORBIDDEN');
     if(comment.status!=='pending')throw new CommentModerationError('CONFLICT');
     // A child can only be made public if its entire parent chain is public.
     let parent=comment.parentId as string|null;const seen=new Set<string>([commentId]);

@@ -66,7 +66,7 @@ export function createApp(origins: readonly string[], options: { commentRateKey?
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
   if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
-  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers || (options.podcastPublicMediaPool && options.commentRateKey)) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
   if (options.notifications && !options.authorization) throw new Error('Authorization service is required.');
   if (options.notifications && options.authorization) {
     app.use('/api/v1/notifications', createCsrfRouter(origins, options.secureCookies ?? false));
@@ -101,7 +101,6 @@ export function createApp(origins: readonly string[], options: { commentRateKey?
   if (options.podcastPublicMediaPool && options.authorization && options.commentRateKey) {
     app.use('/api/v1/comments',createCsrfRouter(origins,options.secureCookies ?? false));
     app.use('/api/v1/comments',createPublicPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization,options.commentRateKey));
-    app.use('/api/v1/admin/comments',createCsrfRouter(origins,options.secureCookies ?? false));
     app.use('/api/v1/admin/comments',createAdminPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization));
   }
   if (options.podcastPublicMediaPool) {
