@@ -15,6 +15,7 @@
 .public-podcast__tags span { padding:5px 12px; border:1px solid var(--line); border-radius:999px; color:var(--accent); font-size:13px; }
 @media(max-width:600px) { .public-podcast { margin-top:95px; width:calc(100% - 24px); }.public-podcast__hero { grid-template-columns:1fr; }.public-podcast__cover { width:min(100%,220px); justify-self:center; } }
 
+.public-podcast__comments-slot { --comments-panel-bg:var(--podcast-panel-bg); grid-column:2; grid-row:2; min-width:0; }
 .public-podcast__sidebar-slot { grid-column:1; grid-row:1; min-width:0; }
 .public-podcast__sidebar { display:grid; gap:16px; }
 .public-podcast__recorder,.public-podcast__share { position:relative; isolation:isolate; overflow:hidden; border:1px solid var(--line); border-radius:20px; background:var(--podcast-panel-bg); padding:clamp(16px,2vw,26px) 14px; text-align:center; transition:border-color .3s,box-shadow .3s; }
@@ -35,7 +36,7 @@
 .public-podcast__socials a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .public-podcast__socials svg { width:19px; height:19px; fill:currentColor; }
 @media(min-width:901px) { .public-podcast__sidebar { position:fixed; top:calc(var(--header-offset) + 26px); left:calc(max(5vw,(100vw - 1210px) / 2) - 12px); width:calc((min(90vw,1210px) - 24px) * .25 + 24px); padding:12px; box-sizing:border-box; max-height:calc(100vh - var(--header-offset) - 42px); overflow-y:auto; } }
-@media(max-width:900px) { .public-podcast { width:calc(100% - 36px); }.public-podcast__layout { grid-template-columns:1fr; gap:18px; }.public-podcast__shell,.public-podcast__sidebar-slot { grid-column:auto; grid-row:auto; }.public-podcast__sidebar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:900px) { .public-podcast { width:calc(100% - 36px); }.public-podcast__layout { grid-template-columns:1fr; gap:18px; }.public-podcast__shell,.public-podcast__comments-slot,.public-podcast__sidebar-slot { grid-column:auto; grid-row:auto; }.public-podcast__sidebar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:680px) { .public-podcast { width:calc(100% - 24px); } }
 @media(max-width:480px) { .public-podcast__sidebar { grid-template-columns:1fr; } }
 @media(prefers-reduced-motion:reduce) { .public-podcast__socials a,.public-podcast__recorder,.public-podcast__share,.public-podcast__recorder::before,.public-podcast__share::before { transition:none; } }
