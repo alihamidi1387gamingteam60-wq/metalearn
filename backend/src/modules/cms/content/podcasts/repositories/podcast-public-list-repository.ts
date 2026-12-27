@@ -34,20 +34,18 @@ export async function findPublicPodcast(pool:Pool,id:string) {
 }
 
 interface PublicNeighbors extends RowDataPacket {previousId:string|null;previousTitle:string|null;nextId:string|null;nextTitle:string|null}
-/** Neighbors use the public latest-list order: newest publication first, then ID descending. */
+/** Follow the same creation-time/ID ordering used to calculate public episode numbers. */
 export async function findPublicPodcastNeighbors(pool:Pool,id:string) {
- const [rows]=await pool.execute<PublicNeighbors[]>(`SELECT prev_pub.podcast_id AS previousId, previous_revision.title AS previousTitle,
-   next_pub.podcast_id AS nextId, next_revision.title AS nextTitle
-  FROM podcast_publications current_publication
-  LEFT JOIN podcast_publications prev_pub ON prev_pub.podcast_id=(SELECT p.podcast_id FROM podcast_publications p
-   WHERE p.published_at>current_publication.published_at OR (p.published_at=current_publication.published_at AND p.podcast_id>current_publication.podcast_id)
-   ORDER BY p.published_at ASC,p.podcast_id ASC LIMIT 1)
-  LEFT JOIN podcast_revisions previous_revision ON previous_revision.id=prev_pub.revision_id AND previous_revision.podcast_id=prev_pub.podcast_id
-  LEFT JOIN podcast_publications next_pub ON next_pub.podcast_id=(SELECT p.podcast_id FROM podcast_publications p
-   WHERE p.published_at<current_publication.published_at OR (p.published_at=current_publication.published_at AND p.podcast_id<current_publication.podcast_id)
-   ORDER BY p.published_at DESC,p.podcast_id DESC LIMIT 1)
-  LEFT JOIN podcast_revisions next_revision ON next_revision.id=next_pub.revision_id AND next_revision.podcast_id=next_pub.podcast_id
-  WHERE current_publication.podcast_id=?`,[id]);
+ const [rows]=await pool.execute<PublicNeighbors[]>(`SELECT ranked.previousId,ranked.previousTitle,ranked.nextId,ranked.nextTitle FROM (
+  SELECT pub.podcast_id AS id,
+   LAG(pub.podcast_id) OVER (ORDER BY p.created_at ASC,p.id ASC) AS previousId,
+   LAG(r.title) OVER (ORDER BY p.created_at ASC,p.id ASC) AS previousTitle,
+   LEAD(pub.podcast_id) OVER (ORDER BY p.created_at ASC,p.id ASC) AS nextId,
+   LEAD(r.title) OVER (ORDER BY p.created_at ASC,p.id ASC) AS nextTitle
+  FROM podcast_publications pub
+  JOIN podcasts p ON p.id=pub.podcast_id
+  JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
+ ) ranked WHERE ranked.id=?`,[id]);
  const row=rows[0];if(!row)return null;
  return {previous:row.previousId&&row.previousTitle!==null?{id:row.previousId,title:row.previousTitle}:null,next:row.nextId&&row.nextTitle!==null?{id:row.nextId,title:row.nextTitle}:null};
 }

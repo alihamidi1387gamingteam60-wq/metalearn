@@ -16,9 +16,32 @@ test('public details resolve immutable id, rank only published podcasts and neve
  try{let r=await fetch(base+id);assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{data:{id,title:'Public',description:'Text',authorName:'Name',authorAvatarId:3,authorHasPhoto:true,publishedAt:'2026-01-01',episodeNumber:7,tags:['#test']}});const before=calls;r=await fetch(base+'bad');assert.equal(r.status,404);assert.equal(calls,before);missing=true;r=await fetch(base+id);assert.equal(r.status,404);assert.equal(calls,before+1)}finally{await new Promise(r=>server.close(r))}
 });
 
-test('neighbors are bounded to published revisions and ordered consistently with latest list',async()=>{
+test('neighbors are bounded to published revisions and ordered by episode number',async()=>{
  const id='11111111-1111-4111-8111-111111111111',previous='22222222-2222-4222-8222-222222222222',next='33333333-3333-4333-8333-333333333333';let count=0,missing=false,edge=false;
- const pool={async execute(sql,args){count++;assert.deepEqual(args,[id]);assert.match(sql,/FROM podcast_publications current_publication/);assert.match(sql,/ORDER BY p\.published_at ASC,p\.podcast_id ASC LIMIT 1/);assert.match(sql,/ORDER BY p\.published_at DESC,p\.podcast_id DESC LIMIT 1/);assert.match(sql,/previous_revision\.id=prev_pub\.revision_id/);assert.match(sql,/next_revision\.id=next_pub\.revision_id/);assert.doesNotMatch(sql,/working_copies|audio_key|cover_key|email/);return [missing?[]:[{previousId:edge?null:previous,previousTitle:edge?null:'Newer',nextId:next,nextTitle:'Older',secret:'private'}]]}};
+ const pool={async execute(sql,args){count++;assert.deepEqual(args,[id]);assert.match(sql,/FROM podcast_publications pub/);assert.match(sql,/LAG\(pub\.podcast_id\) OVER \(ORDER BY p\.created_at ASC,p\.id ASC\)/);assert.match(sql,/LEAD\(pub\.podcast_id\) OVER \(ORDER BY p\.created_at ASC,p\.id ASC\)/);assert.match(sql,/r\.id=pub\.revision_id AND r\.podcast_id=pub\.podcast_id/);assert.doesNotMatch(sql,/working_copies|audio_key|cover_key|email/);return [missing?[]:[{previousId:edge?null:previous,previousTitle:edge?null:'Episode 1',nextId:next,nextTitle:'Episode 3',secret:'private'}]]}};
  const app=express();app.use('/api/v1/podcasts',createPodcastPublicListRoutes(pool));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}/api/v1/podcasts/neighbors/`;
- try{let response=await fetch(base+id);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.deepEqual(await response.json(),{data:{previous:{id:previous,title:'Newer'},next:{id:next,title:'Older'}}});edge=true;response=await fetch(base+id);assert.deepEqual(await response.json(),{data:{previous:null,next:{id:next,title:'Older'}}});missing=true;response=await fetch(base+id);assert.equal(response.status,404);const before=count;response=await fetch(base+'invalid');assert.equal(response.status,404);assert.equal(count,before)}finally{await new Promise(r=>server.close(r))}
+ try{let response=await fetch(base+id);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');assert.deepEqual(await response.json(),{data:{previous:{id:previous,title:'Episode 1'},next:{id:next,title:'Episode 3'}}});edge=true;response=await fetch(base+id);assert.deepEqual(await response.json(),{data:{previous:null,next:{id:next,title:'Episode 3'}}});missing=true;response=await fetch(base+id);assert.equal(response.status,404);const before=count;response=await fetch(base+'invalid');assert.equal(response.status,404);assert.equal(count,before)}finally{await new Promise(r=>server.close(r))}
+});
+
+test('real SQL neighbors match displayed episode ranks even when publication dates differ',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');const {findPublicPodcast,findPublicPodcastNeighbors}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-public-list-repository.js');
+ const db=new DatabaseSync(':memory:');db.exec(`
+ CREATE TABLE podcasts (id TEXT PRIMARY KEY, author_id TEXT, created_at TEXT);
+ CREATE TABLE podcast_publications (podcast_id TEXT PRIMARY KEY, revision_id TEXT, published_at TEXT);
+ CREATE TABLE podcast_revisions (id TEXT PRIMARY KEY,podcast_id TEXT,title TEXT,description TEXT);
+ CREATE TABLE users (id TEXT PRIMARY KEY,display_name TEXT,avatar_id INTEGER,avatar_photo_key TEXT);
+ CREATE TABLE podcast_revision_tags (revision_id TEXT,tag_id TEXT);
+ CREATE TABLE podcast_tags (id TEXT PRIMARY KEY,name TEXT);
+ INSERT INTO users VALUES ('u','Author',NULL,NULL);
+ INSERT INTO podcasts VALUES ('a','u','2026-01-01'),('b','u','2026-01-02'),('c','u','2026-01-02'),('d','u','2026-01-03');
+ INSERT INTO podcast_revisions VALUES ('ra','a','Episode A',NULL),('rb','b','Episode B',NULL),('rc','c','Episode C',NULL),('rd','d','Unpublished',NULL);
+ INSERT INTO podcast_publications VALUES ('a','ra','2026-04-01'),('b','rb','2026-03-01'),('c','rc','2026-02-01');`);
+ const pool={async execute(sql,args){return [db.prepare(sql).all(...args)]}};
+ try{
+  for(const [id,rank,previous,next] of [['a',1,null,'b'],['b',2,'a','c'],['c',3,'b',null]]){
+   const detail=await findPublicPodcast(pool,id),neighbors=await findPublicPodcastNeighbors(pool,id);assert.equal(detail.episodeNumber,rank);assert.equal(neighbors.previous?.id??null,previous);assert.equal(neighbors.next?.id??null,next);
+  }
+  assert.equal(await findPublicPodcastNeighbors(pool,'d'),null);
+  db.exec("DELETE FROM podcast_publications WHERE podcast_id='b'");assert.equal((await findPublicPodcast(pool,'c')).episodeNumber,2);assert.equal((await findPublicPodcastNeighbors(pool,'a')).next.id,'c');assert.equal((await findPublicPodcastNeighbors(pool,'c')).previous.id,'a');
+ }finally{db.close()}
 });
