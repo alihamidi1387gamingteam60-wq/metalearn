@@ -8,9 +8,9 @@ import '@/components/ui/card-media/card-media.css';
 
 export type Podcast={id:string;title:string;authorName:string;episodeNumber:number};
 
-export function PodcastCard({item,fa,fullLink=false,layout='grid'}:{item:Podcast;fa:boolean;fullLink?:boolean;layout?:'grid'|'row'}) {
+export function PodcastCard({item,fa,fullLink=false,layout='grid',reveal=false}:{item:Podcast;fa:boolean;fullLink?:boolean;layout?:'grid'|'row';reveal?:boolean}) {
  const [duration,setDuration]=useState<number|null>(null);
- return <article className={`latest-podcasts__card card-media-owner${fullLink?' latest-podcasts__card--full-link':''}${layout==='row'?' latest-podcasts__card--row':''}`}>
+ return <article data-reveal={reveal?'end':undefined} className={`latest-podcasts__card card-media-owner${fullLink?' latest-podcasts__card--full-link':''}${layout==='row'?' latest-podcasts__card--row':''}`}>
   {fullLink&&<Link className="latest-podcasts__row-link" href={podcastHref(item.id)} aria-label={fa?`مشاهده پادکست ${item.title}`:`View podcast ${item.title}`} />}
   <Link href={podcastHref(item.id)} className="latest-podcasts__media card-media" aria-label={fa?`جزئیات ${item.title}`:`Details of ${item.title}`}>
    {/* Public media always resolves the published revision. */}
