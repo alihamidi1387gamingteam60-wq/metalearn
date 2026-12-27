@@ -100,7 +100,7 @@ export function createApp(origins: readonly string[], options: { commentRateKey?
   }
   if (options.podcastPublicMediaPool && options.authorization && options.commentRateKey) {
     app.use('/api/v1/comments',createCsrfRouter(origins,options.secureCookies ?? false));
-    app.use('/api/v1/comments',createPublicPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization,options.commentRateKey));
+    app.use('/api/v1/comments',createPublicPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization,options.commentRateKey,options.avatarPhotos));
     app.use('/api/v1/admin/comments',createAdminPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization));
   }
   if (options.podcastPublicMediaPool) {

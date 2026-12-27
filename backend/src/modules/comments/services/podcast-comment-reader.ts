@@ -1,7 +1,26 @@
-import type {Pool,RowDataPacket} from 'mysql2/promise';
+import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export class CommentReadError extends Error {constructor(readonly code:'INVALID'|'NOT_FOUND'){super(code)}}
+async function assertPublicAncestors(conn:PoolConnection,podcastId:string,parentId:string|null){
+ let parent=parentId;const seen=new Set<string>();
+ while(parent){if(seen.has(parent)||seen.size>=10)throw new CommentReadError('NOT_FOUND');seen.add(parent);
+  const [rows]:[RowDataPacket[],unknown]=await conn.execute<RowDataPacket[]>("SELECT parent_id AS parentId FROM comments WHERE id=? AND podcast_id=? AND status='approved'",[parent,podcastId]);
+  if(rows.length!==1)throw new CommentReadError('NOT_FOUND');parent=(rows[0].parentId as string|null)??null;
+ }
+}
+/** Resolve a photo only for a currently public comment and public ancestor chain. */
+export async function publicCommentPhotoKey(pool:Pool,podcastId:string,commentId:string):Promise<string|null>{
+ if(!uuid.test(podcastId)||!uuid.test(commentId))throw new CommentReadError('NOT_FOUND');
+ const conn=await pool.getConnection();try{await conn.beginTransaction();try{
+  const [publication]=await conn.execute<RowDataPacket[]>('SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? LOCK IN SHARE MODE',[podcastId]);
+  if(!publication.length)throw new CommentReadError('NOT_FOUND');
+  const [rows]=await conn.execute<RowDataPacket[]>("SELECT c.parent_id AS parentId,u.avatar_photo_key AS photoKey FROM comments c JOIN users u ON u.id=c.author_id WHERE c.id=? AND c.podcast_id=? AND c.status='approved'",[commentId,podcastId]);
+  if(rows.length!==1)throw new CommentReadError('NOT_FOUND');
+  await assertPublicAncestors(conn,podcastId,rows[0].parentId??null);
+  const key=typeof rows[0].photoKey==='string'?rows[0].photoKey:null;await conn.commit();return key;
+ }catch(error){await conn.rollback();throw error}}finally{conn.release()}
+}
 /** Returns one page of direct children. Callers navigate by parent and cursor;
  * the entire ancestor chain must be public, even for a guessed comment ID. */
 export function createPodcastCommentReader(pool:Pool){
@@ -12,19 +31,15 @@ export function createPodcastCommentReader(pool:Pool){
    // Shared lock serializes with publication changes, moderation, creation and deletion.
    const [publication]=await conn.execute<RowDataPacket[]>('SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? LOCK IN SHARE MODE',[podcastId]);
    if(!publication.length)throw new CommentReadError('NOT_FOUND');
-   let parent=parentId;const seen=new Set<string>();
-   while(parent){if(seen.has(parent)||seen.size>=10)throw new CommentReadError('NOT_FOUND');seen.add(parent);
-    const [rows]:[RowDataPacket[],unknown]=await conn.execute<RowDataPacket[]>("SELECT parent_id AS parentId FROM comments WHERE id=? AND podcast_id=? AND status='approved'",[parent,podcastId]);
-    if(rows.length!==1)throw new CommentReadError('NOT_FOUND');parent=(rows[0].parentId as string|null)??null;
-   }
+   await assertPublicAncestors(conn,podcastId,parentId);
    let created:string|null=null;
    if(cursor){const [c]=await conn.execute<RowDataPacket[]>("SELECT DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s.%f') AS created FROM comments WHERE id=? AND podcast_id=? AND parent_id <=> ? AND status='approved'",[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created)}
-   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(c.author_id=p.author_id) AS highlighted,
+   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,
     EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
     FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
     WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND (? IS NULL OR c.created_at<? OR (c.created_at=? AND c.id<?))
     ORDER BY c.created_at DESC,c.id DESC LIMIT 8`,[podcastId,parentId,created,created,created,cursor]);
-   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,highlighted:Number(r.highlighted)===1,hasReplies:Number(r.hasReplies)===1}));
+   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,hasReplies:Number(r.hasReplies)===1}));
    await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
   }catch(error){await conn.rollback();throw error}}
   finally{conn.release()}

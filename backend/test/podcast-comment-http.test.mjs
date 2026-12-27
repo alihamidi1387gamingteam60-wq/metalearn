@@ -52,3 +52,15 @@ test('comment-only admin CSRF and authorized deletion remove the selected subtre
   response=await fetch(url,{method:'PUT',headers,body});assert.equal(response.status,404);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
+
+test('public comment avatar is scoped to an approved comment and its public ancestors',async()=>{
+ const comment='44444444-4444-4444-8444-444444444444',parent='55555555-5555-4555-8555-555555555555';let mode='public',reads=0;
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){
+  if(sql.includes('FROM podcasts p JOIN'))return [mode==='unpublished'?[]:[{authorId:user}]];
+  if(sql.includes('u.avatar_photo_key AS photoKey'))return [mode==='hidden'?[]:[{parentId:parent,photoKey:mode==='no-photo'?null:'private-storage-key'}]];
+  if(sql.startsWith('SELECT parent_id'))return [mode==='hidden-parent'?[]:[{parentId:null}]];throw Error(sql);
+ }};const pool={async getConnection(){return conn}},photos={async read(key){reads++;assert.equal(key,'private-storage-key');return Buffer.from('image')},async allow(){return true},async save(){return true},async remove(){}};
+ const auth={requireAuthenticated(){return (_req,_res,next)=>next()},require(){return (_req,_res,next)=>next()}};
+ const server=createApp(['https://example.test'],{podcastPublicMediaPool:pool,authorization:auth,commentRateKey:Buffer.alloc(32,1),avatarPhotos:photos}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}/api/v1/comments/${podcast}/${comment}/author-photo`;
+ try{let res=await fetch(base);assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'image/webp');assert.equal(res.headers.get('cache-control'),'no-store');assert.equal(await res.text(),'image');for(mode of ['hidden','hidden-parent','unpublished','no-photo']){res=await fetch(base);assert.equal(res.status,404)}assert.equal(reads,1);res=await fetch(base.replace(comment,'invalid'));assert.equal(res.status,404);assert.equal(reads,1)}finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+});

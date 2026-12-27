@@ -5,6 +5,19 @@ test('public reader rejects a hidden or cyclic ancestor and never returns its ch
  for(const cycle of [false,true]){let reads=0;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.startsWith('SELECT parent_id')){reads++;if(args[0]===parent)return [[{parentId:grand}]];return cycle?[[{parentId:parent}]]:[[]]}throw Error('private children must not be queried')}};const read=createPodcastCommentReader({async getConnection(){return conn}});await assert.rejects(read(podcast,parent,null),{code:'NOT_FOUND'});assert.equal(reads,2)}
 });
 test('public reply indicator considers approved children only on the same podcast',async()=>{
- const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.includes('FROM comments c JOIN users u')){assert.match(sql,/child\.parent_id=c\.id AND child\.podcast_id=c\.podcast_id AND child\.status='approved'/);return [[{id:parent,parentId:null,body:'text',createdAt:new Date(),authorName:'User',avatarId:null,highlighted:0,hasReplies:1}]]}throw Error(sql)}};
- const result=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null);assert.equal(result.items[0].hasReplies,true);
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.includes('FROM comments c JOIN users u')){assert.match(sql,/child\.parent_id=c\.id AND child\.podcast_id=c\.podcast_id AND child\.status='approved'/);return [[{id:parent,parentId:null,body:'text',createdAt:new Date(),authorName:'User',avatarId:null,hasPhoto:1,photoKey:'must-not-leak',highlighted:0,hasReplies:1}]]}throw Error(sql)}};
+ const result=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null);assert.equal(result.items[0].hasReplies,true);assert.equal(result.items[0].hasPhoto,true);assert.equal('photoKey' in result.items[0],false);
+});
+
+test('public comment photo lookup rejects hidden comments and hidden ancestors without exposing keys',async()=>{
+ const {publicCommentPhotoKey}=await import('../dist/modules/comments/services/podcast-comment-reader.js');
+ for(const mode of ['visible','hidden-comment','hidden-parent','unpublished','no-photo']){
+  const seen=[];const conn={async beginTransaction(){},async commit(){seen.push('commit')},async rollback(){seen.push('rollback')},release(){},async execute(sql){
+   if(sql.includes('FROM podcasts p JOIN'))return [mode==='unpublished'?[]:[{authorId:'x'}]];
+   if(sql.includes('u.avatar_photo_key AS photoKey'))return [mode==='hidden-comment'?[]:[{parentId:grand,photoKey:mode==='no-photo'?null:'private-key'}]];
+   if(sql.startsWith('SELECT parent_id'))return [mode==='hidden-parent'?[]:[{parentId:null}]];throw Error(sql);
+  }};const pool={async getConnection(){return conn}};
+  if(['hidden-comment','hidden-parent','unpublished'].includes(mode)){await assert.rejects(publicCommentPhotoKey(pool,podcast,parent),{code:'NOT_FOUND'});assert.ok(seen.includes('rollback'))}
+  else assert.equal(await publicCommentPhotoKey(pool,podcast,parent),mode==='no-photo'?null:'private-key');
+ }
 });

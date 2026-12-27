@@ -1,17 +1,19 @@
 import {Router,type NextFunction,type Request,type Response} from 'express';
 import type {Pool} from 'mysql2/promise';
+import type {AvatarPhotos} from '../../auth/services/avatar-photo.js';
 import {principalFrom,type Authorization} from '../../authorization/middleware/authorization.js';
 import {consumeRateLimitDetailed} from '../../security/mysql-rate-limit.js';
 import {CommentWriteError,createPodcastCommentWriter} from '../services/podcast-comment-writer.js';
-import {CommentReadError,createPodcastCommentReader} from '../services/podcast-comment-reader.js';
+import {CommentReadError,createPodcastCommentReader,publicCommentPhotoKey} from '../services/podcast-comment-reader.js';
 import {CommentModerationError,createPodcastCommentModeration} from '../services/podcast-comment-moderation.js';
 import {createPodcastCommentQueue} from '../services/podcast-comment-queue.js';
 function handle(error:unknown,_req:Request,res:Response,next:NextFunction){
  if(error instanceof CommentReadError||error instanceof CommentWriteError||error instanceof CommentModerationError){const code=error.code;const status=code==='INVALID'?400:code==='UNAUTHORIZED'?401:code==='FORBIDDEN'?403:code==='NOT_FOUND'?404:code==='UNCERTAIN'?503:409;return res.status(status).json({error:{code}})}return next(error);
 }
 function param(value:unknown):string|null|undefined {return value===undefined?null:typeof value==='string'&&value.length>0?value:undefined}
-export function createPublicPodcastCommentRoutes(pool:Pool,authorization:Authorization,rateKey:Buffer){
+export function createPublicPodcastCommentRoutes(pool:Pool,authorization:Authorization,rateKey:Buffer,photos?:Pick<AvatarPhotos,'read'>){
  const router=Router(),read=createPodcastCommentReader(pool),write=createPodcastCommentWriter(pool);
+ router.get('/:id/:commentId/author-photo',async(req,res,next)=>{res.set('Cache-Control','no-store');if(!photos)return res.sendStatus(404);try{const key=await publicCommentPhotoKey(pool,String(req.params.id),String(req.params.commentId));if(!key)return res.sendStatus(404);const image=await photos.read(key);if(!image)return res.sendStatus(404);res.set({'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'});return res.send(image)}catch(error){return handle(error,req,res,next)}});
  router.get('/:id',async(req,res,next)=>{const parent=param(req.query.parent),cursor=param(req.query.cursor);if(parent===undefined||cursor===undefined)return res.sendStatus(400);try{return res.json({data:await read(String(req.params.id),parent,cursor)})}catch(error){return handle(error,req,res,next)}});
  router.post('/:id',authorization.requireAuthenticated(),async(req,res,next)=>{const p=principalFrom(res);try{const limit=await consumeRateLimitDetailed({pool,key:rateKey,scope:'podcast-comment-user',identifier:p.user.id,max:12,windowMs:3600000,now:new Date()});if(!limit.allowed){res.set('Retry-After',String(limit.retryAfterSeconds));return res.status(429).json({error:{code:'RATE_LIMITED'}})}return res.status(201).json({data:await write({userId:p.user.id,sessionId:p.sessionId},String(req.params.id),req.body)})}catch(error){return handle(error,req,res,next)}});
  return router;
