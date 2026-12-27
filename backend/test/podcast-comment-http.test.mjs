@@ -12,7 +12,7 @@ test('comment HTTP flow enforces CSRF, session, independent review grant and ser
   if(sql.includes('SELECT p.author_id AS authorId FROM podcasts'))return [[{authorId:author}]];
   if(sql.startsWith('INSERT INTO comments')){inserts.push(args);return [{affectedRows:1}]}
   if(sql.includes('SELECT COUNT(*) AS total FROM comments')){assert.match(sql,/JOIN podcast_publications pub ON pub.podcast_id=c.podcast_id WHERE c.status='approved'/);return [[{total:4}]];}
-  if(sql.includes('FROM comments c JOIN users u')&&sql.includes('podcast_revisions'))return [[]];
+  if(sql.includes('FROM comments c JOIN users u')&&sql.includes('JOIN podcast_publications pub')){assert.doesNotMatch(sql,/podcast_revisions|podcastTitle|parent_id AS parentId|created_at AS createdAt/);return [[]];}
   if(sql.includes('FROM comments c JOIN users u'))return [[]];throw Error(sql)
  }};
  const pool={async getConnection(){return conn}},auth={requireAuthenticated(){return (_req,res,next)=>{if(!signedIn)return res.sendStatus(401);res.locals.principal={user:{id:user},sessionId:session,roles:['user']};next()}}};
