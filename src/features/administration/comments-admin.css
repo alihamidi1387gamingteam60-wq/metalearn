@@ -8,11 +8,11 @@
 @media(max-width:900px) { .comments-admin .users-identity { flex:initial; width:100%; } }
 .comment-detail__head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
 .comment-detail__head h1 { margin:0; font-size:19px; }
+.comment-detail__podcast { margin-top:22px; min-width:0; }
 .comment-detail__body { margin-top:22px; padding:16px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--text) 3%,var(--page-bg)); }
 .comment-detail__body h2 { margin:0 0 14px; color:var(--muted); font-size:15px; }
 .comment-detail__body p { margin:0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
 .comment-detail__parent { margin-top:22px; padding:16px; border:1px solid var(--line); border-radius:14px; background:color-mix(in srgb,var(--text) 5%,var(--page-bg)); }
-.comment-detail__parent h2 { margin:0 0 10px; font-size:14px; }
-.comment-detail__parent strong { font-size:13px; }
+.comment-detail__parent h2 { margin:0 0 10px; font-size:14px; line-height:1.8; overflow-wrap:anywhere; }
 .comment-detail__parent p { margin:8px 0 0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
 .comment-detail__review { display:flex; direction:ltr; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
