@@ -25,6 +25,7 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     './podcasts.css':{},
     './PodcastNotifications':{PodcastNotifications:()=>null}
   };
+  const tabsJs=ts.transpileModule(readFileSync('src/features/administration/AdminContentTabs.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,tabsModule={exports:{}};new Function('require','module','exports',tabsJs)(name=>name in mocks?mocks[name]:require(name),tabsModule,tabsModule.exports);mocks['../AdminContentTabs']=tabsModule.exports;
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastsPage.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));

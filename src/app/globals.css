@@ -227,7 +227,7 @@ button:not(.auth-link),
   isolation: isolate;
 }
 
-button:not(.auth-link)::after,
+button:not(.auth-link):not(.admin-content-tab)::after,
 .ui-button-sheen::after,
 .auth-submit::after,
 .auth-secondary::after,
@@ -245,8 +245,8 @@ button:not(.auth-link)::after,
   pointer-events: none;
 }
 
-button:not(.auth-link):not(:disabled):hover::after,
-button:not(.auth-link):not(:disabled):focus-visible::after,
+button:not(.auth-link):not(.admin-content-tab):not(:disabled):hover::after,
+button:not(.auth-link):not(.admin-content-tab):not(:disabled):focus-visible::after,
 .ui-button-sheen:hover::after,
 .ui-button-sheen:focus-visible::after,
 .auth-submit:not(:disabled):hover::after,
@@ -259,7 +259,7 @@ button:not(.auth-link):not(:disabled):focus-visible::after,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button:not(.auth-link)::after,
+  button:not(.auth-link):not(.admin-content-tab)::after,
   .ui-button-sheen::after,
   .auth-submit::after,
   .auth-secondary::after,
