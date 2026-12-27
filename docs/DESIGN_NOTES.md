@@ -386,3 +386,7 @@ Podcast creation and edit forms now limit titles to 150 UTF-16 code units (the b
 ### افکت ظهور متاکست‌های صفحه اصلی
 - عنوان بخش از قبل افکت مشترک `start` داشت؛ کارت‌های متاکست صفحه اصلی اکنون با همان سیستم مشترک scroll reveal و افکت `end` ثبت می‌شوند، حتی وقتی داده پس از بارگذاری اولیه یا پس از تلاش دوباره برسد. حذف observer هنگام خروج انجام می‌شود و کارت مشترک در سایر صفحات افکت اجباری ندارد.
 - حالت کاهش حرکت، مرورگر بدون پشتیبانی و تعامل کارت مطابق سیستم مشترک موجود حفظ شده‌اند. دسترسی‌ها و backend تغییری نکردند؛ تست‌های frontend، build، lint و typecheck موفق بودند؛ مرورگر واقعی بررسی نشد.
+
+### Comment moderation routing and delegated access
+- The administration users router applies its owner-only middleware only to `/admin/users`, so it cannot intercept independently authorized admin domains such as comments. Staff user endpoints keep their own granular permission checks.
+- Comment queue, count, detail and moderation still revalidate the active session and require Owner or an active admin with `podcasts:update`; unrelated grants and the retired comment grant do not confer access. Integration coverage mounts users and comments together to catch routing-order regressions. No database migration is required for this fix.

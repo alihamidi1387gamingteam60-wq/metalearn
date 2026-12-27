@@ -18,8 +18,9 @@ export function createAdministrationUserRoutes(authorization: Authorization, use
   router.get('/staff/users/:id', authorization.requireAdmin('users:read'), controller.staffDetail);
   router.put('/staff/users/:id/status', authorization.requireAdmin('users:suspend'), controller.staffStatus);
   router.delete('/staff/users/:id', authorization.requireAdmin('users:delete'), controller.staffRemove);
-  router.use(authorization.requireOwner());
-  router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
+  // Do not intercept other /admin domains mounted after this router.
+  router.use('/users', authorization.requireOwner());
+  router.use('/users', (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
   router.get('/users/count', controller.count(false));
   router.get('/users', controller.list);
   router.get('/users/:id/sessions', controller.ownerSessions.list);
