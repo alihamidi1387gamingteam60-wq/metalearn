@@ -57,12 +57,12 @@ test('missing unrelated tables and other SQL failures are not masked by pin fall
  for(const failure of [Object.assign(new Error("Table 'metalearn.users' doesn't exist"),{code:'ER_NO_SUCH_TABLE'}),Object.assign(new Error('connection down'),{code:'ECONNRESET'}),Object.assign(new Error('unknown table'),{code:'ER_NO_SUCH_TABLE'})]){let queries=0,rolled=false;const conn={async beginTransaction(){},async commit(){},async rollback(){rolled=true},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];queries++;throw failure}};await assert.rejects(createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null),failure);assert.equal(queries,1);assert.equal(rolled,true)}
 });
 
-test('public reply badge derives active owner and admin roles from server-side identity only',async()=>{
+test('public root and reply badges derive active owner and admin roles from server-side identity only',async()=>{
  const cases=[['owner','owner'],['admin','admin'],[null,null],['unexpected',null]];
- for(const [dbRole,expected] of cases){let checked=false;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){
+ for(const [dbRole,expected] of cases)for(const root of [false,true]){let checked=false;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){
   if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];
   if(sql.startsWith('SELECT parent_id'))return [[{parentId:null}]];
-  if(sql.includes('FROM comments c JOIN users u')){checked=true;assert.match(sql,/c\.parent_id IS NULL OR u\.account_status<>'active'/);assert.match(sql,/platform_owner po WHERE po\.singleton=1 AND po\.user_id=c\.author_id/);assert.match(sql,/user_role_assignments ar WHERE ar\.user_id=c\.author_id AND ar\.role_id='admin'/);assert.ok(sql.indexOf("THEN 'owner'")<sql.indexOf("THEN 'admin'"));return [[{id:grand,parentId:parent,body:'reply',authorName:'A',authorRole:dbRole,highlighted:1}]]}throw Error(sql)}};
-  const page=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,parent,null);assert.equal(checked,true);assert.equal(page.items[0].authorRole,expected);assert.equal(page.items[0].highlighted,true);assert.equal('authorId' in page.items[0],false);
+  if(sql.includes('FROM comments c JOIN users u')){checked=true;assert.match(sql,/CASE WHEN u\.account_status<>'active' THEN NULL/);assert.doesNotMatch(sql,/CASE WHEN c\.parent_id IS NULL/);assert.match(sql,/platform_owner po WHERE po\.singleton=1 AND po\.user_id=c\.author_id/);assert.match(sql,/user_role_assignments ar WHERE ar\.user_id=c\.author_id AND ar\.role_id='admin'/);assert.ok(sql.indexOf("THEN 'owner'")<sql.indexOf("THEN 'admin'"));return [[{id:grand,parentId:root?null:parent,body:'reply',authorName:'A',authorRole:dbRole,highlighted:1}]]}throw Error(sql)}};
+  const page=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,root?null:parent,null);assert.equal(checked,true);assert.equal(page.items[0].authorRole,expected);assert.equal(page.items[0].highlighted,true);assert.equal('authorId' in page.items[0],false);
  }
 });

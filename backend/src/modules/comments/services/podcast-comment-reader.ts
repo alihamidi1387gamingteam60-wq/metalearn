@@ -44,7 +44,7 @@ export function createPodcastCommentReader(pool:Pool){
     const cursorFilter=withPins?`(? IS NULL OR (pin.comment_id IS NOT NULL)<? OR ((pin.comment_id IS NOT NULL)=? AND (c.created_at<? OR (c.created_at=? AND c.id<?))))`:`(? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))`;
     const cursorArgs=withPins?[created,cursorPinned,cursorPinned,created,created,cursor]:[created,created,created,cursor];
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,${pinned} AS pinned,
-     CASE WHEN c.parent_id IS NULL OR u.account_status<>'active' THEN NULL
+     CASE WHEN u.account_status<>'active' THEN NULL
        WHEN EXISTS(SELECT 1 FROM platform_owner po WHERE po.singleton=1 AND po.user_id=c.author_id) THEN 'owner'
        WHEN EXISTS(SELECT 1 FROM user_role_assignments ar WHERE ar.user_id=c.author_id AND ar.role_id='admin') THEN 'admin'
        ELSE NULL END AS authorRole,
