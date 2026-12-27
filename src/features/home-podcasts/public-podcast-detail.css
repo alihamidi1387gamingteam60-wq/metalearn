@@ -39,15 +39,4 @@
 @media(max-width:680px) { .public-podcast { width:calc(100% - 24px); } }
 @media(max-width:480px) { .public-podcast__sidebar { grid-template-columns:1fr; } }
 @media(prefers-reduced-motion:reduce) { .public-podcast__socials a,.public-podcast__recorder,.public-podcast__share,.public-podcast__recorder::before,.public-podcast__share::before { transition:none; } }
-.public-podcast__related-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.public-podcast__related-card { display:flex; flex-direction:column; align-items:stretch; gap:12px; min-width:0; padding:12px; border:1px solid var(--line); border-radius:16px; background:color-mix(in srgb,var(--text) 3%,var(--page-bg)); color:var(--text); transition:border-color .2s,background .2s; }
-.public-podcast__related-card:hover,.public-podcast__related-card:focus-visible { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)); background:color-mix(in srgb,var(--accent) 7%,var(--page-bg)); }
-.public-podcast__related-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.public-podcast__related-cover { display:block; flex:none; width:100%; aspect-ratio:1; border-radius:11px; overflow:hidden; background:color-mix(in srgb,var(--text) 6%,var(--page-bg)); }
-.public-podcast__related-cover img { width:100%; height:100%; object-fit:cover; }
-.public-podcast__related-text { display:flex; flex-direction:column; align-items:flex-start; gap:5px; min-width:0; }
-.public-podcast__related-text strong { font-size:14px; line-height:1.7; overflow-wrap:anywhere; }
-.public-podcast__related-text small { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
-@media(max-width:700px) { .public-podcast__related-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:360px) { .public-podcast__related-list { grid-template-columns:1fr; } }
-@media(prefers-reduced-motion:reduce) { .public-podcast__related-card { transition:none; } }
+.public-podcast__related-list { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }

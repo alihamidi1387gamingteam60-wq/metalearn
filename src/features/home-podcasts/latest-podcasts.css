@@ -10,7 +10,7 @@
 .latest-podcasts__content p { margin:0; color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
 .latest-podcasts__content p:hover { color:var(--accent); }
 .latest-podcasts__state button { border:0; padding:3px 0; background:transparent; color:var(--accent); font:inherit; font-size:12px; cursor:pointer; }
-.latest-podcasts button:focus-visible,.latest-podcasts a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.latest-podcasts button:focus-visible,.latest-podcasts a:focus-visible,.latest-podcasts__card a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .latest-podcasts__state { color:var(--muted); font-size:14px; line-height:2; }
  .latest-podcasts__footer { grid-column:1/-1; display:flex; justify-content:space-between; align-items:end; gap:12px; }
 .latest-podcasts__duration { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; vertical-align:middle; }
