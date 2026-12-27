@@ -4,7 +4,7 @@ import express from 'express';
 import {createPodcastPublicListRoutes} from '../dist/modules/cms/content/podcasts/routes/podcast-public-list-routes.js';
 
 test('public latest list selects only published revisions and returns minimal bounded data',async()=>{
- let fail=false,queries=0;const pool={async query(sql){queries++;assert.match(sql,/FROM podcast_publications pub/);assert.match(sql,/r\.id=pub\.revision_id AND r\.podcast_id=pub\.podcast_id/);assert.match(sql,/ORDER BY ranked\.publishedAt DESC, ranked\.id DESC LIMIT 6/);assert.match(sql,/ROW_NUMBER\(\) OVER \(ORDER BY p\.created_at ASC, p\.id ASC\)/);assert.doesNotMatch(sql,/working|audio_key|cover_key|email/);if(fail)throw Error('db');return [[{id:'id',title:'Title',authorName:'Author',episodeNumber:'12',secret:'never expose'}]]}};
+ let fail=false,queries=0;const pool={async query(sql){queries++;assert.match(sql,/FROM podcast_publications pub/);assert.match(sql,/r\.id=pub\.revision_id AND r\.podcast_id=pub\.podcast_id/);assert.match(sql,/ORDER BY ranked\.episodeNumber DESC LIMIT 6/);assert.match(sql,/ROW_NUMBER\(\) OVER \(ORDER BY p\.created_at ASC, p\.id ASC\)/);assert.doesNotMatch(sql,/working|audio_key|cover_key|email/);if(fail)throw Error('db');return [[{id:'id',title:'Title',authorName:'Author',episodeNumber:'12',secret:'never expose'}]]}};
  const app=express();app.use('/api/v1/podcasts',createPodcastPublicListRoutes(pool));app.use((err,req,res,next)=>res.sendStatus(503));const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{let r=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/podcasts/latest`);assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{data:[{id:'id',title:'Title',authorName:'Author',episodeNumber:12}]});fail=true;r=await fetch(`http://127.0.0.1:${server.address().port}/api/v1/podcasts/latest`);assert.equal(r.status,503);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(queries,2)}finally{await new Promise(resolve=>server.close(resolve))}
 });
@@ -24,7 +24,7 @@ test('neighbors are bounded to published revisions and ordered by episode number
 });
 
 test('real SQL neighbors match displayed episode ranks even when publication dates differ',async()=>{
- const {DatabaseSync}=await import('node:sqlite');const {findPublicPodcast,findPublicPodcastNeighbors}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-public-list-repository.js');
+ const {DatabaseSync}=await import('node:sqlite');const {findPublicPodcast,findPublicPodcastNeighbors,listLatestPublicPodcasts}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-public-list-repository.js');
  const db=new DatabaseSync(':memory:');db.exec(`
  CREATE TABLE podcasts (id TEXT PRIMARY KEY, author_id TEXT, created_at TEXT);
  CREATE TABLE podcast_publications (podcast_id TEXT PRIMARY KEY, revision_id TEXT, published_at TEXT);
@@ -38,12 +38,21 @@ test('real SQL neighbors match displayed episode ranks even when publication dat
  INSERT INTO podcast_revisions VALUES ('ra','a','Episode A',NULL),('rb','b','Episode B',NULL),('rc','c','Episode C',NULL),('rd','d','Unpublished',NULL);
  INSERT INTO podcast_publications VALUES ('a','ra','2026-04-01'),('b','rb','2026-03-01'),('c','rc','2026-02-01');
  INSERT INTO podcast_related VALUES ('ra','a',1,'c'),('ra','a',2,'d'),('ra','a',3,'b'),('unpublished-revision','a',1,'b');`);
- const pool={async execute(sql,args){return [db.prepare(sql).all(...args)]}};
+ const pool={async execute(sql,args){return [db.prepare(sql).all(...args)]},async query(sql){return [db.prepare(sql).all()]}};
  try{
+  assert.deepEqual((await listLatestPublicPodcasts(pool)).map(x=>x.episodeNumber),[3,2,1]);
   for(const [id,rank,previous,next] of [['a',1,null,'b'],['b',2,'a','c'],['c',3,'b',null]]){
    const detail=await findPublicPodcast(pool,id),neighbors=await findPublicPodcastNeighbors(pool,id);assert.equal(detail.episodeNumber,rank);assert.equal(neighbors.previous?.id??null,previous);assert.equal(neighbors.next?.id??null,next);
   }
   assert.equal(await findPublicPodcastNeighbors(pool,'d'),null);assert.deepEqual((await findPublicPodcast(pool,'a')).related.map(x=>x.id),['c','b']);
-  db.exec("DELETE FROM podcast_publications WHERE podcast_id='b'");assert.deepEqual((await findPublicPodcast(pool,'a')).related.map(x=>x.id),['c']);assert.equal((await findPublicPodcast(pool,'c')).episodeNumber,2);assert.equal((await findPublicPodcastNeighbors(pool,'a')).next.id,'c');assert.equal((await findPublicPodcastNeighbors(pool,'c')).previous.id,'a');
+  db.exec("DELETE FROM podcast_publications WHERE podcast_id='b'");assert.deepEqual((await listLatestPublicPodcasts(pool)).map(x=>x.id),['c','a']);assert.deepEqual((await findPublicPodcast(pool,'a')).related.map(x=>x.id),['c']);assert.equal((await findPublicPodcast(pool,'c')).episodeNumber,2);assert.equal((await findPublicPodcastNeighbors(pool,'a')).next.id,'c');assert.equal((await findPublicPodcastNeighbors(pool,'c')).previous.id,'a');
  }finally{db.close()}
+});
+
+test('latest six follow episode creation order, including timestamp ties and edited old episodes',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');const {listLatestPublicPodcasts}=await import('../dist/modules/cms/content/podcasts/repositories/podcast-public-list-repository.js');const db=new DatabaseSync(':memory:');
+ db.exec(`CREATE TABLE podcasts (id TEXT PRIMARY KEY,author_id TEXT,created_at TEXT);CREATE TABLE podcast_publications (podcast_id TEXT,revision_id TEXT,published_at TEXT);CREATE TABLE podcast_revisions (id TEXT,podcast_id TEXT,title TEXT);CREATE TABLE users (id TEXT,display_name TEXT);INSERT INTO users VALUES ('u','Author');`);
+ const add=db.prepare('INSERT INTO podcasts VALUES (?,?,?)'),rev=db.prepare('INSERT INTO podcast_revisions VALUES (?,?,?)'),pub=db.prepare('INSERT INTO podcast_publications VALUES (?,?,?)');
+ for(let i=1;i<=9;i++){const id=String(i);add.run(id,'u',i===8?'2026-01-07':`2026-01-${String(i).padStart(2,'0')}`);rev.run(`r${id}`,id,`Episode ${id}`);if(i!==9)pub.run(id,`r${id}`,i===1?'2027-01-01':'2026-01-01')}
+ try{const items=await listLatestPublicPodcasts({async query(sql){return [db.prepare(sql).all()]}});assert.deepEqual(items.map(x=>x.id),['8','7','6','5','4','3']);assert.deepEqual(items.map(x=>x.episodeNumber),[8,7,6,5,4,3])}finally{db.close()}
 });

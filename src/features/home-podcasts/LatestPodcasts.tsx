@@ -32,7 +32,7 @@ export function LatestPodcasts() {
  const retry=useCallback(()=>setAttempt(value=>value+1),[]);
  return <div className="latest-podcasts">
   {status==='loading'?<p className="latest-podcasts__state" role="status">{fa?'در حال دریافت متاکست‌ها…':'Loading metacasts…'}</p>:status==='error'?<div className="latest-podcasts__state" role="alert"><p>{fa?'دریافت متاکست‌ها ممکن نشد.':'Could not load metacasts.'}</p><button type="button" onClick={retry}>{fa?'تلاش دوباره':'Try again'}</button></div>:items.length===0?<p className="latest-podcasts__state">{fa?'هنوز متاکستی منتشر نشده است.':'No metacasts have been published yet.'}</p>:<>
-   <div className="latest-podcasts__grid">{items.map(item=><PodcastCard key={item.id} item={item} fa={fa} />)}</div>
+   <div className="latest-podcasts__grid" dir={fa?'rtl':'ltr'}>{items.map(item=><PodcastCard key={item.id} item={item} fa={fa} />)}</div>
   </>}
  </div>;
 }
