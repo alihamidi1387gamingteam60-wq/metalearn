@@ -10,7 +10,7 @@ import {createPodcastCommentDetail} from '../services/podcast-comment-detail.js'
 import {createPodcastCommentQueue,createPodcastCommentQueueCount} from '../services/podcast-comment-queue.js';
 import {createPodcastCommentPin} from '../services/podcast-comment-pin.js';
 function handle(error:unknown,_req:Request,res:Response,next:NextFunction){
- if(error instanceof CommentReadError||error instanceof CommentWriteError||error instanceof CommentModerationError){const code=error.code;const status=code==='INVALID'?400:code==='UNAUTHORIZED'?401:code==='FORBIDDEN'?403:code==='NOT_FOUND'?404:code==='UNCERTAIN'?503:409;return res.status(status).json({error:{code}})}return next(error);
+ if(error instanceof CommentReadError||error instanceof CommentWriteError||error instanceof CommentModerationError){const code=error.code;const status=code==='INVALID'?400:code==='UNAUTHORIZED'?401:code==='FORBIDDEN'?403:code==='NOT_FOUND'?404:code==='UNCERTAIN'||code==='UNAVAILABLE'?503:409;return res.status(status).json({error:{code}})}return next(error);
 }
 function param(value:unknown):string|null|undefined {return value===undefined?null:typeof value==='string'&&value.length>0?value:undefined}
 export function createPublicPodcastCommentRoutes(pool:Pool,authorization:Authorization,rateKey:Buffer,photos?:Pick<AvatarPhotos,'read'>){

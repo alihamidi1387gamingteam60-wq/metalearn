@@ -6,6 +6,7 @@ function setup({author='recorder',active=true,parentId=null,status='approved',pu
  const commands=[];const conn={async beginTransaction(){commands.push('begin')},async commit(){commands.push('commit')},async rollback(){commands.push('rollback')},release(){commands.push('release')},async execute(sql,args){
   commands.push([sql,args]);if(sql.includes('FROM users u JOIN auth_sessions'))return [active?[{id:'recorder'}]:[]];
   if(sql.includes('FROM podcasts p JOIN'))return [published?[{authorId:author}]:[]];
+  if(sql.startsWith('SELECT comment_id FROM podcast_comment_pins'))return [[]];
   if(sql.startsWith('SELECT id,parent_id'))return [[{id:comment,parentId,status}]];
   if(sql.startsWith('INSERT INTO podcast_comment_pins')||sql.startsWith('DELETE FROM podcast_comment_pins'))return [{affectedRows:1}];throw Error(sql);
  }};return {commands,run:createPodcastCommentPin({async getConnection(){return conn}})};
@@ -16,4 +17,10 @@ test('only the active recorder can pin or unpin a published root, with one pin p
 });
 test('pin authorization fails closed for another user, invalid session, unpublished podcast, pending or reply',async()=>{
  for(const [options,code] of [[{author:'other'},'FORBIDDEN'],[{active:false},'UNAUTHORIZED'],[{published:false},'NOT_FOUND'],[{parentId:comment},'CONFLICT'],[{status:'pending'},'CONFLICT']]){const f=setup(options);await assert.rejects(f.run(actor,podcast,{commentId:comment,pinned:true}),{code});assert.ok(f.commands.includes('rollback'));assert.ok(!f.commands.some(x=>Array.isArray(x)&&x[0].startsWith('INSERT INTO podcast_comment_pins')))}
+});
+
+
+test('missing optional table disables pin access and gives a controlled mutation error',async()=>{
+ let installed=false;const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:'recorder'}]];if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'recorder'}]];if(sql.startsWith('SELECT id,parent_id'))return [[{id:comment,parentId:null,status:'approved'}]];if(sql.includes('podcast_comment_pins')){if(!installed)throw Object.assign(new Error("Table 'metalearn.podcast_comment_pins' doesn't exist"),{code:'ER_NO_SUCH_TABLE'});return [[]]}throw Error(sql)}};const run=createPodcastCommentPin({async getConnection(){return conn}});
+ assert.deepEqual(await run(actor,podcast),{canPin:false});await assert.rejects(run(actor,podcast,{commentId:comment,pinned:true}),{code:'UNAVAILABLE'});installed=true;assert.deepEqual(await run(actor,podcast),{canPin:true});
 });

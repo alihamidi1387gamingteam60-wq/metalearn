@@ -44,3 +44,15 @@ test('root cursor retains pinned group as part of the keyset',async()=>{
   if(sql.includes('FROM comments c JOIN users u')){queryArgs=args;return [[]]}throw Error(sql);
  }};await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,grand);assert.deepEqual(queryArgs,[podcast,null,'2026-01-01 00:00:00.000000',1,1,'2026-01-01 00:00:00.000000','2026-01-01 00:00:00.000000',grand]);
 });
+
+
+test('missing optional pin table falls back safely for roots and preserves cursor and reply ordering',async()=>{
+ for(const cursor of [null,grand]){const seen=[];const conn={async beginTransaction(){},async commit(){seen.push('commit')},async rollback(){seen.push('rollback')},release(){},async execute(sql,args){seen.push([sql,args]);if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.includes('podcast_comment_pins'))throw Object.assign(new Error("Table 'metalearn.podcast_comment_pins' doesn't exist"),{code:'ER_NO_SUCH_TABLE'});if(sql.startsWith('SELECT DATE_FORMAT'))return [[{created:'2026-01-01 00:00:00.000000',pinned:0}]];if(sql.includes('FROM comments c JOIN users u'))return [[{id:parent,parentId:null,body:'comment',authorName:'User',pinned:0}]];throw Error(sql)}};
+  const result=await createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,cursor);assert.equal(result.items[0].pinned,false);assert.equal(result.items[0].body,'comment');assert.ok(seen.includes('commit'));const legacy=seen.filter(x=>Array.isArray(x)&&x[0].includes('FROM comments c JOIN users u')).at(-1)[0];assert.doesNotMatch(legacy,/podcast_comment_pins/);assert.match(legacy,/ORDER BY c.created_at DESC,c.id DESC/);
+ }
+ const calls=[];const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){calls.push(sql);if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];if(sql.startsWith('SELECT parent_id'))return [[{parentId:null}]];if(sql.includes('FROM comments c JOIN users u'))return [[]];throw Error(sql)}};await createPodcastCommentReader({async getConnection(){return conn}})(podcast,parent,null);assert.ok(calls.every(sql=>!sql.includes('podcast_comment_pins')));assert.match(calls.at(-1),/ORDER BY c.created_at ASC,c.id ASC/);
+});
+
+test('missing unrelated tables and other SQL failures are not masked by pin fallback',async()=>{
+ for(const failure of [Object.assign(new Error("Table 'metalearn.users' doesn't exist"),{code:'ER_NO_SUCH_TABLE'}),Object.assign(new Error('connection down'),{code:'ECONNRESET'}),Object.assign(new Error('unknown table'),{code:'ER_NO_SUCH_TABLE'})]){let queries=0,rolled=false;const conn={async beginTransaction(){},async commit(){},async rollback(){rolled=true},release(){},async execute(sql){if(sql.includes('FROM podcasts p JOIN'))return [[{authorId:'x'}]];queries++;throw failure}};await assert.rejects(createPodcastCommentReader({async getConnection(){return conn}})(podcast,null,null),failure);assert.equal(queries,1);assert.equal(rolled,true)}
+});

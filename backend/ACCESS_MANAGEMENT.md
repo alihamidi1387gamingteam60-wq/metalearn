@@ -166,3 +166,5 @@ migration آفلاین 0022 طبق درخواست سه ستون هویت برر�
 - Public readers see the pin and its complete visible reply tree; existing public-ancestor checks still apply. Deleting the comment or podcast removes the pin via foreign keys. This requires migration `0023_minor_gwen_stacy.sql`; it is prepared, not executed. Migration `0022` precedes it in the journal and its execution has not been confirmed; review the destructive migration and take a backup before any deployment/migration.
 
 - `GET /api/v1/admin/comments/count` تعداد ردیف‌های pending همان صف پادکست‌های منتشرشده را فقط به Owner یا ادمین دارای `comments:podcasts:review` با نشست فعال بازمی‌گرداند؛ این شمارنده مجوز جدیدی ایجاد نمی‌کند و قواعد تصمیم‌گیری از جمله ممنوعیت تأیید دیدگاه خود را تغییر نمی‌دهد.
+
+- پیش از نصب جدول پین، endpoint تعیین دسترسی پس از بررسی نشست و مالکیت `canPin:false` برمی‌گرداند و تغییر پین به‌طور کنترل‌شده ناموجود است؛ دریافت عمومی دیدگاه‌ها تنها در صورت نبود دقیق جدول پین بدون آن ادامه می‌یابد. سایر خطاهای دیتابیس پنهان نمی‌شوند و مجوزها تغییری نکرده‌اند.

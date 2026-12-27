@@ -1,5 +1,6 @@
 import type {Pool,RowDataPacket} from 'mysql2/promise';
 import {CommentModerationError} from './podcast-comment-moderation.js';
+import {isMissingPodcastCommentPinTable} from './podcast-comment-pin-table.js';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Actor={userId:string;sessionId:string};
@@ -15,6 +16,7 @@ export function createPodcastCommentPin(pool:Pool){
    const [podcast]=await conn.execute<RowDataPacket[]>(`SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? FOR UPDATE`,[podcastId]);
    if(podcast.length!==1)throw new CommentModerationError('NOT_FOUND');
    if(podcast[0].authorId!==actor.userId)throw new CommentModerationError('FORBIDDEN');
+   if(!command){try{await conn.execute('SELECT comment_id FROM podcast_comment_pins WHERE podcast_id=? LIMIT 1',[podcastId])}catch(error){if(!isMissingPodcastCommentPinTable(error))throw error;await conn.commit();return {canPin:false}}}
    if(command){
     const [comments]=await conn.execute<RowDataPacket[]>("SELECT id,parent_id AS parentId,status FROM comments WHERE podcast_id=? AND id=? FOR UPDATE",[podcastId,command.commentId]);
     if(comments.length!==1)throw new CommentModerationError('NOT_FOUND');
@@ -23,7 +25,7 @@ export function createPodcastCommentPin(pool:Pool){
     else await conn.execute('DELETE FROM podcast_comment_pins WHERE podcast_id=? AND comment_id=?',[podcastId,command.commentId]);
    }
    committing=true;await conn.commit();return {canPin:true};
-  }catch(error){if(committing)throw new CommentModerationError('UNCERTAIN',{cause:error});try{await conn.rollback()}catch(cause){throw new CommentModerationError('UNCERTAIN',{cause})}throw error}}
+  }catch(error){if(committing)throw new CommentModerationError('UNCERTAIN',{cause:error});try{await conn.rollback()}catch(cause){throw new CommentModerationError('UNCERTAIN',{cause})}if(isMissingPodcastCommentPinTable(error))throw new CommentModerationError('UNAVAILABLE',{cause:error});throw error}}
   finally{conn.release()}
  };
 }

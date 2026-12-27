@@ -1,4 +1,5 @@
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
+import {isMissingPodcastCommentPinTable} from './podcast-comment-pin-table.js';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export class CommentReadError extends Error {constructor(readonly code:'INVALID'|'NOT_FOUND'){super(code)}}
@@ -32,18 +33,27 @@ export function createPodcastCommentReader(pool:Pool){
    const [publication]=await conn.execute<RowDataPacket[]>('SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? LOCK IN SHARE MODE',[podcastId]);
    if(!publication.length)throw new CommentReadError('NOT_FOUND');
    await assertPublicAncestors(conn,podcastId,parentId);
-   let created:string|null=null,cursorPinned=0;
-   if(cursor){const [c]=await conn.execute<RowDataPacket[]>(`SELECT DATE_FORMAT(c.created_at,'%Y-%m-%d %H:%i:%s.%f') AS created, (pin.comment_id IS NOT NULL) AS pinned FROM comments c LEFT JOIN podcast_comment_pins pin ON pin.podcast_id=c.podcast_id AND pin.comment_id=c.id WHERE c.id=? AND c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved'`,[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created);cursorPinned=Number(c[0].pinned)===1?1:0}
-   // Direct children are chronological; roots are newest first with the pinned root first.
-   const comparison=parentId?'>':'<',order=parentId?'ASC':'DESC';
-   const cursorFilter=parentId?`(? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))`:`(? IS NULL OR (pin.comment_id IS NOT NULL)<? OR ((pin.comment_id IS NOT NULL)=? AND (c.created_at<? OR (c.created_at=? AND c.id<?))))`;
-   const cursorArgs=parentId?[created,created,created,cursor]:[created,cursorPinned,cursorPinned,created,created,cursor];
-   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,(pin.comment_id IS NOT NULL) AS pinned,
-    EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
-    FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
-    LEFT JOIN podcast_comment_pins pin ON pin.podcast_id=c.podcast_id AND pin.comment_id=c.id
-    WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND ${cursorFilter}
-    ORDER BY ${parentId?'':'(pin.comment_id IS NOT NULL) DESC,'}c.created_at ${order},c.id ${order} LIMIT 8`,[podcastId,parentId,...cursorArgs]);
+   // Replies never have pins. If the optional pin migration is absent, root
+   // comments remain readable without hiding unrelated SQL/schema errors.
+   const queryPage=async(withPins:boolean)=>{
+    let created:string|null=null,cursorPinned=0;
+    const pinJoin=withPins?'LEFT JOIN podcast_comment_pins pin ON pin.podcast_id=c.podcast_id AND pin.comment_id=c.id':'';
+    const pinned=withPins?'(pin.comment_id IS NOT NULL)':'0';
+    if(cursor){const [c]=await conn.execute<RowDataPacket[]>(`SELECT DATE_FORMAT(c.created_at,'%Y-%m-%d %H:%i:%s.%f') AS created, ${pinned} AS pinned FROM comments c ${pinJoin} WHERE c.id=? AND c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved'`,[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created);cursorPinned=Number(c[0].pinned)===1?1:0}
+    const comparison=parentId?'>':'<',order=parentId?'ASC':'DESC';
+    const cursorFilter=withPins?`(? IS NULL OR (pin.comment_id IS NOT NULL)<? OR ((pin.comment_id IS NOT NULL)=? AND (c.created_at<? OR (c.created_at=? AND c.id<?))))`:`(? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))`;
+    const cursorArgs=withPins?[created,cursorPinned,cursorPinned,created,created,cursor]:[created,created,created,cursor];
+    const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,${pinned} AS pinned,
+     EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
+     FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
+     ${pinJoin}
+     WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND ${cursorFilter}
+     ORDER BY ${withPins?'(pin.comment_id IS NOT NULL) DESC,':''}c.created_at ${order},c.id ${order} LIMIT 8`,[podcastId,parentId,...cursorArgs]);
+    return rows;
+   };
+   let rows:RowDataPacket[];
+   if(parentId)rows=await queryPage(false);
+   else try{rows=await queryPage(true)}catch(error){if(!isMissingPodcastCommentPinTable(error))throw error;rows=await queryPage(false)}
    const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,pinned:Number(r.pinned)===1,hasReplies:Number(r.hasReplies)===1}));
    await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
   }catch(error){await conn.rollback();throw error}}

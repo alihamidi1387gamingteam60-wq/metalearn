@@ -3,7 +3,7 @@ import {deletePodcastCommentTrees} from '../repositories/comment-deletion.js';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Actor={userId:string;sessionId:string};
-export class CommentModerationError extends Error {constructor(readonly code:'INVALID'|'UNAUTHORIZED'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'UNCERTAIN',options?:ErrorOptions){super(code,options)}}
+export class CommentModerationError extends Error {constructor(readonly code:'INVALID'|'UNAUTHORIZED'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'UNCERTAIN'|'UNAVAILABLE',options?:ErrorOptions){super(code,options)}}
 
 /** The session and authorization are rechecked inside the transaction. Owner or
  * an active admin with the independent podcast-comment review capability only. */
