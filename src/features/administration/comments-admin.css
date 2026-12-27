@@ -17,4 +17,5 @@
 .comment-detail__parent p { margin:8px 0 0; line-height:2; white-space:pre-wrap; overflow-wrap:anywhere; }
 
 .comment-review-confirm > p { margin:0 0 20px; }
-.comment-reply-dialog textarea { width:100%; min-height:150px; margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font:inherit; resize:vertical; }
+.users-confirm.comment-reply-dialog > p { margin:0 0 20px; }
+.comment-reply-dialog textarea { width:100%; min-height:150px; margin:0 0 20px; padding:12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font:inherit; resize:vertical; }
