@@ -44,6 +44,10 @@ export function createPodcastCommentReader(pool:Pool){
     const cursorFilter=withPins?`(? IS NULL OR (pin.comment_id IS NOT NULL)<? OR ((pin.comment_id IS NOT NULL)=? AND (c.created_at<? OR (c.created_at=? AND c.id<?))))`:`(? IS NULL OR c.created_at${comparison}? OR (c.created_at=? AND c.id${comparison}?))`;
     const cursorArgs=withPins?[created,cursorPinned,cursorPinned,created,created,cursor]:[created,created,created,cursor];
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(u.avatar_photo_key IS NOT NULL) AS hasPhoto,(c.author_id=p.author_id) AS highlighted,${pinned} AS pinned,
+     CASE WHEN c.parent_id IS NULL OR u.account_status<>'active' THEN NULL
+       WHEN EXISTS(SELECT 1 FROM platform_owner po WHERE po.singleton=1 AND po.user_id=c.author_id) THEN 'owner'
+       WHEN EXISTS(SELECT 1 FROM user_role_assignments ar WHERE ar.user_id=c.author_id AND ar.role_id='admin') THEN 'admin'
+       ELSE NULL END AS authorRole,
      EXISTS(SELECT 1 FROM comments child WHERE child.parent_id=c.id AND child.podcast_id=c.podcast_id AND child.status='approved') AS hasReplies
      FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
      ${pinJoin}
@@ -54,7 +58,7 @@ export function createPodcastCommentReader(pool:Pool){
    let rows:RowDataPacket[];
    if(parentId)rows=await queryPage(false);
    else try{rows=await queryPage(true)}catch(error){if(!isMissingPodcastCommentPinTable(error))throw error;rows=await queryPage(false)}
-   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,pinned:Number(r.pinned)===1,hasReplies:Number(r.hasReplies)===1}));
+   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,hasPhoto:Number(r.hasPhoto)===1,highlighted:Number(r.highlighted)===1,authorRole:r.authorRole==='owner'||r.authorRole==='admin'?r.authorRole:null,pinned:Number(r.pinned)===1,hasReplies:Number(r.hasReplies)===1}));
    await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
   }catch(error){await conn.rollback();throw error}}
   finally{conn.release()}

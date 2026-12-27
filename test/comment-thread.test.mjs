@@ -21,3 +21,12 @@ test('comment photo uses scoped public endpoint and falls back to built-in avata
  const item={id:'comment',authorName:'User',avatarId:2,hasPhoto:true,body:'hello',createdAt:'2026-01-01T00:00:00Z',highlighted:false,replies:[]},root=createRoot(document.getElementById('root'));
  try{await act(async()=>root.render(React.createElement(mod.exports.CommentThread,{items:[item],podcastId:'podcast',fa:false,highlightLabel:'Recorder'})));let img=document.querySelector('img');assert.equal(img.getAttribute('src'),'/api/v1/comments/podcast/comment/author-photo');await act(async()=>img.dispatchEvent(new Event('error')));img=document.querySelector('img');assert.equal(img.getAttribute('src'),'/avatars/avatar-2.png');await act(async()=>img.dispatchEvent(new Event('error')));assert.equal(document.querySelector('img'),null);assert.ok(document.querySelector('[data-fallback=icon]'))}finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(old))globalThis[key]=old[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
+
+test('reply role badges use explicit roles, keeping recorder and staff identities separate',()=>{
+ const js=ts.transpileModule(readFileSync('src/components/ui/comments/CommentThread.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(name=>name==='@/components/ui/icon/Icon'?{Icon:()=>null}:name.endsWith('.css')?{}:require(name),mod,mod.exports);
+ const item={id:'x',authorName:'Name',avatarId:null,body:'hello',createdAt:'2026-01-01T00:00:00Z',highlighted:false,replies:[]};
+ for(const [role,recorder,labels] of [['owner',false,['اونر']],['admin',false,['ادمین']],[null,true,['ضبط‌کننده']],['admin',true,['ضبط‌کننده','ادمین']],['owner',true,['ضبط‌کننده','اونر']],[null,false,[]]]){
+  const dom=new JSDOM(renderToStaticMarkup(React.createElement(mod.exports.CommentCard,{item:{...item,authorRole:role,highlighted:recorder},reply:true,fa:true,highlightLabel:'ضبط‌کننده'})));assert.deepEqual([...dom.window.document.querySelectorAll('.comment-thread__badge')].map(node=>node.textContent),labels);assert.equal(!!dom.window.document.querySelector('.comment-thread__role'),labels.length===0);dom.window.close();
+ }
+ const root=new JSDOM(renderToStaticMarkup(React.createElement(mod.exports.CommentCard,{item:{...item,authorRole:'admin'},fa:false,highlightLabel:'Recorder'})));assert.equal(root.window.document.querySelector('.comment-thread__badge'),null);root.window.close();
+});
