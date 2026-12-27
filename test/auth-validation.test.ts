@@ -14,6 +14,11 @@ test('new account validation requires a name longer than five characters and a v
 test('new passwords require length, uppercase, lowercase, number and matching confirmation', () => {
   const password = 'Valid password 123';
   assert.equal(validNewPassword(password), true);
+  assert.equal(validNewPassword('Ab12345'), false);
+  assert.equal(validNewPassword('Ab123456'), true);
+  assert.equal(validNewPassword('😀😀😀😀😀Aa1'), true);
+  assert.equal(validNewPassword('😀😀😀😀Aa1'), false);
+  assert.equal(validNewPassword('Aa1' + 'x'.repeat(126)), false);
   assert.equal(validNewPassword('a long lowercase password 123'), false);
   assert.equal(validNewPassword('A LONG UPPERCASE PASSWORD 123'), false);
   assert.equal(validNewPassword('NoNumbersInThisPassword'), false);

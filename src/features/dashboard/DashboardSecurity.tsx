@@ -86,7 +86,7 @@ export function DashboardSecurity() {
         {!hasPassword ? <p className="dashboard-security__hint">{fa ? 'برای ورود با رمز، ایمیل یا شماره تأییدشده لازم است.' : 'A verified email or phone is required to sign in with a password.'}</p> : null}
         {hasPassword ? <AuthField id="security-current-password" name="current-password" type="password" icon="lock" showLabel label={fa ? 'رمز فعلی' : 'Current password'} value={oldPassword} onChange={setOldPassword} autoComplete="current-password" required disabled={busy} /> : null}
         <AuthField id="security-new-password" name="new-password" type="password" icon="lock" showLabel label={fa ? 'رمز جدید' : 'New password'} value={password} onChange={setPassword} autoComplete="new-password" required disabled={busy} />
-        <p className="dashboard-security__hint">{fa ? '۱۵ تا ۱۲۸ نویسه، شامل حروف بزرگ و کوچک انگلیسی و عدد.' : '15–128 characters including uppercase, lowercase and a number.'}</p>
+        <p className="dashboard-security__hint">{fa ? '۸ تا ۱۲۸ نویسه، شامل حروف بزرگ و کوچک انگلیسی و عدد.' : '8–128 characters including uppercase, lowercase and a number.'}</p>
         <AuthField id="security-repeat-password" name="confirm-password" type="password" icon="lock" showLabel label={fa ? 'تکرار رمز' : 'Confirm password'} value={repeat} onChange={setRepeat} autoComplete="new-password" required disabled={busy} />
         <button className="dash-button" type="submit" disabled={busy || (hasPassword && !oldPassword) || !validNewPassword(password) || password !== repeat}>{hasPassword ? (fa ? 'تغییر رمز' : 'Change password') : (fa ? 'ثبت رمز' : 'Set password')}</button>
       </form> : null}

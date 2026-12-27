@@ -52,7 +52,7 @@ Apply the reviewed `0006` migration only after a database backup. Existing Googl
 
 ### New account and password validation
 
-New registrations require a trimmed name longer than five Unicode code points (up to 120), a valid Iranian mobile number, and, if provided, a valid email. Newly created or reset passwords must contain 15–128 Unicode code points (maximum 512 UTF-8 bytes), at least one ASCII uppercase letter, one ASCII lowercase letter, and one ASCII digit. Existing password login is not subject to the new composition rule. The frontend now depends on `libphonenumber-js`; install frontend dependencies after pulling. Run the validation unit tests with `backend/node_modules/.bin/tsx --test test/auth-validation.test.ts` after installing backend dependencies.
+New registrations require a trimmed name longer than five Unicode code points (up to 120), a valid Iranian mobile number, and, if provided, a valid email. Newly created or reset passwords must contain 8–128 Unicode code points (maximum 512 UTF-8 bytes), at least one ASCII uppercase letter, one ASCII lowercase letter, and one ASCII digit. Existing password login is not subject to the new composition rule. The frontend now depends on `libphonenumber-js`; install frontend dependencies after pulling. Run the validation unit tests with `backend/node_modules/.bin/tsx --test test/auth-validation.test.ts` after installing backend dependencies.
 
 ### Phone verification
 

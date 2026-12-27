@@ -34,7 +34,7 @@ export interface PasswordChecks {
 
 export function getPasswordChecks(password: string, confirmPassword: string): PasswordChecks {
   return {
-    length: Array.from(password).length >= 15 && Array.from(password).length <= 128 && new TextEncoder().encode(password).length <= 512,
+    length: Array.from(password).length >= 8 && Array.from(password).length <= 128 && new TextEncoder().encode(password).length <= 512,
     upper: /[A-Z]/.test(password),
     lower: /[a-z]/.test(password),
     digit: /[0-9]/.test(password),
@@ -67,7 +67,7 @@ export const validationMessage = {
   name: (language: AuthLanguage) => language === 'fa' ? 'نام و نام خانوادگی باید بیشتر از ۵ نویسه باشد.' : 'Name must contain more than 5 characters.',
   phone: (language: AuthLanguage) => language === 'fa' ? 'شماره موبایل معتبر وارد کنید.' : 'Enter a valid mobile number.',
   email: (language: AuthLanguage) => language === 'fa' ? 'ایمیل معتبر وارد کنید.' : 'Enter a valid email address.',
-  password: (language: AuthLanguage) => language === 'fa' ? 'رمز باید ۱۵ تا ۱۲۸ نویسه و شامل حروف بزرگ و کوچک انگلیسی و عدد باشد.' : 'Use 15–128 characters including uppercase, lowercase and a number.',
+  password: (language: AuthLanguage) => language === 'fa' ? 'رمز باید ۸ تا ۱۲۸ نویسه و شامل حروف بزرگ و کوچک انگلیسی و عدد باشد.' : 'Use 8–128 characters including uppercase, lowercase and a number.',
   confirm: (language: AuthLanguage) => language === 'fa' ? 'تکرار رمز عبور یکسان نیست.' : 'Passwords do not match.',
   required: (language: AuthLanguage) => language === 'fa' ? 'این فیلد الزامی است.' : 'This field is required.'
 };

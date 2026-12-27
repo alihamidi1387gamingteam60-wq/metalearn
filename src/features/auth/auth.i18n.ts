@@ -26,7 +26,7 @@ export const AUTH_TEXT = {
   },
 
   passwordRules: {
-    length: { fa: '۱۵ تا ۱۲۸ نویسه', en: '15 to 128 characters' },
+    length: { fa: '۸ تا ۱۲۸ نویسه', en: '8 to 128 characters' },
     upper: { fa: 'حرف بزرگ انگلیسی (اختیاری)', en: 'Uppercase letter (optional)' },
     lower: { fa: 'حرف کوچک انگلیسی (اختیاری)', en: 'Lowercase letter (optional)' },
     digit: { fa: 'عدد (اختیاری)', en: 'Number (optional)' },

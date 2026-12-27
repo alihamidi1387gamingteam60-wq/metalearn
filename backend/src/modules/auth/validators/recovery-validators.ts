@@ -9,6 +9,6 @@ export const verifySchema = Joi.object({
     .pattern(/^\d{6}$/)
     .required()
 }).unknown(false);
-export const resetSchema = Joi.object({ newPassword: Joi.string().min(15).max(512).required() }).unknown(
+export const resetSchema = Joi.object({ newPassword: Joi.string().min(8).max(512).required() }).unknown(
   false
 );
