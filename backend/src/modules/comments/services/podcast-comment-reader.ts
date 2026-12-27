@@ -1,0 +1,31 @@
+import type {Pool,RowDataPacket} from 'mysql2/promise';
+
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export class CommentReadError extends Error {constructor(readonly code:'INVALID'|'NOT_FOUND'){super(code)}}
+/** Returns one page of direct children. Callers navigate by parent and cursor;
+ * the entire ancestor chain must be public, even for a guessed comment ID. */
+export function createPodcastCommentReader(pool:Pool){
+ return async (podcastId:string,parentId:string|null,cursor:string|null)=>{
+  if(!uuid.test(podcastId)||(parentId!==null&&!uuid.test(parentId))||(cursor!==null&&!uuid.test(cursor)))throw new CommentReadError('INVALID');
+  const conn=await pool.getConnection();
+  try {await conn.beginTransaction();try {
+   // Shared lock serializes with publication changes, moderation, creation and deletion.
+   const [publication]=await conn.execute<RowDataPacket[]>('SELECT p.author_id AS authorId FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=? LOCK IN SHARE MODE',[podcastId]);
+   if(!publication.length)throw new CommentReadError('NOT_FOUND');
+   let parent=parentId;const seen=new Set<string>();
+   while(parent){if(seen.has(parent)||seen.size>=10)throw new CommentReadError('NOT_FOUND');seen.add(parent);
+    const [rows]:[RowDataPacket[],unknown]=await conn.execute<RowDataPacket[]>("SELECT parent_id AS parentId FROM comments WHERE id=? AND podcast_id=? AND status='approved'",[parent,podcastId]);
+    if(rows.length!==1)throw new CommentReadError('NOT_FOUND');parent=(rows[0].parentId as string|null)??null;
+   }
+   let created:string|null=null;
+   if(cursor){const [c]=await conn.execute<RowDataPacket[]>("SELECT DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s.%f') AS created FROM comments WHERE id=? AND podcast_id=? AND parent_id <=> ? AND status='approved'",[cursor,podcastId,parentId]);if(!c.length)throw new CommentReadError('INVALID');created=String(c[0].created)}
+   const [rows]=await conn.execute<RowDataPacket[]>(`SELECT c.id,c.parent_id AS parentId,c.body,c.created_at AS createdAt,u.display_name AS authorName,u.avatar_id AS avatarId,(c.author_id=p.author_id) AS highlighted
+    FROM comments c JOIN users u ON u.id=c.author_id JOIN podcasts p ON p.id=c.podcast_id
+    WHERE c.podcast_id=? AND c.parent_id <=> ? AND c.status='approved' AND (? IS NULL OR c.created_at<? OR (c.created_at=? AND c.id<?))
+    ORDER BY c.created_at DESC,c.id DESC LIMIT 8`,[podcastId,parentId,created,created,created,cursor]);
+   const items=rows.slice(0,7).map(r=>({id:String(r.id),parentId:r.parentId??null,body:String(r.body),createdAt:r.createdAt,authorName:String(r.authorName),avatarId:Number.isInteger(r.avatarId)&&r.avatarId>=1&&r.avatarId<=8?r.avatarId:null,highlighted:Number(r.highlighted)===1}));
+   await conn.commit();return {items,nextCursor:rows.length>7?items[items.length-1].id:null};
+  }catch(error){await conn.rollback();throw error}}
+  finally{conn.release()}
+ };
+}

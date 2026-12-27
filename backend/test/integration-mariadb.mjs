@@ -12,6 +12,9 @@ import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import {deleteAuthorCommentTrees} from '../dist/modules/comments/repositories/comment-deletion.js';
 import {createPodcastCommentWriter} from '../dist/modules/comments/services/podcast-comment-writer.js';
+import {createPodcastCommentReader} from '../dist/modules/comments/services/podcast-comment-reader.js';
+import {createPodcastCommentQueue} from '../dist/modules/comments/services/podcast-comment-queue.js';
+import {createPodcastCommentModeration} from '../dist/modules/comments/services/podcast-comment-moderation.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import {createNotificationService} from '../dist/modules/notifications/services/notification-service.js';
 import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
@@ -114,14 +117,19 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await pool.execute('DELETE FROM comments WHERE id=?',[sibling]);await pool.execute('DELETE FROM comments WHERE id=?',[root]);await pool.execute('DELETE FROM podcasts WHERE id=?',[podcast]);await pool.execute('DELETE FROM users WHERE id IN (?,?,?)',[owner,user,other]);
     });
     await t.test('comment writer checks live sessions and published podcast author', async () => {
-      const author=randomUUID(),listener=randomUUID(),authorSession=randomUUID(),listenerSession=randomUUID(),podcast=randomUUID(),revision=randomUUID(),now=new Date(),expires=new Date(Date.now()+3600000);
-      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Recorder','active'),(?,'Listener','active')",[author,listener]);
+      const author=randomUUID(),listener=randomUUID(),reviewer=randomUUID(),authorSession=randomUUID(),listenerSession=randomUUID(),reviewSession=randomUUID(),podcast=randomUUID(),revision=randomUUID(),now=new Date(),expires=new Date(Date.now()+3600000);
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Recorder','active'),(?,'Listener','active'),(?,'Reviewer','active')",[author,listener,reviewer]);
       await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?),(?,?,'active',?,?)",[authorSession,author,now,expires,listenerSession,listener,now,expires]);
+      await pool.execute("INSERT INTO auth_sessions (id,user_id,status,last_seen_at,expires_at) VALUES (?,?,'active',?,?)",[reviewSession,reviewer,now,expires]);await pool.execute('INSERT INTO platform_owner (singleton,user_id) VALUES (1,?)',[reviewer]);
       await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[podcast,author]);await pool.execute("INSERT INTO podcast_revisions (id,podcast_id,title) VALUES (?,?,'Episode')",[revision,podcast]);await pool.execute('INSERT INTO podcast_publications (podcast_id,revision_id,published_by) VALUES (?,?,?)',[podcast,revision,author]);
       const write=createPodcastCommentWriter(pool),live=await write({userId:author,sessionId:authorSession},podcast,{body:'Recorder'}),pending=await write({userId:listener,sessionId:listenerSession},podcast,{body:'Listener',parentId:live.id});assert.equal(live.status,'approved');assert.equal(pending.status,'pending');
       await assert.rejects(write({userId:listener,sessionId:listenerSession},podcast,{body:'No reply to pending',parentId:pending.id}),{code:'PARENT_UNAVAILABLE'});
+      const read=createPodcastCommentReader(pool),queue=createPodcastCommentQueue(pool),moderate=createPodcastCommentModeration(pool),actor={userId:reviewer,sessionId:reviewSession};
+      assert.equal((await read(podcast,null,null)).items[0].id,live.id);assert.equal((await read(podcast,live.id,null)).items.length,0);assert.ok((await queue(actor,null)).items.some(item=>item.id===pending.id));
+      await moderate(actor,podcast,pending.id,'approve');assert.equal((await read(podcast,live.id,null)).items[0].id,pending.id);
+      await moderate(actor,podcast,live.id,'delete');assert.equal((await read(podcast,null,null)).items.length,0);
       await pool.execute("UPDATE auth_sessions SET status='revoked' WHERE id=?",[listenerSession]);await assert.rejects(write({userId:listener,sessionId:listenerSession},podcast,{body:'Revoked'}),{code:'UNAUTHORIZED'});
-      await pool.execute('DELETE FROM comments WHERE id=?',[pending.id]);await pool.execute('DELETE FROM comments WHERE id=?',[live.id]);await pool.execute('DELETE FROM podcast_publications WHERE podcast_id=?',[podcast]);await pool.execute('DELETE FROM podcast_revisions WHERE id=?',[revision]);await pool.execute('DELETE FROM podcasts WHERE id=?',[podcast]);await pool.execute('DELETE FROM auth_sessions WHERE id IN (?,?)',[authorSession,listenerSession]);await pool.execute('DELETE FROM users WHERE id IN (?,?)',[author,listener]);
+      await pool.execute('DELETE FROM comments WHERE id=?',[pending.id]);await pool.execute('DELETE FROM comments WHERE id=?',[live.id]);await pool.execute('DELETE FROM podcast_publications WHERE podcast_id=?',[podcast]);await pool.execute('DELETE FROM podcast_revisions WHERE id=?',[revision]);await pool.execute('DELETE FROM podcasts WHERE id=?',[podcast]);await pool.execute('DELETE FROM platform_owner WHERE singleton=1');await pool.execute('DELETE FROM auth_sessions WHERE id IN (?,?,?)',[authorSession,listenerSession,reviewSession]);await pool.execute('DELETE FROM users WHERE id IN (?,?,?)',[author,listener,reviewer]);
     });
     await t.test('Google verified contact links atomically under concurrent attempts', async () => {
       const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();

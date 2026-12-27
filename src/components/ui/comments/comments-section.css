@@ -31,3 +31,5 @@
 @media(prefers-reduced-motion:reduce) { .comments-section__create { transition:none; } }
 
 .comments-section__counter { color:var(--muted); font-size:12px; text-align:end; font-variant-numeric:tabular-nums; }
+
+.comments-section__actions .comments-section__submit:not(:disabled){opacity:1;cursor:pointer}.comment-list{display:grid;gap:14px}.comment-list__nested{margin-inline-start:clamp(10px,3vw,30px);border-inline-start:1px solid var(--line);padding-inline-start:12px}.comment-list__toggle{border:0;background:none;color:var(--accent);padding:8px;cursor:pointer;font:inherit;font-size:12px}

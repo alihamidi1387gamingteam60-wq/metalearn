@@ -1,3 +1,4 @@
+import {createPublicPodcastCommentRoutes,createAdminPodcastCommentRoutes} from './modules/comments/routes/podcast-comment-routes.js';
 import {createNotificationRoutes} from './modules/notifications/routes/notification-routes.js';
 import type {NotificationService} from './modules/notifications/services/notification-service.js';
 import { createPodcastOwnerRoutes } from './modules/cms/content/podcasts/routes/podcast-owner-routes.js';
@@ -48,7 +49,7 @@ import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 import {createErrorLogger,requestDiagnostics,type LogSink} from './observability/error-logger.js';
 
-export function createApp(origins: readonly string[], options: { logSink?: LogSink; notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
+export function createApp(origins: readonly string[], options: { commentRateKey?: Buffer; logSink?: LogSink; notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -96,6 +97,12 @@ export function createApp(origins: readonly string[], options: { logSink?: LogSi
     const auth = createPasswordRoutes(options.passwordAuth, options.secureCookies ?? false, options.accessTokens, options.authorization, options.sessionMetadata);
     app.use('/api/v1/auth', auth.router);
     app.get('/api/v1/me', options.authorization.require('profile:read'), auth.me);
+  }
+  if (options.podcastPublicMediaPool && options.authorization && options.commentRateKey) {
+    app.use('/api/v1/comments',createCsrfRouter(origins,options.secureCookies ?? false));
+    app.use('/api/v1/comments',createPublicPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization,options.commentRateKey));
+    app.use('/api/v1/admin/comments',createCsrfRouter(origins,options.secureCookies ?? false));
+    app.use('/api/v1/admin/comments',createAdminPodcastCommentRoutes(options.podcastPublicMediaPool,options.authorization));
   }
   if (options.podcastPublicMediaPool) {
     app.use('/api/v1/podcasts', createPodcastPublicListRoutes(options.podcastPublicMediaPool));

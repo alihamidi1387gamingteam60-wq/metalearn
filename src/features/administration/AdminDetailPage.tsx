@@ -12,6 +12,7 @@ import { ConfirmUserAction } from './ConfirmUserAction';
 import {labelPermission} from './permission-labels';
 
 const permissionDescriptions: Record<string, {fa:string; en:string}> = {
+  'comments:podcasts:review': {fa:'مشاهده دیدگاه‌های پادکست، تأیید، ویرایش یا حذف به‌همراه پاسخ‌های زیر آن؛ مدیریت دیدگاه خود مجاز نیست.', en:'View and moderate podcast comments, including deleting subtrees. Managing your own comment is not allowed.'},
   'notifications:delete': {fa:'حذف دائمی اعلان‌های قابل مشاهده؛ حذف برای همهٔ گیرندگان اعمال می‌شود.', en:'Permanently delete visible notifications for every recipient.'},
   'notifications:send': {fa:'ساخت و ارسال اعلان عمومی به Owner، همهٔ ادمین‌ها و مدرسان؛ ادمین‌ها و مدرسان آینده هم آن را می‌بینند.', en:'Send broadcasts visible to the Owner and all current and future administrators and teachers.'},
   'podcasts:update': {fa:'مشاهده پادکست‌های منتشرشده و ارسال پادکست خود برای بررسی.', en:'View published podcasts and submit your own for review.'},
@@ -35,7 +36,7 @@ function permissionGroup(permission:string, defaults:string[]):PermissionGroup {
   const [domain, action] = permission.split(':');
   if (domain === 'admins' || domain === 'access-audit') return 'access';
   if (['orders','payments','wallets'].includes(domain)) return 'finance';
-  if (action === 'review' || action === 'approve') return 'review';
+  if (domain === 'comments' || action === 'review' || action === 'approve') return 'review';
   if (domain === 'users') return 'users';
   if (['teachers','courses','articles','podcasts','website','media','teacher-content'].includes(domain)) return 'content';
   if (['tickets','roadmaps','reports','notifications'].includes(domain)) return 'operations';

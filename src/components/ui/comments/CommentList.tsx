@@ -1,0 +1,16 @@
+'use client';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {CommentThread,type CommentNode} from './CommentThread';
+
+type Row=Omit<CommentNode,'replies'>&{parentId:string|null};
+type Page={items:Row[];nextCursor:string|null};
+export function CommentList({podcastId,parentId=null,fa,onReply,revision=0,depth=0,firstMessage}:{podcastId:string;parentId?:string|null;fa:boolean;onReply:(id:string)=>void;revision?:number;depth?:number;firstMessage?:string}){
+ const request=useRef(0),[paging,setPaging]=useState(false);
+ const [items,setItems]=useState<Row[]>([]),[cursor,setCursor]=useState<string|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[expanded,setExpanded]=useState<Record<string,boolean>>({});
+ const load=useCallback(async(after:string|null,signal?:AbortSignal)=>{const sequence=++request.current;if(after)setPaging(true);try{const q=new URLSearchParams();if(parentId)q.set('parent',parentId);if(after)q.set('cursor',after);const response=await fetch(`/api/v1/comments/${encodeURIComponent(podcastId)}?${q}`,{cache:'no-store',credentials:'omit',signal});if(!response.ok)throw Error();const page=(await response.json()).data as Page;if(!page||!Array.isArray(page.items)||page.items.length>7)throw Error();if(signal?.aborted||sequence!==request.current)return;setItems(old=>after?[...old,...page.items.filter(item=>!old.some(existing=>existing.id===item.id))]:page.items);setCursor(page.nextCursor);setState('ready')}catch{if(!signal?.aborted&&sequence===request.current)setState('error')}finally{if(sequence===request.current)setPaging(false)}},[podcastId,parentId]);
+ useEffect(()=>{const abort=new AbortController(),sequence=request;void Promise.resolve().then(()=>{if(!abort.signal.aborted)void load(null,abort.signal)});return()=>{abort.abort();sequence.current++}},[load,revision]);
+ if(state==='loading')return <p role="status">{fa?'در حال دریافت دیدگاه‌ها…':'Loading comments…'}</p>;
+ if(state==='error')return <p role="alert">{fa?'دریافت دیدگاه‌ها ممکن نشد.':'Could not load comments.'} <button type="button" onClick={()=>void load(null)}>{fa?'تلاش دوباره':'Retry'}</button></p>;
+ if(!items.length)return parentId?<p>{fa?'پاسخی ثبت نشده است.':'No replies yet.'}</p>:<div className="comments-section__empty"><span className="comments-section__empty-icon" aria-hidden="true">✎</span><strong>{firstMessage??(fa?'اولین نظر دهنده پادکست باش !':'Be the first to comment on this podcast!')}</strong></div>;
+ return <div className="comment-list">{items.map(item=><div key={item.id}><CommentThread items={[{...item,replies:[]}]} fa={fa} highlightLabel={fa?'ضبط‌کننده':'Recorder'} onReply={depth<9?onReply:undefined}/>{depth<9&&<><button className="comment-list__toggle" type="button" aria-expanded={!!expanded[item.id]} onClick={()=>setExpanded(old=>({...old,[item.id]:!old[item.id]}))}>{expanded[item.id]?(fa?'پنهان کردن پاسخ‌ها':'Hide replies'):(fa?'نمایش پاسخ‌ها':'Show replies')}</button>{expanded[item.id]&&<div className="comment-list__nested"><CommentList podcastId={podcastId} parentId={item.id} fa={fa} onReply={onReply} revision={revision} depth={depth+1}/></div>}</>}</div>)}{cursor&&<button type="button" className="comment-list__toggle" disabled={paging} onClick={()=>void load(cursor)}>{fa?'دیدگاه‌های بیشتر':'Load more'}</button>}</div>;
+}

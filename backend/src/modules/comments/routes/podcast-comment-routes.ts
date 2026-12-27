@@ -1,0 +1,24 @@
+import {Router,type NextFunction,type Request,type Response} from 'express';
+import type {Pool} from 'mysql2/promise';
+import {principalFrom,type Authorization} from '../../authorization/middleware/authorization.js';
+import {consumeRateLimitDetailed} from '../../security/mysql-rate-limit.js';
+import {CommentWriteError,createPodcastCommentWriter} from '../services/podcast-comment-writer.js';
+import {CommentReadError,createPodcastCommentReader} from '../services/podcast-comment-reader.js';
+import {CommentModerationError,createPodcastCommentModeration} from '../services/podcast-comment-moderation.js';
+import {createPodcastCommentQueue} from '../services/podcast-comment-queue.js';
+function handle(error:unknown,_req:Request,res:Response,next:NextFunction){
+ if(error instanceof CommentReadError||error instanceof CommentWriteError||error instanceof CommentModerationError){const code=error.code;const status=code==='INVALID'?400:code==='UNAUTHORIZED'?401:code==='FORBIDDEN'?403:code==='NOT_FOUND'?404:code==='UNCERTAIN'?503:409;return res.status(status).json({error:{code}})}return next(error);
+}
+function param(value:unknown):string|null|undefined {return value===undefined?null:typeof value==='string'&&value.length>0?value:undefined}
+export function createPublicPodcastCommentRoutes(pool:Pool,authorization:Authorization,rateKey:Buffer){
+ const router=Router(),read=createPodcastCommentReader(pool),write=createPodcastCommentWriter(pool);
+ router.get('/:id',async(req,res,next)=>{const parent=param(req.query.parent),cursor=param(req.query.cursor);if(parent===undefined||cursor===undefined)return res.sendStatus(400);try{return res.json({data:await read(String(req.params.id),parent,cursor)})}catch(error){return handle(error,req,res,next)}});
+ router.post('/:id',authorization.requireAuthenticated(),async(req,res,next)=>{const p=principalFrom(res);try{const limit=await consumeRateLimitDetailed({pool,key:rateKey,scope:'podcast-comment-user',identifier:p.user.id,max:12,windowMs:3600000,now:new Date()});if(!limit.allowed){res.set('Retry-After',String(limit.retryAfterSeconds));return res.status(429).json({error:{code:'RATE_LIMITED'}})}return res.status(201).json({data:await write({userId:p.user.id,sessionId:p.sessionId},String(req.params.id),req.body)})}catch(error){return handle(error,req,res,next)}});
+ return router;
+}
+export function createAdminPodcastCommentRoutes(pool:Pool,authorization:Authorization){
+ const router=Router(),queue=createPodcastCommentQueue(pool),moderate=createPodcastCommentModeration(pool);
+ router.get('/',authorization.requireAuthenticated(),async(req,res,next)=>{const cursor=param(req.query.cursor),status=req.query.status??'pending';if(cursor===undefined||(status!=='pending'&&status!=='approved'))return res.sendStatus(400);const p=principalFrom(res);try{return res.json({data:await queue({userId:p.user.id,sessionId:p.sessionId},cursor,status)})}catch(error){return handle(error,req,res,next)}});
+ router.put('/:podcastId/:commentId',authorization.requireAuthenticated(),async(req,res,next)=>{const raw=req.body as unknown;if(!raw||typeof raw!=='object'||Array.isArray(raw))return res.sendStatus(400);const body=raw as Record<string,unknown>,keys=Object.keys(body);if(!['approve','delete','edit'].includes(String(body.action))||keys.some(key=>key!=='action'&&key!=='body')||(body.action!=='edit'&&keys.includes('body'))||(body.action==='edit'&&typeof body.body!=='string'))return res.sendStatus(400);const p=principalFrom(res);try{await moderate({userId:p.user.id,sessionId:p.sessionId},String(req.params.podcastId),String(req.params.commentId),body.action as 'approve'|'delete'|'edit',body.body as string|undefined);return res.sendStatus(204)}catch(error){return handle(error,req,res,next)}});
+ return router;
+}
