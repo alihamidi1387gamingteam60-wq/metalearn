@@ -87,6 +87,21 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[stillLive]]=await pool.execute('SELECT revision_id FROM podcast_publications WHERE podcast_id=?',[ids[0]]);assert.equal(stillLive.revision_id,published);
       const [removed]=await pool.execute('SELECT id FROM podcast_revisions WHERE id=?',[draft]);assert.equal(removed.length,0);
     });
+    await t.test('comment schema constrains targets, reply ownership and deletion order', async () => {
+      const author=randomUUID(),other=randomUUID(),podcast=randomUUID(),podcast2=randomUUID(),root=randomUUID(),reply=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Comment author','active'),(?,'Reply author','active')",[author,other]);
+      await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?),(?,?)',[podcast,author,podcast2,author]);
+      await pool.execute('INSERT INTO comments (id,podcast_id,author_id,body) VALUES (?,?,?,?)',[root,podcast,author,'Root']);
+      await pool.execute('INSERT INTO comments (id,podcast_id,parent_id,author_id,body) VALUES (?,?,?,?,?)',[reply,podcast,root,other,'Reply']);
+      const [[row]]=await pool.execute('SELECT status FROM comments WHERE id=?',[root]);assert.equal(row.status,'pending');
+      await assert.rejects(pool.execute('INSERT INTO comments (id,podcast_id,parent_id,author_id,body) VALUES (?,?,?,?,?)',[randomUUID(),podcast2,root,other,'Wrong target']));
+      await assert.rejects(pool.execute('INSERT INTO comments (id,article_id,author_id,body) VALUES (?,?,?,?)',[randomUUID(),randomUUID(),author,'Not enabled']));
+      await assert.rejects(pool.execute('INSERT INTO comments (id,podcast_id,author_id,body) VALUES (?,?,?,?)',[randomUUID(),podcast,author,'   ']));
+      await assert.rejects(pool.execute('DELETE FROM comments WHERE id=?',[root]));
+      await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[other]));
+      await pool.execute('DELETE FROM comments WHERE id=?',[reply]);await pool.execute('DELETE FROM comments WHERE id=?',[root]);
+      await pool.execute('DELETE FROM podcasts WHERE id IN (?,?)',[podcast,podcast2]);await pool.execute('DELETE FROM users WHERE id IN (?,?)',[author,other]);
+    });
     await t.test('Google verified contact links atomically under concurrent attempts', async () => {
       const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();
       await pool.execute("INSERT INTO users (id, display_name, account_status) VALUES (?, 'Google link', 'active')", [userId]);

@@ -148,6 +148,13 @@
       "when": 1798266168990,
       "tag": "0020_abnormal_emma_frost",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1798353951227,
+      "tag": "0021_overrated_captain_stacy",
+      "breakpoints": true
     }
   ]
 }
