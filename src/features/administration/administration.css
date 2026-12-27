@@ -192,3 +192,15 @@
 .admin-session-list .admin-session-info { flex:1; min-width:140px; }
 .admin-session-info small { color:var(--muted); font-size:11px; line-height:1.8; }
 .admin-session-list .users-action { margin-inline-start:auto; }
+
+/* Shared content-page header, including its narrow-container layout. */
+.admin-content-page { container:admin-content / inline-size; }
+.admin-content-hero { display:flex; align-items:center; gap:14px; }
+.admin-content-hero__count { margin-inline-start:auto; }
+.admin-content-hero h1 { font-size:19px; margin:0 0 5px; }
+.admin-content-hero p { color:var(--muted); font-size:12px; line-height:1.9; margin:0; }
+@container admin-content (max-width:420px) {
+ .admin-content-hero { flex-direction:column; align-items:center; gap:10px; text-align:center; }
+ .admin-content-hero h1 { font-size:18px; }
+ .admin-content-hero__count { margin-inline:0; }
+}

@@ -17,7 +17,7 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     '@/components/ui/pagination/CursorPagination':{CursorPagination:()=>null},
     '@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},
     '../admin-api':{adminGet:async path=>{calls.push(path);if(failure)throw failure;if(path==='podcasts/queue/count')return {count:12};return {items,nextCursor:null,totalPublished:42}}},
-    '../AccountRow':{AccountRow:({name,subtitle,href,actions})=>React.createElement('article',{className:'users-row'},href&&React.createElement('a',{href},name),React.createElement('strong',null,name),subtitle,actions)},
+    '../AdminContentHeader':{AdminContentHeader:({count,countLabel})=>React.createElement('header',null,count,countLabel)},'../AccountRow':{AccountRow:({name,subtitle,href,actions})=>React.createElement('article',{className:'users-row'},href&&React.createElement('a',{href},name),React.createElement('strong',null,name),subtitle,actions)},
     './PodcastDeleteDialog':{PodcastDeleteDialog:()=>null},
     '@/components/ui/toast/toast':{showToast:()=>{}},
     '@/components/ui/audio-player/AudioPlayer':{AudioPlayer:({src})=>React.createElement('div',{'data-audio-src':src})},

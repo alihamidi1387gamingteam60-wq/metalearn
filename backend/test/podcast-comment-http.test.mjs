@@ -11,6 +11,7 @@ test('comment HTTP flow enforces CSRF, session, independent review grant and ser
   if(sql.includes('FROM platform_owner WHERE singleton=1 AND user_id'))return [review?[{}]:[]];
   if(sql.includes('SELECT p.author_id AS authorId FROM podcasts'))return [[{authorId:author}]];
   if(sql.startsWith('INSERT INTO comments')){inserts.push(args);return [{affectedRows:1}]}
+  if(sql.includes('SELECT COUNT(*) AS total FROM comments')){assert.match(sql,/JOIN podcast_publications pub ON pub.podcast_id=c.podcast_id WHERE c.status='approved'/);return [[{total:4}]];}
   if(sql.includes('FROM comments c JOIN users u')&&sql.includes('podcast_revisions'))return [[]];
   if(sql.includes('FROM comments c JOIN users u'))return [[]];throw Error(sql)
  }};
@@ -22,7 +23,7 @@ test('comment HTTP flow enforces CSRF, session, independent review grant and ser
  res=await fetch(`${base}/api/v1/comments/${podcast}`,{method:'POST',headers,body:JSON.stringify({body:'Hi',status:'approved'})});assert.equal(res.status,400);assert.equal(inserts.length,0);
  res=await fetch(`${base}/api/v1/comments/${podcast}`,{method:'POST',headers,body:JSON.stringify({body:'Hi'})});assert.equal(res.status,201);assert.equal((await res.json()).data.status,'pending');assert.equal(inserts[0][3],user);
  author=user;res=await fetch(`${base}/api/v1/comments/${podcast}`,{method:'POST',headers,body:JSON.stringify({body:'Recorder'})});assert.equal(res.status,201);assert.equal((await res.json()).data.status,'approved');
- res=await fetch(`${base}/api/v1/admin/comments`);assert.equal(res.status,403);review=true;res=await fetch(`${base}/api/v1/admin/comments`);assert.equal(res.status,200);assert.deepEqual((await res.json()).data.items,[]);
+ res=await fetch(`${base}/api/v1/admin/comments`);assert.equal(res.status,403);review=true;res=await fetch(`${base}/api/v1/admin/comments`);assert.equal(res.status,200);const queue=(await res.json()).data;assert.deepEqual(queue.items,[]);assert.equal(queue.totalPublished,4);
  res=await fetch(`${base}/api/v1/comments/${podcast}`);assert.equal(res.status,200);assert.deepEqual((await res.json()).data.items,[]);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
