@@ -219,3 +219,9 @@
 
 .admin-queue-count { display:inline-grid; place-items:center; min-width:20px; height:20px; margin-inline-start:7px; padding:0 5px; border-radius:999px; background:var(--accent); color:var(--page-bg); font-size:10px; font-weight:700; }
 .admin-content-empty { display:grid; justify-items:center; gap:9px; padding:40px 16px; text-align:center; color:var(--muted); font-size:12px; line-height:1.9; }.admin-content-empty strong { color:var(--text); }.admin-content-empty p { margin:0; }.admin-content-empty__icon { width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent); }.admin-content-empty__icon svg { width:24px; }.admin-content-empty button { color:var(--accent); background:transparent; border:0; cursor:pointer; }
+
+/* Shared review actions keep the positive decision on the left. */
+.admin-review-actions { display:flex; direction:ltr; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
+.admin-review-actions > button { cursor:pointer; }
+.admin-review-actions > button:disabled { opacity:.55; cursor:not-allowed; }
+.admin-review-actions > button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
