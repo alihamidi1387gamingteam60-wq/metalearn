@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {JSDOM} from 'jsdom';
-import React from 'react';
+import React,{act} from 'react';
+import {createRoot} from 'react-dom/client';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
@@ -12,7 +13,13 @@ test('shared comment presentation accepts domain copy and truthfully indicates u
  const js=ts.transpileModule(readFileSync('src/components/ui/comments/CommentsSection.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(name=>name.endsWith('.css')?{}:require(name),mod,mod.exports);
  for(const [fa,copy] of [[true,'اولین نظر دهنده پادکست باش !'],[false,'Be the first to comment on this article!']]){
   const dom=new JSDOM(renderToStaticMarkup(React.createElement(mod.exports.CommentsSection,{fa,firstMessage:copy}))),doc=dom.window.document,section=doc.querySelector('section'),button=doc.querySelector('button');
-  assert.equal(section.dir,fa?'rtl':'ltr');assert.equal(doc.getElementById(section.getAttribute('aria-labelledby')).tagName,'H2');assert.equal(button.disabled,true);assert.ok(doc.getElementById(button.getAttribute('aria-describedby')));assert.match(section.textContent,fa?/هنوز فعال نشده/:/not available yet/);assert.ok(section.textContent.includes(copy));dom.window.close();
+  assert.equal(section.dir,fa?'rtl':'ltr');assert.equal(doc.getElementById(section.getAttribute('aria-labelledby')).tagName,'H2');assert.equal(button.disabled,false);assert.equal(button.getAttribute('aria-expanded'),'false');assert.match(section.textContent,fa?/هنوز فعال نشده/:/not available yet/);assert.ok(section.textContent.includes(copy));dom.window.close();
  }
  const css=readFileSync('src/components/ui/comments/comments-section.css','utf8');assert.match(css,/var\(--comments-panel-bg,var\(--page-bg\)\)/);assert.match(css,/@media\(max-width:420px\)/);assert.doesNotMatch(css,/#[0-9a-f]{3,8}\b/i);
+});
+
+test('compose form opens and cancels without sending unavailable comments',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}),old={};for(const key of ['window','document','HTMLElement','Event','fetch']){old[key]=globalThis[key];if(key!=='fetch')globalThis[key]=dom.window[key]};globalThis.IS_REACT_ACT_ENVIRONMENT=true;let requests=0;globalThis.fetch=()=>{requests++;throw Error('unexpected request')};
+ const js=ts.transpileModule(readFileSync('src/components/ui/comments/CommentsSection.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};new Function('require','module','exports',js)(name=>name.endsWith('.css')?{}:require(name),mod,mod.exports);const root=createRoot(document.getElementById('root'));
+ try{await act(async()=>root.render(React.createElement(mod.exports.CommentsSection,{fa:true,firstMessage:'اولین نظر'})));const create=document.querySelector('.comments-section__create');assert.equal(document.querySelector('textarea'),null);await act(async()=>create.click());assert.equal(create.getAttribute('aria-expanded'),'true');assert.equal(create.getAttribute('aria-controls'),document.querySelector('form').id);assert.match(document.querySelector('.comments-section__notice').textContent,/نظر شما بعد از تأیید به صورت عمومی نمایش داده می‌شود/);assert.equal(document.querySelector('textarea').maxLength,5000);assert.equal(document.querySelector('.comments-section__submit').disabled,true);assert.match(document.getElementById(document.querySelector('.comments-section__submit').getAttribute('aria-describedby')).textContent,/هنوز فعال نشده/);await act(async()=>document.querySelector('.comments-section__cancel').click());assert.equal(document.querySelector('form'),null);assert.equal(document.activeElement,create);assert.equal(create.getAttribute('aria-expanded'),'false');assert.equal(requests,0)}finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(old))globalThis[key]=old[key];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
