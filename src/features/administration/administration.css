@@ -73,7 +73,7 @@
 .users-status { display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:10px; line-height:1.5; }
 .users-status::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
 .users-status.is-active { color:#77c79b; }
-.users-row__link { position:absolute; inset:0; z-index:1; border-radius:inherit; }
+.users-row__link { position:absolute; inset:0; z-index:1; border:0; padding:0; background:transparent; border-radius:inherit; cursor:pointer; }
 .users-row__link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .users-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
 .users-actions .users-action { position:relative; z-index:2; }
@@ -204,3 +204,16 @@
  .admin-content-hero h1 { font-size:18px; }
  .admin-content-hero__count { margin-inline:0; }
 }
+
+/* Shared content navigation and row editing actions. */
+.admin-content-tabs { display:flex; gap:7px; overflow-x:auto; margin:25px 0; padding:6px; border:1px solid var(--line); border-radius:15px; scrollbar-width:thin; }
+.admin-content-tabs a,.admin-content-tabs button { flex:none; padding:10px 15px; border:0; border-radius:10px; background:transparent; color:var(--muted); text-decoration:none; font:inherit; font-size:12px; cursor:pointer; }
+.admin-content-tabs a[aria-current=page],.admin-content-tabs button[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 13%,transparent); color:var(--accent); font-weight:700; }
+.admin-content-tabs a:focus-visible,.admin-content-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.users-action--edit { display:inline-flex; align-items:center; justify-content:center; border:1px solid #56c987!important; color:#73e3a4!important; text-decoration:none; background:rgba(35,126,76,.1)!important; }
+.users-action--edit:hover,.users-action--edit:focus-visible { background:rgba(35,126,76,.25)!important; }
+.users-action--edit:focus-visible { outline:2px solid #73e3a4; outline-offset:2px; }
+
+.admin-content-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+.admin-content-section-head h2 { font-size:16px; margin:0 0 5px; }
+.admin-content-section-head p { color:var(--muted); font-size:12px; line-height:1.9; margin:0; }
