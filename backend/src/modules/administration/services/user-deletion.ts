@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {deleteAuthorCommentTrees} from '../../comments/repositories/comment-deletion.js';
 import {mkdir,open,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -35,6 +36,7 @@ export function createUserDeletion(pool:Pool, photos?:Pick<AvatarPhotos, 'remove
         // inside their transaction. Remove only this author's content, never another's.
         const [podcasts]=await conn.execute<RowDataPacket[]>('SELECT id FROM podcasts WHERE author_id=? ORDER BY id FOR UPDATE',[id]);
         for(const podcast of podcasts)media.push(...await deletePodcastRows(conn,podcast.id));
+        await deleteAuthorCommentTrees(conn,id);
         // Remove this user's pending edits of other authors' published podcasts, without
         // deleting those podcasts or their public revisions. Media is journaled below.
         const [submitted]=await conn.execute<RowDataPacket[]>(`SELECT w.podcast_id AS podcastId,w.revision_id AS revisionId

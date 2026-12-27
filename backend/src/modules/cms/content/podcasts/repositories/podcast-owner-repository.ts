@@ -1,4 +1,5 @@
 import type {PoolConnection,RowDataPacket} from 'mysql2/promise';
+import {deletePodcastCommentTrees} from '../../../../comments/repositories/comment-deletion.js';
 
 export interface OwnerPodcastRow extends RowDataPacket {id:string;title:string;description:string|null;authorId:string;authorName:string;submitterId:string|null;publisherId:string|null;publisherName:string|null;status:string;feedback:string|null;revisionId:string;publishedAt:Date|null;audioFormat:string|null;audioBytes:number|null}
 export async function ownerPodcast(conn:PoolConnection,id:string,lock=false,working=false) {
@@ -20,6 +21,7 @@ export async function ownerPodcastDetail(conn:PoolConnection,id:string,working=f
 }
 export interface MediaRow extends RowDataPacket {audioKey:string|null;audioFormat:'mp3'|'m4a'|null;coverKey:string|null}
 export async function deletePodcastRows(conn:PoolConnection,id:string) {
+  await deletePodcastCommentTrees(conn,id);
   const [media]=await conn.execute<MediaRow[]>('SELECT audio_key AS audioKey,audio_format AS audioFormat,cover_key AS coverKey FROM podcast_revisions WHERE podcast_id=? FOR UPDATE',[id]);
   const [tags]=await conn.execute<RowDataPacket[]>('SELECT DISTINCT rt.tag_id AS id FROM podcast_revision_tags rt JOIN podcast_revisions r ON r.id=rt.revision_id WHERE r.podcast_id=?',[id]);
   // Incoming links are removed too, as explicitly requested by the owner.

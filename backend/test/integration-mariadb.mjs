@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
+import {deleteAuthorCommentTrees} from '../dist/modules/comments/repositories/comment-deletion.js';
 import { createPodcastOwnerService } from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 import {createNotificationService} from '../dist/modules/notifications/services/notification-service.js';
 import { createPodcastListService } from '../dist/modules/cms/content/podcasts/services/podcast-list-service.js';
@@ -101,6 +102,15 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[other]));
       await pool.execute('DELETE FROM comments WHERE id=?',[reply]);await pool.execute('DELETE FROM comments WHERE id=?',[root]);
       await pool.execute('DELETE FROM podcasts WHERE id IN (?,?)',[podcast,podcast2]);await pool.execute('DELETE FROM users WHERE id IN (?,?)',[author,other]);
+    });
+    await t.test('comment subtree cleanup respects real foreign keys in a transaction', async () => {
+      const owner=randomUUID(),user=randomUUID(),other=randomUUID(),podcast=randomUUID(),root=randomUUID(),reply=randomUUID(),child=randomUUID(),sibling=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Owner','active'),(?,'User','active'),(?,'Other','active')",[owner,user,other]);
+      await pool.execute('INSERT INTO podcasts (id,author_id) VALUES (?,?)',[podcast,owner]);
+      for(const [id,parent,author] of [[root,null,other],[reply,root,user],[child,reply,other],[sibling,root,other]])await pool.execute('INSERT INTO comments (id,podcast_id,parent_id,author_id,body) VALUES (?,?,?,?,?)',[id,podcast,parent,author,'Text']);
+      const conn=await pool.getConnection();try{await conn.beginTransaction();await conn.execute('SELECT id FROM users WHERE id=? FOR UPDATE',[user]);await deleteAuthorCommentTrees(conn,user);await conn.commit()}catch(error){await conn.rollback();throw error}finally{conn.release()}
+      const [remaining]=await pool.execute('SELECT id FROM comments WHERE podcast_id=?',[podcast]);assert.deepEqual(new Set(remaining.map(row=>row.id)),new Set([root,sibling]));
+      await pool.execute('DELETE FROM comments WHERE id=?',[sibling]);await pool.execute('DELETE FROM comments WHERE id=?',[root]);await pool.execute('DELETE FROM podcasts WHERE id=?',[podcast]);await pool.execute('DELETE FROM users WHERE id IN (?,?,?)',[owner,user,other]);
     });
     await t.test('Google verified contact links atomically under concurrent attempts', async () => {
       const userId = randomUUID(), email = `link${randomUUID().replaceAll('-', '')}@gmail.com`, subject = `google-${randomUUID()}`, now = new Date();

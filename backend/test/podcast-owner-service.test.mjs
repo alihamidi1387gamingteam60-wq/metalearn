@@ -7,6 +7,7 @@ import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/se
 const audio='11111111-1111-4111-8111-111111111111',cover='22222222-2222-4222-8222-222222222222',actor={userId:'owner',sessionId:'session'};
 function fixture({allowed=true,admin=false,grants=[],authorId='author',submitterId=null,status='published',shared=false,uncertain=false}={}) {
   const events=[];const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit');if(uncertain)throw Error('lost')},async rollback(){events.push('rollback')},release(){events.push('release')},async execute(sql,args){events.push(sql);
+    if(sql.startsWith('SELECT id,parent_id AS parentId'))return [[]];
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
     if(sql.includes('g.permission=?'))return [grants.includes(args[0])?[{id:'admin'}]:[]];
@@ -121,6 +122,7 @@ test('new podcast rejection removes data and unshared files; notification failur
  for(const fail of [false,true]){
   const dir=await mkdtemp(join(tmpdir(),'reject-new-')),events=[];await mkdir(join(dir,'audio'));await mkdir(join(dir,'covers'));await writeFile(join(dir,'audio',`${audio}.mp3`),'audio');await writeFile(join(dir,'covers',`${cover}.webp`),'cover');
   const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql){events.push(sql);
+   if(sql.startsWith('SELECT id,parent_id AS parentId'))return [[]];
    if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{id:'owner'}]];
    if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'New',authorId:'author',status:'pending'}]];
    if(sql.startsWith('SELECT display_name'))return [[{name:'Manager'}]];if(sql.startsWith('SELECT revision_id AS revisionId'))return [[]];
@@ -148,6 +150,7 @@ test('approving an edit removes only the superseded revision and reports post-co
    if(fail)await mkdir(join(dir,'audio',`${oldAudio}.mp3`));else await writeFile(join(dir,'audio',`${oldAudio}.mp3`),'old');
    await writeFile(join(dir,'covers',`${cover}.webp`),'RIFF0000WEBP');
    const conn={async beginTransaction(){},async commit(){events.push('commit')},async rollback(){events.push('rollback')},release(){},async execute(sql){events.push(sql);
+    if(sql.startsWith('SELECT id,parent_id AS parentId'))return [[]];
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [[{id:'owner'}]];
     if(sql.includes('FROM podcasts p LEFT JOIN'))return [[{id:'id',revisionId:'rev',title:'Edit',authorId:'author',status:'pending'}]];
     if(sql.startsWith('SELECT audio_key AS')&&sql.includes('audio_bytes'))return [[{audioKey:audio,audioFormat:'mp3',audioBytes:5,coverKey:cover}]];
