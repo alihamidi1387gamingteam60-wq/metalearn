@@ -12,7 +12,7 @@ export function HeroSection() {
       <div className="hero-copy">
         <div className="hero-eyebrow" data-reveal="start">
           <span className="hero-eyebrow__border" aria-hidden="true" />
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 6 7-6 7M13 19h6" /></svg>
+          <span className="hero-eyebrow__code" dir="ltr" aria-hidden="true">{'</text>'}</span>
           <span>{fa ? 'متالرن، آموزش برنامه‌نویسی و بلاکچین' : 'MetaLearn, programming and blockchain education'}</span>
         </div>
         <h1 className="typed-heading" data-reveal="start">
