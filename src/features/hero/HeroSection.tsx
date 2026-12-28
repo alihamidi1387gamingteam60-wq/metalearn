@@ -1,26 +1,8 @@
 'use client';
 
 import { useLocale } from '@/hooks/use-locale';
-import { CODE_SAMPLES } from './code-samples';
+import { HeroCube } from './HeroCube';
 import './hero-copy.css';
-
-/**
- * An invisible, fully typed copy of one snippet, laid out exactly like the typed
- * one (same rows, same wrapping). It only reserves the room the snippet will need.
- */
-function CodeSizer({ sample }: { sample: string }) {
-  const lines = sample.split('\n');
-  return (
-    <span className="code-sizer" aria-hidden="true">
-      {lines.map((line, index) => (
-        <span className="code-line" key={index}>
-          <span className="code-line-number">{String(index + 1).padStart(2, '0')}</span>
-          <span className="code-line-text">{line}{index === lines.length - 1 ? <span className="code-caret" /> : null}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
 
 export function HeroSection() {
   const { language } = useLocale();
@@ -57,18 +39,7 @@ export function HeroSection() {
         </div>
         </div>
       </div>
-      <div className="code-stage" data-reveal="end" role="region" aria-label={fa ? 'نمایش زنده کد' : 'Live code display'}>
-        <div className="code-glow" aria-hidden="true" />
-        <div className="code-panel" id="codePanel">
-          <div className="editor-topbar"><div className="window-dots" aria-hidden="true"><i /><i /><i /></div></div>
-          <div className="editor-body">
-            <pre className="code-content">
-              <code id="codeText" aria-live="off" />
-              {CODE_SAMPLES.map((sample, index) => <CodeSizer sample={sample} key={index} />)}
-            </pre>
-          </div>
-        </div>
-      </div>
+      <HeroCube fa={fa} />
     </section>
   );
 }

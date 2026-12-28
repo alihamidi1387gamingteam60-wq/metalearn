@@ -1,0 +1,19 @@
+/* Independent layers keep the orbit rotation, floating artwork and scroll reveal separate. */
+.hero-art-stage { position:relative; grid-column:1; grid-row:1; justify-self:center; align-self:center; width:min(100%,500px); isolation:isolate; }
+.hero-cube { position:relative; width:100%; aspect-ratio:1; display:grid; place-items:center; }
+.hero-cube__aura { position:absolute; inset:15%; border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--accent) 20%,transparent),transparent 70%); filter:blur(24px); pointer-events:none; }
+.hero-cube__ring { position:absolute; inset:8%; border:1px solid color-mix(in srgb,var(--accent) 26%,transparent); border-radius:50%; pointer-events:none; }
+.hero-cube__ring--outer { box-shadow:0 0 28px color-mix(in srgb,var(--accent) 9%,transparent),inset 0 0 28px color-mix(in srgb,var(--accent) 5%,transparent); }
+.hero-cube__ring--inner { inset:14%; border-color:color-mix(in srgb,var(--accent) 12%,transparent); }
+.hero-cube__float { position:relative; z-index:1; width:74%; animation:hero-cube-float 8s ease-in-out infinite; }
+.hero-cube__float img { display:block; width:100%; height:auto; filter:drop-shadow(0 16px 22px color-mix(in srgb,var(--accent) 12%,transparent)); }
+.hero-cube__orbit { position:absolute; z-index:2; inset:8%; border-radius:50%; pointer-events:none; animation:hero-cube-orbit 48s linear infinite; }
+.hero-cube__point { position:absolute; display:grid; place-items:center; transform:translate(-50%,-50%); }
+.hero-cube__point--top { top:0; left:50%; }.hero-cube__point--right { top:50%; left:100%; }.hero-cube__point--bottom { top:100%; left:50%; }.hero-cube__point--left { top:50%; left:0; }
+.hero-cube__badge { display:grid; place-items:center; width:clamp(38px,4vw,50px); aspect-ratio:1; border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line)); border-radius:15px; color:var(--accent); background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 14%,var(--page-bg)),var(--page-bg)); box-shadow:0 8px 24px #0005,0 0 18px color-mix(in srgb,var(--accent) 15%,transparent),inset 0 1px 0 #ffffff16; animation:hero-cube-counter-orbit 48s linear infinite; }
+.hero-cube__badge svg { width:54%; height:54%; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+@keyframes hero-cube-float { 0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)} }
+@keyframes hero-cube-orbit { to{transform:rotate(360deg)} }
+@keyframes hero-cube-counter-orbit { to{transform:rotate(-360deg)} }
+@media(max-width:680px) { .hero-art-stage { grid-column:1; grid-row:2; width:min(100%,390px); margin:0 auto; } }
+@media(prefers-reduced-motion:reduce) { .hero-cube__float,.hero-cube__orbit,.hero-cube__badge { animation:none; } }

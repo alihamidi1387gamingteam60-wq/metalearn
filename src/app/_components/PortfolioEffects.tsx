@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { initTypewriterGlitch } from '@/features/hero/typewriter-glitch';
 import { initSectionDots } from '@/components/ui/section-dots/section-dots';
 import { initScrollReveal } from '@/components/ui/reveal/scroll-reveal';
-import { initCodeWindow } from '@/features/hero/code-window';
 import { initHeroStats } from '@/features/hero/hero-stats';
 import { initSpotlightText } from '@/components/ui/spotlight/spotlight-text';
 import { initCourseSearch } from '@/features/search/course-search';
@@ -20,7 +19,6 @@ export function PortfolioEffects() {
       initSectionDots(),
       initScrollReveal(),
       initTypewriterGlitch(),
-      initCodeWindow(),
       initSpotlightText(),
       initCourseSearch(),
       initHeroStats()
