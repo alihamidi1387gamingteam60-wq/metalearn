@@ -7,3 +7,13 @@ test('hero cube renders supplied transparent artwork and four decorative orbitin
 test('hero animation is slow, responsive and respects reduced motion while old editor is unmounted',()=>{
  const css=readFileSync('src/features/hero/hero-cube.css','utf8'),hero=readFileSync('src/features/hero/HeroSection.tsx','utf8'),effects=readFileSync('src/app/_components/PortfolioEffects.tsx','utf8'),global=readFileSync('src/app/globals.css','utf8');assert.match(css,/\.hero-cube__float \{[^}]*width:62%; animation:hero-cube-float 8s ease-in-out infinite/);assert.match(css,/@keyframes hero-cube-float \{ 0%,100%\{transform:translateY\(0\)\}50%\{transform:translateY\(-14px\)\}/);assert.match(css,/@keyframes hero-cube-wave/);assert.match(css,/@keyframes hero-cube-spark/);assert.match(css,/@media\(prefers-reduced-motion:reduce\)[^}]*\.hero-cube__wave,\.hero-cube__spark \{ animation:none/);assert.match(css,/hero-cube-orbit 48s linear infinite/);assert.match(css,/hero-cube-counter-orbit 48s linear infinite/);assert.match(css,/@media\(max-width:680px\)[\s\S]*grid-row:2/);assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*animation:none/);assert.match(global,/html\[dir="ltr"\] \.hero-art-stage\{grid-column:2/);assert.match(hero,/<HeroCube fa=\{fa\}/);assert.doesNotMatch(hero,/codePanel|codeText|CODE_SAMPLES/);assert.doesNotMatch(effects,/initCodeWindow/);assert.match(effects,/initTypewriterGlitch/);
 });
+
+
+test('hero introduction presents a localized accessible badge with a reduced-motion border',()=>{
+ const source=readFileSync('src/features/hero/HeroSection.tsx','utf8'),css=readFileSync('src/features/hero/hero-copy.css','utf8');
+ for (const [language,text] of [['fa','متالرن، آموزش برنامه‌نویسی و بلاکچین'],['en','MetaLearn, programming and blockchain education']]) {
+  const {HeroSection}=compile('src/features/hero/HeroSection.tsx',{'@/hooks/use-locale':{useLocale:()=>({language})},'./HeroCube':{HeroCube:()=>null}});
+  const dom=new JSDOM(renderToStaticMarkup(React.createElement(HeroSection)));try{const badge=dom.window.document.querySelector('.hero-eyebrow');assert.equal(badge.textContent,text);assert.equal(badge.querySelector('.hero-eyebrow__border').getAttribute('aria-hidden'),'true');assert.equal(badge.querySelector('svg').getAttribute('aria-hidden'),'true');assert.ok(badge.compareDocumentPosition(dom.window.document.querySelector('h1')) & 4)}finally{dom.window.close()}
+ }
+ assert.match(source,/data-reveal="start"/);assert.match(css,/hero-eyebrow-trace 7s linear infinite/);assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{ \.hero-eyebrow__border::before \{ animation: none/);assert.match(css,/max-width: 100%/);
+});

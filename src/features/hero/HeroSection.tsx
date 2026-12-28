@@ -10,6 +10,11 @@ export function HeroSection() {
   return (
     <section id="home" className="hero hero-header">
       <div className="hero-copy">
+        <div className="hero-eyebrow" data-reveal="start">
+          <span className="hero-eyebrow__border" aria-hidden="true" />
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 6 7-6 7M13 19h6" /></svg>
+          <span>{fa ? 'متالرن، آموزش برنامه‌نویسی و بلاکچین' : 'MetaLearn, programming and blockchain education'}</span>
+        </div>
         <h1 className="typed-heading" data-reveal="start">
           <span className="visually-hidden">{fa ? 'بهترین و جدید ترین دوره ها!' : 'The best and newest courses!'}</span>
           <span id="typedText" aria-hidden="true" />
