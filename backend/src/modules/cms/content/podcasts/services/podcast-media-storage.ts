@@ -34,7 +34,7 @@ export function createPodcastMediaStorage(directory=DEFAULT_PODCAST_MEDIA_DIR) {
       return key;
     }catch(error){if(created)await unlink(path).catch(()=>{});throw error}
   }
-  async function stageCover(bytes:Buffer):Promise<string> {return saveCover(await processImage(bytes,MAX_PODCAST_COVER_BYTES))}
+  async function stageCover(bytes:Buffer):Promise<string> {return saveCover(await processImage(bytes,MAX_PODCAST_COVER_BYTES,'inside'))}
   async function stageAudio(sourcePath:string,format:'mp3'|'m4a'):Promise<Audio> {
     if(format!=='mp3'&&format!=='m4a')throw new InvalidPodcastMedia('Invalid audio format');
     const source=await open(sourcePath,constants.O_RDONLY|constants.O_NOFOLLOW);
@@ -61,7 +61,7 @@ export function createPodcastMediaStorage(directory=DEFAULT_PODCAST_MEDIA_DIR) {
     },
     async stageValidatedMedia(sourcePath:string,format:'mp3'|'m4a',coverBytes:Buffer):Promise<StoredPodcastMedia> {
       // Decode before copying to preserve all-or-nothing intake on invalid covers.
-      const cover=await processImage(coverBytes,MAX_PODCAST_COVER_BYTES);
+      const cover=await processImage(coverBytes,MAX_PODCAST_COVER_BYTES,'inside');
       const audio=await stageAudio(sourcePath,format);
       try{return {...audio,coverKey:await saveCover(cover)}}catch(error){await discardAudio(audio).catch(()=>{});throw error}
     }

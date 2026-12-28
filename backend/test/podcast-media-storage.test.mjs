@@ -59,3 +59,11 @@ test('audio and cover replacements can be stored and discarded independently',as
   await assert.rejects(storage.discardCover('../escape'),InvalidPodcastMedia);
  }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('new and replaced podcast covers keep their entire aspect ratio without affecting avatar cropping',async()=>{
+ const {processAvatar,processImage}=await import('../dist/modules/auth/services/avatar-photo.js');const root=await mkdtemp(join(tmpdir(),'podcast-cover-ratio-'));
+ try{const input=await sharp({create:{width:900,height:300,channels:3,background:'#1188aa'}}).png().toBuffer();const storage=createPodcastMediaStorage(join(root,'media'));const source=join(root,'audio');await writeFile(source,'audio');const stored=await storage.stageValidatedMedia(source,'mp3',input),replacement=await storage.stageCover(input);
+  for(const key of [stored.coverKey,replacement]){const metadata=await sharp(join(root,'media','covers',`${key}.webp`)).metadata();assert.equal(metadata.width,512);assert.equal(metadata.height,171);assert.equal(metadata.format,'webp')}
+  const avatar=await sharp(await processAvatar(input)).metadata(),defaultCrop=await sharp(await processImage(input,3*1024*1024,'cover')).metadata();assert.deepEqual([avatar.width,avatar.height],[defaultCrop.width,defaultCrop.height]);assert.ok(avatar.width/avatar.height<3);
+ }finally{await rm(root,{recursive:true,force:true})}
+});

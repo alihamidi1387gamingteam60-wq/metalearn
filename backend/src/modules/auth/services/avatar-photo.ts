@@ -32,7 +32,7 @@ export async function processAvatar(buffer: Buffer): Promise<Buffer> {
 }
 
 /** Shared image processing; callers must supply their own upload size limit. */
-export async function processImage(buffer: Buffer, maxBytes: number): Promise<Buffer> {
+export async function processImage(buffer: Buffer, maxBytes: number, fit: 'cover' | 'inside' = 'cover'): Promise<Buffer> {
   if (!buffer.length || buffer.length > maxBytes)
     throw new InvalidPhotoError('Invalid image size');
   const signature =
@@ -70,7 +70,7 @@ export async function processImage(buffer: Buffer, maxBytes: number): Promise<Bu
       throw new InvalidPhotoError('Unsupported image');
     return await image
       .rotate()
-      .resize(512, 512, { fit: 'cover', withoutEnlargement: true })
+      .resize(512, 512, { fit, withoutEnlargement: true })
       .webp({ quality: 82 })
       .toBuffer();
   } catch (error) {
