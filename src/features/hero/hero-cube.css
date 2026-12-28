@@ -4,15 +4,15 @@
 .hero-cube__aura { position:absolute; inset:15%; border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--accent) 20%,transparent),transparent 70%); filter:blur(24px); pointer-events:none; }
 /* Square waves and sparks radiate behind the artwork without catching pointer events. */
 .hero-cube__radiance { position:absolute; inset:0; overflow:hidden; pointer-events:none; --spark-distance:clamp(100px,34vw,200px); }
-.hero-cube__wave { position:absolute; inset:22%; border:1px solid color-mix(in srgb,var(--accent) 45%,transparent); border-radius:12%; box-shadow:0 0 20px color-mix(in srgb,var(--accent) 18%,transparent),inset 0 0 16px color-mix(in srgb,var(--accent) 8%,transparent); opacity:0; animation:hero-cube-wave 4.8s ease-out infinite; }
-.hero-cube__wave--second { animation-delay:-2.4s; }
+.hero-cube__wave { position:absolute; inset:22%; border:1px solid color-mix(in srgb,var(--accent) 85%,white); border-radius:12%; box-shadow:0 0 16px color-mix(in srgb,var(--accent) 40%,transparent),inset 0 0 12px color-mix(in srgb,var(--accent) 18%,transparent); opacity:0; animation:hero-cube-wave 4.8s linear infinite; }
+.hero-cube__wave--2 { animation-delay:-.96s; }.hero-cube__wave--3 { animation-delay:-1.92s; }.hero-cube__wave--4 { animation-delay:-2.88s; }.hero-cube__wave--5 { animation-delay:-3.84s; }
 .hero-cube__spark { position:absolute; top:50%; left:50%; width:clamp(4px,1vw,7px); aspect-ratio:1; border:1px solid color-mix(in srgb,var(--accent) 85%,white); border-radius:1px; background:color-mix(in srgb,var(--accent) 28%,transparent); box-shadow:0 0 9px var(--accent); opacity:0; animation:hero-cube-spark 4.8s ease-out infinite; }
 .hero-cube__spark--1 { --x:0; --y:-1; }.hero-cube__spark--2 { --x:.7; --y:-.7; animation-delay:-.6s; }.hero-cube__spark--3 { --x:1; --y:0; animation-delay:-1.2s; }.hero-cube__spark--4 { --x:.7; --y:.7; animation-delay:-1.8s; }
 .hero-cube__spark--5 { --x:0; --y:1; animation-delay:-2.4s; }.hero-cube__spark--6 { --x:-.7; --y:.7; animation-delay:-3s; }.hero-cube__spark--7 { --x:-1; --y:0; animation-delay:-3.6s; }.hero-cube__spark--8 { --x:-.7; --y:-.7; animation-delay:-4.2s; }
 .hero-cube__ring { position:absolute; inset:8%; border:1px solid color-mix(in srgb,var(--accent) 26%,transparent); border-radius:50%; pointer-events:none; }
 .hero-cube__ring--outer { box-shadow:0 0 28px color-mix(in srgb,var(--accent) 9%,transparent),inset 0 0 28px color-mix(in srgb,var(--accent) 5%,transparent); }
 .hero-cube__ring--inner { inset:14%; border-color:color-mix(in srgb,var(--accent) 12%,transparent); }
-.hero-cube__float { position:relative; z-index:1; width:62%; animation:hero-cube-float 8s ease-in-out infinite; }
+.hero-cube__float { position:relative; z-index:1; width:62%; animation:hero-cube-float 6s ease-in-out infinite; }
 .hero-cube__float img { display:block; width:100%; height:auto; filter:drop-shadow(0 16px 22px color-mix(in srgb,var(--accent) 12%,transparent)); }
 .hero-cube__orbit { position:absolute; z-index:2; inset:8%; border-radius:50%; pointer-events:none; animation:hero-cube-orbit 48s linear infinite; }
 .hero-cube__point { position:absolute; display:grid; place-items:center; transform:translate(-50%,-50%); }
@@ -20,7 +20,7 @@
 .hero-cube__badge { display:grid; place-items:center; width:clamp(38px,4vw,50px); aspect-ratio:1; border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line)); border-radius:15px; color:var(--accent); background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 14%,var(--page-bg)),var(--page-bg)); box-shadow:0 8px 24px #0005,0 0 18px color-mix(in srgb,var(--accent) 15%,transparent),inset 0 1px 0 #ffffff16; animation:hero-cube-counter-orbit 48s linear infinite; }
 .hero-cube__badge svg { width:54%; height:54%; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 @keyframes hero-cube-float { 0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)} }
-@keyframes hero-cube-wave { 0%{opacity:0;transform:scale(.55) rotate(45deg)} 35%{opacity:.45} 100%{opacity:0;transform:scale(1.55) rotate(45deg)} }
+@keyframes hero-cube-wave { 0%{opacity:0;transform:scale(.85) rotate(45deg)} 10%{opacity:.9} 100%{opacity:0;transform:scale(1.65) rotate(45deg)} }
 @keyframes hero-cube-spark { 0%,25%{opacity:0;transform:translate(-50%,-50%) scale(.5)} 50%{opacity:.8} 100%{opacity:0;transform:translate(calc(-50% + var(--spark-distance) * var(--x)),calc(-50% + var(--spark-distance) * var(--y))) scale(.35)} }
 @keyframes hero-cube-orbit { to{transform:rotate(360deg)} }
 @keyframes hero-cube-counter-orbit { to{transform:rotate(-360deg)} }
