@@ -18,6 +18,7 @@
   font-weight: 700;
   line-height: 1.7;
 }
+.hero-eyebrow__tag { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .hero-eyebrow__code { flex: none; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .85em; font-weight: 700; line-height: 1; white-space: nowrap; }
 .hero-eyebrow__border {
   position: absolute;
