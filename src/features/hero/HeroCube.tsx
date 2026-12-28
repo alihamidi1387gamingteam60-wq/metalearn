@@ -6,7 +6,7 @@ export function HeroCube({fa}:{fa:boolean}) {
   <div className="hero-cube">
    <div className="hero-cube__aura" aria-hidden="true" />
    <div className="hero-cube__radiance" aria-hidden="true">
-    {Array.from({length: 5}, (_, i) => <span className={`hero-cube__wave hero-cube__wave--${i + 1}`} key={i} />)}
+    {Array.from({length: 5}, (_, i) => <span className={`hero-cube__wave-pair hero-cube__wave-pair--${i + 1}`} key={i}><span className="hero-cube__wave hero-cube__wave--forward" /><span className="hero-cube__wave hero-cube__wave--reverse" /></span>)}
     {Array.from({length: 8}, (_, i) => <span className={`hero-cube__spark hero-cube__spark--${i + 1}`} key={i} />)}
    </div>
    <div className="hero-cube__ring hero-cube__ring--outer" aria-hidden="true" />
