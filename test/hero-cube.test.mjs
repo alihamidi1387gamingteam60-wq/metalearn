@@ -14,6 +14,12 @@ test('code editor presents a complete meaningful learning-to-projects snippet in
  const source=readFileSync('src/features/hero/HeroCodeEditor.tsx','utf8');assert.match(source,/prefers-reduced-motion: reduce/);assert.match(source,/document\.hidden/);assert.match(source,/observer\?\.disconnect\(\)/);assert.match(source,/clear\(\)/);
 });
 
+test('typing cycle pauses, erases, and advances through distinct MetaLearn snippets',()=>{
+ const {HERO_JOURNEY_SAMPLES,nextHeroCodeStep}=compile('src/features/hero/HeroCodeEditor.tsx');assert.ok(HERO_JOURNEY_SAMPLES.length>=2);assert.equal(new Set(HERO_JOURNEY_SAMPLES).size,HERO_JOURNEY_SAMPLES.length);assert.match(HERO_JOURNEY_SAMPLES[1],/turnIdeasIntoImpact/);
+ let state={sample:0,position:0,phase:'typing'};for(let i=0;i<HERO_JOURNEY_SAMPLES[0].length;i++)state=nextHeroCodeStep(state).state;assert.equal(state.position,HERO_JOURNEY_SAMPLES[0].length);let next=nextHeroCodeStep(state);assert.equal(next.delay,3500);assert.equal(next.state.phase,'deleting');state=next.state;while(state.position>0)state=nextHeroCodeStep(state).state;next=nextHeroCodeStep(state);assert.equal(next.state.sample,1);assert.equal(next.state.phase,'typing');assert.equal(nextHeroCodeStep(next.state).state.position,1);
+ const dom=new JSDOM(renderToStaticMarkup(React.createElement(compile('src/features/hero/HeroCodeEditor.tsx').HeroCodeEditor,{fa:true})));try{assert.equal(dom.window.document.querySelectorAll('.hero-editor__sizer').length,HERO_JOURNEY_SAMPLES.length)}finally{dom.window.close()}
+});
+
 test('hero introduction presents a localized accessible badge with a reduced-motion border',()=>{
  const source=readFileSync('src/features/hero/HeroSection.tsx','utf8'),css=readFileSync('src/features/hero/hero-copy.css','utf8');
  for (const [language,text] of [['fa','متالرن، آموزش برنامه‌نویسی و بلاکچین'],['en','MetaLearn, programming and blockchain education']]) {
