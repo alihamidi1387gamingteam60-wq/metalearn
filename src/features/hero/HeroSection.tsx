@@ -12,10 +12,10 @@ export function HeroSection() {
       <div className="hero-copy">
         <div className="hero-eyebrow" data-reveal="start">
           <span className="hero-eyebrow__border" aria-hidden="true" />
-          <span className="hero-eyebrow__tag" dir="ltr">
-            <span className="hero-eyebrow__code" aria-hidden="true">{'<'}</span>
+          <span className="hero-eyebrow__tag" dir={fa ? 'rtl' : 'ltr'}>
+            <span className="hero-eyebrow__code" dir="ltr" aria-hidden="true">{'<'}</span>
             <span dir={fa ? 'rtl' : 'ltr'}>{fa ? 'متالرن، آموزش برنامه‌نویسی و بلاکچین' : 'MetaLearn, programming and blockchain education'}</span>
-            <span className="hero-eyebrow__code" aria-hidden="true">{'/>'}</span>
+            <span className="hero-eyebrow__code" dir="ltr" aria-hidden="true">{'/>'}</span>
           </span>
         </div>
         <h1 className="typed-heading" data-reveal="start">
