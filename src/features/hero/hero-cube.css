@@ -5,7 +5,7 @@
 .hero-cube__ring { position:absolute; inset:8%; border:1px solid color-mix(in srgb,var(--accent) 26%,transparent); border-radius:50%; pointer-events:none; }
 .hero-cube__ring--outer { box-shadow:0 0 28px color-mix(in srgb,var(--accent) 9%,transparent),inset 0 0 28px color-mix(in srgb,var(--accent) 5%,transparent); }
 .hero-cube__ring--inner { inset:14%; border-color:color-mix(in srgb,var(--accent) 12%,transparent); }
-.hero-cube__float { position:relative; z-index:1; width:74%; animation:hero-cube-float 8s ease-in-out infinite; }
+.hero-cube__float { position:relative; z-index:1; width:69%; animation:hero-cube-float 14s ease-in-out infinite; }
 .hero-cube__float img { display:block; width:100%; height:auto; filter:drop-shadow(0 16px 22px color-mix(in srgb,var(--accent) 12%,transparent)); }
 .hero-cube__orbit { position:absolute; z-index:2; inset:8%; border-radius:50%; pointer-events:none; animation:hero-cube-orbit 48s linear infinite; }
 .hero-cube__point { position:absolute; display:grid; place-items:center; transform:translate(-50%,-50%); }
