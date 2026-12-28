@@ -8,7 +8,7 @@
 .podcast-hero__stat { position:relative; overflow:hidden; isolation:isolate; display:flex; align-items:center; gap:10px; min-width:145px; padding:10px 14px; border:1px solid color-mix(in srgb,var(--accent) 22%,transparent); border-radius:12px; background:color-mix(in srgb,var(--page-bg) 70%,transparent); transition:border-color .2s,background .2s,box-shadow .2s; }
 .podcast-hero__stat svg { flex:none; width:21px; height:21px; color:var(--accent); }
 .podcast-hero__stat span { display:grid; gap:2px; }
-.podcast-hero__stat strong { color:var(--text); font-size:18px; line-height:1.2; }
+.podcast-hero__stat strong { text-align:start; color:var(--text); font-size:18px; line-height:1.2; }
 .podcast-hero__stat small { color:#bbb7ac; font-size:11px; }
 .podcast-hero__status { display:block; margin-top:9px; color:#bbb7ac; font-size:11px; }
 .podcast-hero__status button { font:inherit; color:var(--accent); background:none; border:0; cursor:pointer; text-decoration:underline; }

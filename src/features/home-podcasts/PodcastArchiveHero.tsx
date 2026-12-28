@@ -19,7 +19,7 @@ export function PodcastArchiveHero({fa}:{fa:boolean}){
    <p>{fa?'جایی برای انتقال تجربه‌ها و برترین مصاحبه‌ها و گفتگوهای کامیونیتی فارسی':'A place to share experiences and the best interviews and conversations from the Persian community.'}</p>
    <div className="podcast-hero__stats" aria-label={fa?'آمار پادکست‌ها':'Podcast statistics'} aria-live="polite">
     <div className="podcast-hero__stat ui-button-sheen"><DashboardIcon name="podcast"/><span><strong>{stats?number(stats.total):'—'}</strong><small>{fa?'تعداد پادکست‌ها':'Podcasts'}</small></span></div>
-    <div className="podcast-hero__stat ui-button-sheen"><DashboardIcon name="clock"/><span><strong dir="ltr">{stats?.hours!=null?`+${number(stats.hours)}`:'—'}</strong><small>{fa?'ساعت پادکست':'Hours of podcasts'}</small></span></div>
+    <div className="podcast-hero__stat ui-button-sheen"><DashboardIcon name="clock"/><span><strong><bdi dir="ltr">{stats?.hours!=null?`+${number(stats.hours)}`:'—'}</bdi></strong><small>{fa?'ساعت پادکست':'Hours of podcasts'}</small></span></div>
    </div>
    {state==='loading'&&<span className="podcast-hero__status" role="status">{fa?'در حال دریافت آمار…':'Loading statistics…'}</span>}
    {state==='ready'&&stats?.hours===null&&<span className="podcast-hero__status">{fa?'مدت برخی پادکست‌ها هنوز آماده نیست.':'Some podcast durations are not available yet.'}</span>}
