@@ -2,9 +2,6 @@
 .hero-art-stage { position:relative; grid-column:1; grid-row:1; justify-self:center; align-self:center; width:min(100%,500px); isolation:isolate; }
 .hero-cube { position:relative; width:100%; aspect-ratio:1; display:grid; place-items:center; }
 .hero-cube__aura { position:absolute; inset:15%; border-radius:50%; background:radial-gradient(circle,color-mix(in srgb,var(--accent) 20%,transparent),transparent 70%); filter:blur(24px); pointer-events:none; }
-.hero-cube__ring { position:absolute; inset:4%; border:1px solid color-mix(in srgb,var(--accent) 26%,transparent); border-radius:50%; pointer-events:none; }
-.hero-cube__ring--outer { box-shadow:0 0 28px color-mix(in srgb,var(--accent) 9%,transparent),inset 0 0 28px color-mix(in srgb,var(--accent) 5%,transparent); }
-.hero-cube__ring--inner { inset:10%; border-color:color-mix(in srgb,var(--accent) 12%,transparent); }
 .hero-cube__orbit { position:absolute; z-index:2; inset:4%; border-radius:50%; pointer-events:none; animation:hero-cube-orbit 48s linear infinite; }
 .hero-cube__point { position:absolute; display:grid; place-items:center; transform:translate(-50%,-50%); }
 .hero-cube__point--top { top:0; left:50%; }.hero-cube__point--right { top:50%; left:100%; }.hero-cube__point--bottom { top:100%; left:50%; }.hero-cube__point--left { top:50%; left:0; }
