@@ -1,0 +1,7 @@
+.all-podcasts { position:relative; z-index:1; width:min(90%,1210px); margin:120px auto 90px; }
+.all-podcasts h1 { margin:0 0 30px; font-family:var(--font-display); font-size:clamp(26px,3.2vw,40px); line-height:1.5; }
+.all-podcasts__pagination { display:flex; justify-content:center; align-items:center; gap:14px; margin-top:28px; color:var(--muted); }
+.all-podcasts__pagination button { border:1px solid var(--line); border-radius:10px; padding:9px 16px; color:var(--text); background:transparent; cursor:pointer; }
+.all-podcasts__pagination button:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+.all-podcasts__pagination button:disabled { opacity:.45; cursor:not-allowed; }
+.all-podcasts__pagination button:focus-visible,.all-podcasts a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

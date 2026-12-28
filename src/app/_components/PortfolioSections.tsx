@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import {useLocale} from '@/hooks/use-locale';
 import { CourseShowcase } from '@/features/courses/components/CourseShowcase';
 import { SectionTitle } from '@/components/ui/section-title/SectionTitle';
 import { sectionTitle } from '@/config/sections';
@@ -58,5 +60,6 @@ function ContactSection() {
 }
 
 export function PortfolioSections() {
-  return <div className="mock-sections"><CoursesSection /><section className="mock-section" id="metacasts"><div className="section-inner"><SectionTitle {...sectionTitle('metacasts')} reveal="start" /><LatestPodcasts /></div></section><Testimonials /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
+  const {language}=useLocale();
+  return <div className="mock-sections"><CoursesSection /><section className="mock-section" id="metacasts"><div className="section-inner"><div className="metacasts-heading"><SectionTitle {...sectionTitle('metacasts')} reveal="start" /><Link href="/podcasts" className="latest-podcasts__listen ui-button-sheen metacasts-heading__link" data-reveal="end">{language==='fa'?'همه پادکست‌ها':'All podcasts'}</Link></div><LatestPodcasts /></div></section><Testimonials /><CategoriesSection /><ExperienceSection /><ContactSection /></div>;
 }

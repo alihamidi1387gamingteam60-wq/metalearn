@@ -3,10 +3,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {PodcastCard,type Podcast} from './PodcastCard';
 import {useLocale} from '@/hooks/use-locale';
+import {isPodcast} from './podcast-validation';
 import {initScrollReveal} from '@/components/ui/reveal/scroll-reveal';
 import './latest-podcasts.css';
-
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function LatestPodcasts() {
  const {language}=useLocale(),fa=language==='fa',root=useRef<HTMLDivElement>(null);
@@ -20,7 +19,7 @@ export function LatestPodcasts() {
     if(!response.ok)throw new Error('Unable to load podcasts');
     const payload:unknown=await response.json();
     const list=(payload as {data?:unknown})?.data;
-    if(!Array.isArray(list)||list.length>6||!list.every(item=>item&&typeof item.id==='string'&&uuid.test(item.id)&&typeof item.title==='string'&&typeof item.authorName==='string'&&Number.isSafeInteger(item.episodeNumber)&&item.episodeNumber>0))throw new Error('Invalid response');
+    if(!Array.isArray(list)||list.length>6||!list.every(isPodcast))throw new Error('Invalid response');
     if(!controller.signal.aborted){setItems(list);setStatus('ready')}
    } catch {if(!controller.signal.aborted)setStatus('error')}
   }

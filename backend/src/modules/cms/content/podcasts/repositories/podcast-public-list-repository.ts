@@ -14,6 +14,26 @@ export async function listLatestPublicPodcasts(pool:Pool) {
  return rows.map(({id,title,authorName,episodeNumber})=>({id,title,authorName,episodeNumber:Number(episodeNumber)}));
 }
 
+/** Public, bounded keyset pages; numbering is computed over all published episodes. */
+export async function listPublicPodcastPage(pool:Pool,cursor:string|null) {
+ let createdAt:Date|string|null=null;
+ if(cursor){
+  const [found]=await pool.execute<RowDataPacket[]>(`SELECT p.created_at AS createdAt FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=?`,[cursor]);
+  if(found.length!==1)return null;
+  createdAt=found[0].createdAt as Date|string;
+ }
+ const [rows]=await pool.execute<PublishedPodcast[]>(`SELECT ranked.id,ranked.title,ranked.authorName,ranked.episodeNumber FROM (
+  SELECT pub.podcast_id AS id,r.title,u.display_name AS authorName,p.created_at AS createdAt,
+   ROW_NUMBER() OVER (ORDER BY p.created_at ASC,p.id ASC) AS episodeNumber
+  FROM podcast_publications pub
+  JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
+  JOIN podcasts p ON p.id=pub.podcast_id JOIN users u ON u.id=p.author_id
+ ) ranked WHERE (? IS NULL OR ranked.createdAt<? OR (ranked.createdAt=? AND ranked.id<?))
+ ORDER BY ranked.createdAt DESC,ranked.id DESC LIMIT 13`,[createdAt,createdAt,createdAt,cursor]);
+ const items=rows.slice(0,12).map(({id,title,authorName,episodeNumber})=>({id,title,authorName,episodeNumber:Number(episodeNumber)}));
+ return {items,nextCursor:rows.length>12?items[items.length-1].id:null};
+}
+
 interface PublicDetail extends RowDataPacket {id:string;revisionId:string;title:string;description:string|null;authorName:string;authorAvatarId:number|null;authorHasPhoto:number|boolean;publishedAt:Date|string;episodeNumber:number|string}
 /** Resolve by immutable podcast ID, not rank: rank can change when a publication is removed. */
 export async function findPublicPodcast(pool:Pool,id:string) {

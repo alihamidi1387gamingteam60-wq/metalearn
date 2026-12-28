@@ -7,6 +7,11 @@ export function createPodcastPublicListRoutes(pool:Pool) {
  const router=Router();
  const service=createPodcastPublicListService(pool);
  router.get('/latest',podcastPublicListController(service));
+ router.get('/all',async(req,res,next)=>{
+  res.set('Cache-Control','no-store');const cursor=req.query.cursor;
+  if(cursor!==undefined&&(typeof cursor!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cursor)))return res.status(400).json({error:{code:'INVALID'}});
+  try{const page=await service.page(cursor??null);return page?res.json({data:page}):res.status(409).json({error:{code:'CURSOR_EXPIRED'}})}catch(error){return next(error)}
+ });
  router.get('/neighbors/:id',async(req,res,next)=>{
   res.set('Cache-Control','no-store');const id=String(req.params.id);
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return res.sendStatus(404);

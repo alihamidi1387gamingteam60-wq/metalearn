@@ -280,3 +280,14 @@ button:not(.auth-link):not(:disabled):focus-visible::after,
   .hero-copy .typed-heading { --typed-max:clamp(31px,8.2vw,45px); }
   .mock-sections .section-inner > .section-title { font-size:clamp(24px,7.3vw,31px); }
 }
+
+/* Home podcast heading and archive link share the same baseline. */
+.metacasts-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:calc(-1em * var(--title-ink-trim)) 0 34px; }
+.mock-sections .metacasts-heading > .section-title { margin:0; font-size:clamp(27px,3.4vw,42px); }
+.metacasts-heading__link { flex:none; white-space:nowrap; }
+.metacasts-heading__link:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+@media(max-width:680px) {
+ .metacasts-heading { gap:12px; margin-bottom:25px; }
+ .mock-sections .metacasts-heading > .section-title { font-size:clamp(24px,7.3vw,31px); }
+}
+@media(max-width:360px) { .metacasts-heading { flex-wrap:wrap; } }
