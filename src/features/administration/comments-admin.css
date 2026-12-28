@@ -20,3 +20,5 @@
 .comment-review-confirm > p { margin:0 0 20px; }
 .users-confirm.comment-reply-dialog > p { margin:0 0 20px; }
 .comment-reply-dialog textarea { width:100%; min-height:150px; margin:0 0 20px; padding:12px; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); font:inherit; resize:vertical; }
+
+.comments-admin__counter{display:block;text-align:end;color:var(--muted);font-size:11px;margin-top:5px;font-variant-numeric:tabular-nums}

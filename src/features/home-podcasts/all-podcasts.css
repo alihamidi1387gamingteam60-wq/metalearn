@@ -27,3 +27,19 @@
 @media(max-width:900px){.all-podcasts{width:calc(100% - 36px)}.podcast-hero__content{width:72%;padding:25px 22px}.podcast-hero__art{width:40%;opacity:.45}}
 @media(max-width:680px){.all-podcasts{width:calc(100% - 24px)}}
 @media(max-width:520px){.podcast-hero__content{width:100%;padding:24px 20px}.podcast-hero h1{font-size:clamp(20px,6vw,25px)}.podcast-hero p{font-size:12px}.podcast-hero__art{width:44%;opacity:.17}.podcast-hero__stat{min-width:0;flex:1 1 120px}.podcast-hero__orbit{width:130px;height:130px}.podcast-hero__orbit--outer{width:170px;height:170px}.podcast-hero__orb{width:76px;height:76px;border-radius:22px}.podcast-hero__orb svg{width:35px;height:35px}}
+
+/* Reserve the right-hand fifth for future archive controls. */
+.all-podcasts__listing { width:80%; margin-right:auto; }
+.all-podcasts__listing .latest-podcasts__grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.latest-podcasts__card--archive { display:flex; flex-direction:column; gap:0; min-height:100%; padding:14px; }
+.latest-podcasts__card--archive .latest-podcasts__media { width:100%; height:auto; aspect-ratio:16/9; align-self:stretch; }
+.latest-podcasts__card--archive .latest-podcasts__content { align-items:stretch; gap:10px; padding:15px 2px 14px; }
+.latest-podcasts__card--archive .latest-podcasts__content h3 { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; line-height:1.8; }
+.latest-podcasts__card--archive .latest-podcasts__description { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; color:var(--muted); line-height:1.9; font-size:12px; white-space:normal; }
+.latest-podcasts__card--archive .latest-podcasts__content p:hover { color:var(--muted); }
+.latest-podcasts__card--archive .latest-podcasts__meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:10px; }
+.latest-podcasts__card--archive .latest-podcasts__meta-separator { display:none; }
+.latest-podcasts__card--archive .latest-podcasts__footer { width:100%; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); align-items:center; }
+@media(max-width:1000px){.all-podcasts__listing .latest-podcasts__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.all-podcasts__listing{width:100%}}
+@media(max-width:500px){.all-podcasts__listing .latest-podcasts__grid{grid-template-columns:1fr}}

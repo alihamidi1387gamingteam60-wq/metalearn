@@ -1,6 +1,7 @@
 import type {Pool, RowDataPacket} from 'mysql2/promise';
 
 interface PublishedPodcast extends RowDataPacket {id:string; title:string; authorName:string; episodeNumber:number|string}
+interface ArchivePodcast extends PublishedPodcast {description:string|null}
 
 /** Rank currently published podcasts by creation and select the six newest episodes. */
 export async function listLatestPublicPodcasts(pool:Pool) {
@@ -22,15 +23,15 @@ export async function listPublicPodcastPage(pool:Pool,cursor:string|null) {
   if(found.length!==1)return null;
   createdAt=found[0].createdAt as Date|string;
  }
- const [rows]=await pool.execute<PublishedPodcast[]>(`SELECT ranked.id,ranked.title,ranked.authorName,ranked.episodeNumber FROM (
-  SELECT pub.podcast_id AS id,r.title,u.display_name AS authorName,p.created_at AS createdAt,
+ const [rows]=await pool.execute<ArchivePodcast[]>(`SELECT ranked.id,ranked.title,ranked.description,ranked.authorName,ranked.episodeNumber FROM (
+  SELECT pub.podcast_id AS id,r.title,SUBSTRING(r.description,1,241) AS description,u.display_name AS authorName,p.created_at AS createdAt,
    ROW_NUMBER() OVER (ORDER BY p.created_at ASC,p.id ASC) AS episodeNumber
   FROM podcast_publications pub
   JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
   JOIN podcasts p ON p.id=pub.podcast_id JOIN users u ON u.id=p.author_id
  ) ranked WHERE (? IS NULL OR ranked.createdAt<? OR (ranked.createdAt=? AND ranked.id<?))
  ORDER BY ranked.createdAt DESC,ranked.id DESC LIMIT 13`,[createdAt,createdAt,createdAt,cursor]);
- const items=rows.slice(0,12).map(({id,title,authorName,episodeNumber})=>({id,title,authorName,episodeNumber:Number(episodeNumber)}));
+ const items=rows.slice(0,12).map(({id,title,description,authorName,episodeNumber})=>{const chars=Array.from(description??'');return {id,title,description:chars.length>240?chars.slice(0,240).join('')+'…':chars.join(''),authorName,episodeNumber:Number(episodeNumber)}});
  return {items,nextCursor:rows.length>12?items[items.length-1].id:null};
 }
 
