@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale } from '@/hooks/use-locale';
-import { HeroCube } from './HeroCube';
+import { HeroArt } from './HeroArt';
 import './hero-copy.css';
 
 export function HeroSection() {
@@ -47,7 +47,7 @@ export function HeroSection() {
         </div>
         </div>
       </div>
-      <HeroCube fa={fa} />
+      <HeroArt fa={fa} />
     </section>
   );
 }
