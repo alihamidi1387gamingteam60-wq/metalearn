@@ -20,8 +20,8 @@ export async function insertPodcastRevision(conn:PoolConnection,id:string,input:
   }
   await beforeInsert?.();
   const revisionId=randomUUID();
-  await conn.execute('INSERT INTO podcast_revisions (id,podcast_id,title,description,cover_key,audio_key,audio_format,audio_bytes) VALUES (?,?,?,?,?,?,?,?)',
-    [revisionId,id,input.title,input.description||null,media.coverKey,media.audioKey,media.audioFormat,media.audioBytes]);
+  await conn.execute('INSERT INTO podcast_revisions (id,podcast_id,title,description,cover_key,audio_key,audio_format,audio_bytes,audio_duration_ms) VALUES (?,?,?,?,?,?,?,?,?)',
+    [revisionId,id,input.title,input.description||null,media.coverKey,media.audioKey,media.audioFormat,media.audioBytes,media.audioDurationMs??null]);
   for(const name of input.tags) {
     const key=Buffer.from(name.toLowerCase(),'utf8');
     const [rows]=await conn.execute<RowDataPacket[]>('SELECT id FROM podcast_tags WHERE normalized_key=? FOR UPDATE',[key]);

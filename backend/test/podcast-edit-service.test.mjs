@@ -11,7 +11,7 @@ function fixture({owner=false,author='author',otherGrant=false,pending=false,act
  const events=[];const conn={async beginTransaction(){events.push(['begin'])},async commit(){events.push(['commit']);if(uncertain)throw Error('uncertain')},async rollback(){events.push(['rollback'])},release(){events.push(['release'])},async execute(sql,args){events.push([sql,args]);
   if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
   if(sql.startsWith('SELECT u.id,'))return [active?[{isOwner:Number(owner),isAdmin:1,canEditOthers:Number(otherGrant)}]:[]];
-  if(sql.startsWith('SELECT p.author_id AS authorId'))return [[{authorId:author,revisionId:revision,audioKey:audio,audioFormat:'mp3',audioBytes:12,coverKey:cover}]];
+  if(sql.startsWith('SELECT p.author_id AS authorId'))return [[{authorId:author,revisionId:revision,audioKey:audio,audioFormat:'mp3',audioBytes:12,audioDurationMs:5400000,coverKey:cover}]];
   if(sql.startsWith('SELECT revision_id AS revisionId FROM podcast_working_copies'))return [pending?[{revisionId:'pending'}]:[]];
   if(sql.startsWith('SELECT id FROM podcast_tags')||sql.startsWith('SELECT tag_id AS id')||sql.startsWith('SELECT t.name')||sql.startsWith('SELECT p.id,r.title'))return [[]];
   if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')||sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
@@ -37,4 +37,10 @@ test('uncertain commit never cleans old media and leaves the journal',async()=>{
 test('edit detail revalidates access and exposes no storage keys',async()=>{
  const f=fixture({pending:true});const value=await createPodcastEditor(f.pool,undefined,async()=>true).detail(actor,podcast);assert.equal(value.hasPending,true);assert.equal(value.revisionId,revision);assert.equal('audioKey' in value,false);assert.equal('coverKey' in value,false);
  const denied=fixture({author:'other'});await assert.rejects(createPodcastEditor(denied.pool).detail(actor,podcast),{code:'FORBIDDEN'});
+});
+
+
+test('edit retains existing duration unless audio is replaced',async()=>{
+ let f=fixture();await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input);assert.equal(f.events.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'))[1][8],5400000);
+ f=fixture();await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input,{audio:{audioKey:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',audioFormat:'mp3',audioBytes:30,audioDurationMs:7200000}});assert.equal(f.events.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'))[1][8],7200000);
 });

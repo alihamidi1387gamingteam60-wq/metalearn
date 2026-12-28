@@ -21,5 +21,6 @@ export const storedPodcastMediaSchema=Joi.object({
   audioKey:mediaKey.required(),
   audioFormat:Joi.string().valid('mp3','m4a').required(),
   audioBytes:Joi.number().integer().min(1).max(104857600).required(),
+  audioDurationMs:Joi.number().integer().min(1).max(4294967295).allow(null),
   coverKey:mediaKey.invalid(Joi.ref('audioKey')).required()
 }).unknown(false);

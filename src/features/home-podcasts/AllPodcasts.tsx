@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {CursorPagination} from '@/components/ui/pagination/CursorPagination';
 import {PodcastCard,type Podcast} from './PodcastCard';
+import {PodcastArchiveHero} from './PodcastArchiveHero';
 import {isPodcast,isPodcastId} from './podcast-validation';
 import './latest-podcasts.css';
 import './all-podcasts.css';
@@ -26,7 +27,7 @@ export function AllPodcasts(){
  }void load();return()=>controller.abort()},[cursor,attempt]);
  const retry=()=>{setPages([]);setIndex(0);setCursor(null);setAttempt(n=>n+1)};
  const next=()=>{if(state!=='ready')return;if(pages[index+1])setIndex(index+1);else if(pages[index]?.nextCursor)setCursor(pages[index].nextCursor)};
- return <main className="all-podcasts" dir={fa?'rtl':'ltr'}><h1>{fa?'همه پادکست‌ها':'All podcasts'}</h1>
+ return <main className="all-podcasts" dir={fa?'rtl':'ltr'}><PodcastArchiveHero fa={fa}/>
   {state==='error'&&<div className="latest-podcasts__state" role="alert"><p>{fa?'دریافت پادکست‌ها ممکن نشد.':'Could not load podcasts.'}</p><button type="button" onClick={retry}>{fa?'تلاش دوباره':'Try again'}</button></div>}
   {pages[index]&&<div className="latest-podcasts__grid">{pages[index].items.map(item=><PodcastCard key={item.id} item={item} fa={fa}/>)}</div>}
   {state==='loading'&&<p className="latest-podcasts__state" role="status">{fa?'در حال دریافت پادکست‌ها…':'Loading podcasts…'}</p>}

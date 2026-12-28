@@ -6,6 +6,7 @@ import {createPodcastPublicListService} from '../services/podcast-public-list-se
 export function createPodcastPublicListRoutes(pool:Pool) {
  const router=Router();
  const service=createPodcastPublicListService(pool);
+ router.get('/stats',async(_req,res,next)=>{res.set('Cache-Control','no-store');try{return res.json({data:await service.stats()})}catch(error){return next(error)}});
  router.get('/latest',podcastPublicListController(service));
  router.get('/all',async(req,res,next)=>{
   res.set('Cache-Control','no-store');const cursor=req.query.cursor;

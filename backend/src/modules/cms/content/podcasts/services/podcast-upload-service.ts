@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createTemporaryAudioStore} from './podcast-temporary-audio.js';
 import type {Pool,RowDataPacket} from 'mysql2/promise';
 import {consumeRateLimit,consumeRateLimitDetailed} from '../../../../security/mysql-rate-limit.js';
-import {validatePodcastAudio} from './podcast-audio-validation.js';
+import {inspectPodcastAudioMetadata} from './podcast-audio-validation.js';
 import {createPodcastEditor,PodcastEditError} from './podcast-edit-service.js';
 import {createPodcastWriter,PodcastCreateError} from './podcast-create-service.js';
 import {createPodcastMediaStorage,DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
@@ -50,9 +50,9 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
     /** Internal entry point: paths must come from private, server-owned upload intake. */
     async submitEdit(actor:Actor,id:string,expectedRevision:string,rawInput:unknown,audioPath:string|null,coverPath:string|null) {
       const input=createPodcastSchema.validate(rawInput);if(input.error)throw new PodcastEditError('INVALID');
-      let audio:Awaited<ReturnType<typeof storage.stageAudio>>|undefined,coverKey:string|undefined;
+      let audio:(Awaited<ReturnType<typeof storage.stageAudio>>&{audioDurationMs:number})|undefined,coverKey:string|undefined;
       try {
-        if(audioPath)audio=await storage.stageAudio(audioPath,await validatePodcastAudio(audioPath));
+        if(audioPath){const metadata=await inspectPodcastAudioMetadata(audioPath);audio={...await storage.stageAudio(audioPath,metadata.format),audioDurationMs:metadata.durationMs}}
         if(coverPath)coverKey=await storage.stageCover(await readFile(coverPath));
       } catch(error) {
         if(audio)await storage.discardAudio(audio).catch(()=>{});
@@ -73,9 +73,9 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
     async submit(actor:Actor,rawInput:unknown,audioPath:string,coverPath:string) {
       const input=createPodcastSchema.validate(rawInput);
       if(input.error)throw new PodcastCreateError('INVALID');
-      const format=await validatePodcastAudio(audioPath);
+      const metadata=await inspectPodcastAudioMetadata(audioPath);
       const cover=await readFile(coverPath);
-      const media=await storage.stageValidatedMedia(audioPath,format,cover);
+      const media={...await storage.stageValidatedMedia(audioPath,metadata.format,cover),audioDurationMs:metadata.durationMs};
       try {return await writer.create(actor,input.value,media)}
       catch(error) {
         // The writer reports domain errors only after a successful rollback. Unknown errors

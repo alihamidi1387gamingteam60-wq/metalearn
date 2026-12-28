@@ -17,6 +17,7 @@ export const podcastRevisions = mysqlTable('podcast_revisions', {
   title:varchar('title',{length:200}).notNull(), description:text('description'),
   coverKey:id('cover_key'), audioKey:id('audio_key'),
   audioFormat:mysqlEnum('audio_format',['mp3','m4a']), audioBytes:int('audio_bytes',{unsigned:true}),
+  audioDurationMs:int('audio_duration_ms',{unsigned:true}),
   createdAt:created()
 }, t=>[
   uniqueIndex('podcast_revisions_id_podcast_unique').on(t.id,t.podcastId),

@@ -6,7 +6,7 @@ import {createPodcastSchema,storedPodcastMediaSchema} from '../dist/modules/cms/
 
 const actor={userId:'user',sessionId:'session'},a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222',c='33333333-3333-4333-8333-333333333333';
 const input={title:' پادکست ',description:'توضیح',tags:['#برنامه_نویسی','#پادکست'],related:[c],confirmation:'تایید نهایی'};
-const media={audioKey:a,coverKey:b,audioFormat:'mp3',audioBytes:100};
+const media={audioKey:a,coverKey:b,audioFormat:'mp3',audioBytes:100,audioDurationMs:5400000};
 function fixture({owner=false,admin=false,publicRelated=true,failInsert=false}={}) {
   const events=[];let active=true;
   const conn={async beginTransaction(){events.push(['begin'])},async commit(){events.push(['commit'])},async rollback(){events.push(['rollback'])},release(){events.push(['release'])},async execute(sql,args){
@@ -37,7 +37,7 @@ test('owner publishes only their own valid revision and validates public related
   assert.equal(result.status,'published');assert.ok(events.some(([q])=>q.startsWith('INSERT INTO podcast_publications')));assert.ok(!events.some(([q])=>q.startsWith('INSERT INTO podcast_working_copies')));
   assert.ok(events.find(([q])=>q.startsWith('SELECT podcast_id FROM podcast_publications'))[0].includes('FOR UPDATE'));
   const podcast=events.find(([q])=>q.startsWith('INSERT INTO podcasts '));assert.equal(podcast[1][1],actor.userId);
-  const revision=events.find(([q])=>q.startsWith('INSERT INTO podcast_revisions'));assert.equal(revision[1][2],'پادکست');assert.equal(revision[1][4],b);assert.equal(revision[1][5],a);
+  const revision=events.find(([q])=>q.startsWith('INSERT INTO podcast_revisions'));assert.equal(revision[1][2],'پادکست');assert.equal(revision[1][4],b);assert.equal(revision[1][5],a);assert.equal(revision[1][8],5400000);
   assert.equal(events.filter(([q])=>q.startsWith('INSERT INTO podcast_revision_tags')).length,2);assert.equal(events.filter(([q])=>q.startsWith('INSERT INTO podcast_related')).length,1);
   assert.deepEqual(events.slice(-2).map(([q])=>q),['commit','release']);
 });

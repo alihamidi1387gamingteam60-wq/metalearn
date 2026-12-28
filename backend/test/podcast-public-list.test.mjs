@@ -71,3 +71,8 @@ test('archive route rejects malformed cursors and reports expired cursors withou
  const app=express();app.use('/api/v1/podcasts',createPodcastPublicListRoutes(pool));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base=`http://127.0.0.1:${server.address().port}/api/v1/podcasts/all`;
  try{let r=await fetch(base);assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{data:{items:[{id,title:'Public',authorName:'Author',episodeNumber:1}],nextCursor:null}});const before=calls;r=await fetch(`${base}?cursor=bad`);assert.equal(r.status,400);assert.equal(calls,before);r=await fetch(`${base}?cursor=${id}`);assert.equal(r.status,409);assert.equal((await r.json()).error.code,'CURSOR_EXPIRED')}finally{await new Promise(r=>server.close(r))}
 });
+
+test('public stats endpoint exposes only publication totals and supports incomplete durations',async()=>{
+ let missing=0;const pool={async execute(sql){assert.match(sql,/FROM podcast_publications pub/);assert.doesNotMatch(sql,/audio_key|cover_key|working_copies/);return [[{total:'2',durationMs:'19200000',missing,secret:'never expose'}]]}};const app=express();app.use('/api/v1/podcasts',createPodcastPublicListRoutes(pool));const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{const url=`http://127.0.0.1:${server.address().port}/api/v1/podcasts/stats`;let r=await fetch(url);assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{data:{total:2,hours:5}});missing=1;r=await fetch(url);assert.deepEqual(await r.json(),{data:{total:2,hours:null}})}finally{await new Promise(r=>server.close(r))}
+});

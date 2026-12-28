@@ -77,3 +77,13 @@ export async function findPublicPodcastNeighbors(pool:Pool,id:string) {
  const row=rows[0];if(!row)return null;
  return {previous:row.previousId&&row.previousTitle!==null?{id:row.previousId,title:row.previousTitle}:null,next:row.nextId&&row.nextTitle!==null?{id:row.nextId,title:row.nextTitle}:null};
 }
+
+/** Count only current publications; do not present a partial duration as a total. */
+export async function publicPodcastStats(pool:Pool) {
+ const [rows]=await pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total,COALESCE(SUM(r.audio_duration_ms),0) AS durationMs,
+  COALESCE(SUM(CASE WHEN r.audio_duration_ms IS NULL THEN 1 ELSE 0 END),0) AS missing
+  FROM podcast_publications pub JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id`);
+ const row=rows[0],total=Number(row.total),durationMs=Number(row.durationMs),missing=Number(row.missing);
+ if(!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(durationMs)||durationMs<0||!Number.isSafeInteger(missing)||missing<0)throw Error('Invalid podcast statistics');
+ return {total,hours:missing?null:Math.floor(durationMs/3600000)};
+}

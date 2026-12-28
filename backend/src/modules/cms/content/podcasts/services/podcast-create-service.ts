@@ -4,7 +4,7 @@ import {insertPodcast,RelatedPodcastUnavailable} from '../repositories/podcast-c
 
 export type PodcastCreateInput={title:string;description:string;tags:string[];related:string[];confirmation:string};
 /** Only trusted server-generated and validated files may be passed, never raw request values. */
-export type StoredPodcastMedia={audioKey:string;audioFormat:'mp3'|'m4a';audioBytes:number;coverKey:string};
+export type StoredPodcastMedia={audioKey:string;audioFormat:'mp3'|'m4a';audioBytes:number;audioDurationMs?:number|null;coverKey:string};
 type Actor={userId:string;sessionId:string};
 export class PodcastCommitUncertain extends Error {}
 export class PodcastCreateError extends Error {constructor(public readonly code:'INVALID'|'FORBIDDEN'|'CONFIRMATION'|'RELATED_UNAVAILABLE'){super(code)}}

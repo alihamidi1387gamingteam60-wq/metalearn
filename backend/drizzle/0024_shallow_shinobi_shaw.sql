@@ -1,0 +1,1 @@
+ALTER TABLE `podcast_revisions` ADD `audio_duration_ms` int unsigned;

@@ -169,6 +169,13 @@
       "when": 1798368527677,
       "tag": "0023_minor_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1798452201441,
+      "tag": "0024_shallow_shinobi_shaw",
+      "breakpoints": true
     }
   ]
 }

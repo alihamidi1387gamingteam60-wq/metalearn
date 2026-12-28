@@ -10,7 +10,7 @@ import {DEFAULT_PODCAST_MEDIA_DIR} from './podcast-media-storage.js';
 import {PodcastCommitUncertain,type PodcastCreateInput,type StoredPodcastMedia} from './podcast-create-service.js';
 
 type Actor={userId:string;sessionId:string};
-type Replacement={audio?:Pick<StoredPodcastMedia,'audioKey'|'audioFormat'|'audioBytes'>;coverKey?:string};
+type Replacement={audio?:Pick<StoredPodcastMedia,'audioKey'|'audioFormat'|'audioBytes'|'audioDurationMs'>;coverKey?:string};
 export class PodcastEditError extends Error {
   constructor(public readonly code:'INVALID'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'CONFIRMATION'|'RELATED_UNAVAILABLE'|'MEDIA_UNAVAILABLE'){super(code)}
 }
@@ -29,7 +29,7 @@ async function lockEditTarget(conn:import('mysql2/promise').PoolConnection,actor
           AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
         if(accounts.length!==1)throw new PodcastEditError('FORBIDDEN');
         const [rows]=await conn.execute<RowDataPacket[]>(`SELECT p.author_id AS authorId,pub.revision_id AS revisionId,
-          r.title,r.description,r.audio_key AS audioKey,r.audio_format AS audioFormat,r.audio_bytes AS audioBytes,r.cover_key AS coverKey
+          r.title,r.description,r.audio_key AS audioKey,r.audio_format AS audioFormat,r.audio_bytes AS audioBytes,r.audio_duration_ms AS audioDurationMs,r.cover_key AS coverKey
           FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id
           JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=p.id WHERE p.id=? FOR UPDATE`,[podcastId]);
         if(rows.length!==1)throw new PodcastEditError('NOT_FOUND');
@@ -73,7 +73,7 @@ export function createPodcastEditor(pool:Pool,directory=DEFAULT_PODCAST_MEDIA_DI
         const {previous,owner,hasPending}=await lockEditTarget(conn,actor,podcastId);
         if(input.confirmation!==(owner?'تایید نهایی':'ارسال برای بررسی'))throw new PodcastEditError('CONFIRMATION');
         if(hasPending||String(previous.revisionId).toLowerCase()!==expectedRevision.toLowerCase())throw new PodcastEditError('CONFLICT');
-        const media={audioKey:replacement.audio?.audioKey??previous.audioKey,audioFormat:replacement.audio?.audioFormat??previous.audioFormat,audioBytes:replacement.audio?.audioBytes??previous.audioBytes,coverKey:replacement.coverKey??previous.coverKey};
+        const media={audioKey:replacement.audio?.audioKey??previous.audioKey,audioFormat:replacement.audio?.audioFormat??previous.audioFormat,audioBytes:replacement.audio?.audioBytes??previous.audioBytes,audioDurationMs:replacement.audio?replacement.audio.audioDurationMs??null:previous.audioDurationMs??null,coverKey:replacement.coverKey??previous.coverKey};
         const checked=storedPodcastMediaSchema.validate(media,{convert:false});if(checked.error)throw new PodcastEditError('INVALID');
         if(!await inspectMedia(directory,checked.value as StoredPodcastMedia))throw new PodcastEditError('MEDIA_UNAVAILABLE');
         const revisionId=await insertPodcastRevision(conn,podcastId,input,checked.value as StoredPodcastMedia);
