@@ -19,6 +19,6 @@ test('hero introduction presents a localized accessible badge with a reduced-mot
 });
 
 
-test('optimized rotating cube is transparent, loops in thirty seconds, and has a still fallback',async()=>{
- const sharp=require('sharp');const animated=await sharp('public/images/hero-code-cube-animated.webp',{animated:true}).metadata();const still=await sharp('public/images/hero-code-cube-still.webp').metadata();assert.equal(animated.width,320);assert.equal(animated.pageHeight,320);assert.equal(animated.pages,100);assert.equal(animated.loop,0);assert.equal(animated.delay.reduce((a,b)=>a+b,0),30000);assert.equal(animated.hasAlpha,true);assert.equal(still.pages,undefined);assert.equal(still.width,320);assert.equal(still.hasAlpha,true);assert.ok(readFileSync('public/images/hero-code-cube-animated.webp').length<1500000);
+test('optimized rotating cube is transparent, loops in ten seconds, and has a still fallback',async()=>{
+ const sharp=require('sharp');const animated=await sharp('public/images/hero-code-cube-animated.webp',{animated:true}).metadata();const still=await sharp('public/images/hero-code-cube-still.webp').metadata();assert.equal(animated.width,320);assert.equal(animated.pageHeight,320);assert.equal(animated.pages,100);assert.equal(animated.loop,0);assert.equal(animated.delay.reduce((a,b)=>a+b,0),10000);assert.equal(animated.hasAlpha,true);assert.equal(still.pages,undefined);assert.equal(still.width,320);assert.equal(still.hasAlpha,true);assert.ok(readFileSync('public/images/hero-code-cube-animated.webp').length<1500000);
 });
