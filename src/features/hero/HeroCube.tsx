@@ -5,6 +5,10 @@ export function HeroCube({fa}:{fa:boolean}) {
  return <div className="hero-art-stage" data-reveal="end">
   <div className="hero-cube">
    <div className="hero-cube__aura" aria-hidden="true" />
+   <div className="hero-cube__radiance" aria-hidden="true">
+    <span className="hero-cube__wave" /><span className="hero-cube__wave hero-cube__wave--second" />
+    {Array.from({length: 8}, (_, i) => <span className={`hero-cube__spark hero-cube__spark--${i + 1}`} key={i} />)}
+   </div>
    <div className="hero-cube__ring hero-cube__ring--outer" aria-hidden="true" />
    <div className="hero-cube__ring hero-cube__ring--inner" aria-hidden="true" />
    <div className="hero-cube__orbit" aria-hidden="true">
