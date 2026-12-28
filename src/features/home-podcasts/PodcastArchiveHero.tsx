@@ -4,7 +4,6 @@ import {DashboardIcon} from '@/features/dashboard/dashboard-icons';
 
 type Stats={total:number;hours:number|null};
 export function PodcastArchiveHero({fa}:{fa:boolean}){
- const [pulse,setPulse]=useState(0);
  const [stats,setStats]=useState<Stats|null>(null),[state,setState]=useState<'loading'|'ready'|'error'>('loading'),[attempt,setAttempt]=useState(0);
  useEffect(()=>{const controller=new AbortController();async function load(){setState('loading');try{
   const response=await fetch('/api/v1/podcasts/stats',{signal:controller.signal,credentials:'omit',cache:'no-store'});if(!response.ok)throw Error('Stats unavailable');
@@ -14,8 +13,7 @@ export function PodcastArchiveHero({fa}:{fa:boolean}){
   if(!controller.signal.aborted){setStats({total:total as number,hours:hours as number|null});setState('ready')}
  }catch{if(!controller.signal.aborted){setStats(null);setState('error')}}}void load();return()=>controller.abort()},[attempt]);
  const number=(value:number)=>new Intl.NumberFormat(fa?'fa-IR':'en-US').format(value);
- return <section className="podcast-hero" aria-labelledby="podcast-hero-title" onClick={event=>{if(!(event.target as Element).closest('button,a'))setPulse(n=>n+1)}}>
-  {pulse>0&&<span key={pulse} className="podcast-hero__click-glow" aria-hidden="true"/>}
+ return <section className="podcast-hero" aria-labelledby="podcast-hero-title">
   <div className="podcast-hero__content">
    <h1 id="podcast-hero-title">{fa?'داغ‌ترین مباحث در متا کست':'The hottest topics on Metacast'}</h1>
    <p>{fa?'جایی برای انتقال تجربه‌ها و برترین مصاحبه‌ها و گفتگوهای کامیونیتی فارسی':'A place to share experiences and the best interviews and conversations from the Persian community.'}</p>

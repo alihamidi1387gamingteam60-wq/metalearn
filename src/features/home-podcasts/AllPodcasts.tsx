@@ -30,7 +30,7 @@ export function AllPodcasts(){
  return <main className="all-podcasts" dir={fa?'rtl':'ltr'}><PodcastArchiveHero fa={fa}/>
   <div className="all-podcasts__listing">
   {state==='error'&&<div className="latest-podcasts__state" role="alert"><p>{fa?'دریافت پادکست‌ها ممکن نشد.':'Could not load podcasts.'}</p><button type="button" onClick={retry}>{fa?'تلاش دوباره':'Try again'}</button></div>}
-  {pages[index]&&<div className="latest-podcasts__grid">{pages[index].items.map(item=><PodcastCard key={item.id} item={item} fa={fa} layout="archive"/>)}</div>}
+  {pages[index]&&<div className="latest-podcasts__grid">{pages[index].items.map(item=><PodcastCard key={item.id} item={item} fa={fa}/>)}</div>}
   {state==='loading'&&<p className="latest-podcasts__state" role="status">{fa?'در حال دریافت پادکست‌ها…':'Loading podcasts…'}</p>}
   {state==='ready'&&!pages[index]?.items.length&&<p className="latest-podcasts__state">{fa?'هنوز پادکستی منتشر نشده است.':'No podcasts have been published yet.'}</p>}
   {pages[index]&&<CursorPagination index={index} hasNext={!!pages[index].nextCursor} busy={state!=='ready'} onPrevious={()=>setIndex(i=>i-1)} onNext={next} label={fa?'صفحه‌بندی پادکست‌ها':'Podcast pagination'} className="all-podcasts__pagination"/>}
