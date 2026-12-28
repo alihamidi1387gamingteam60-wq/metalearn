@@ -16,7 +16,8 @@ export async function listLatestPublicPodcasts(pool:Pool) {
 }
 
 /** Public, bounded keyset pages; numbering is computed over all published episodes. */
-export async function listPublicPodcastPage(pool:Pool,cursor:string|null) {
+export async function listPublicPodcastPage(pool:Pool,cursor:string|null,search='') {
+ const pattern=`%${search.replace(/[!%_]/g,char=>`!${char}`)}%`;
  let createdAt:Date|string|null=null;
  if(cursor){
   const [found]=await pool.execute<RowDataPacket[]>(`SELECT p.created_at AS createdAt FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.id=?`,[cursor]);
@@ -29,8 +30,8 @@ export async function listPublicPodcastPage(pool:Pool,cursor:string|null) {
   FROM podcast_publications pub
   JOIN podcast_revisions r ON r.id=pub.revision_id AND r.podcast_id=pub.podcast_id
   JOIN podcasts p ON p.id=pub.podcast_id JOIN users u ON u.id=p.author_id
- ) ranked WHERE (? IS NULL OR ranked.createdAt<? OR (ranked.createdAt=? AND ranked.id<?))
- ORDER BY ranked.createdAt DESC,ranked.id DESC LIMIT 13`,[createdAt,createdAt,createdAt,cursor]);
+ ) ranked WHERE ranked.title LIKE ? ESCAPE '!' AND (? IS NULL OR ranked.createdAt<? OR (ranked.createdAt=? AND ranked.id<?))
+ ORDER BY ranked.createdAt DESC,ranked.id DESC LIMIT 13`,[pattern,createdAt,createdAt,createdAt,cursor]);
  const items=rows.slice(0,12).map(({id,title,description,authorName,episodeNumber})=>{const chars=Array.from(description??'');return {id,title,description:chars.length>240?chars.slice(0,240).join('')+'…':chars.join(''),authorName,episodeNumber:Number(episodeNumber)}});
  return {items,nextCursor:rows.length>12?items[items.length-1].id:null};
 }

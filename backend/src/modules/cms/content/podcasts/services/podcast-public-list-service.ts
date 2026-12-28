@@ -3,6 +3,6 @@ import {listLatestPublicPodcasts,listPublicPodcastPage,findPublicPodcast,findPub
 
 /** Public listing never falls back to draft or working revisions. */
 export function createPodcastPublicListService(pool:Pool) {
- return {stats:()=>publicPodcastStats(pool),latest:()=>listLatestPublicPodcasts(pool),page:(cursor:string|null)=>listPublicPodcastPage(pool,cursor),detail:(id:string)=>findPublicPodcast(pool,id),neighbors:(id:string)=>findPublicPodcastNeighbors(pool,id)};
+ return {stats:()=>publicPodcastStats(pool),latest:()=>listLatestPublicPodcasts(pool),page:(cursor:string|null,search:string)=>listPublicPodcastPage(pool,cursor,search),detail:(id:string)=>findPublicPodcast(pool,id),neighbors:(id:string)=>findPublicPodcastNeighbors(pool,id)};
 }
 export type PodcastPublicListService=ReturnType<typeof createPodcastPublicListService>;
