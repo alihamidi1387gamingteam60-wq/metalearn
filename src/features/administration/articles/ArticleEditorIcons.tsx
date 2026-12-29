@@ -1,7 +1,8 @@
 import type {ReactNode} from 'react';
 
-type Name='bold'|'italic'|'underline'|'strike'|'h2'|'h3'|'bullet'|'ordered'|'tasks'|'quote'|'code'|'table'|'right'|'center'|'left'|'undo'|'redo'|'image'|'row-add'|'col-add'|'row-delete'|'col-delete'|'table-delete';
+type Name='paragraph'|'bold'|'italic'|'underline'|'strike'|'h2'|'h3'|'bullet'|'ordered'|'tasks'|'quote'|'code'|'table'|'right'|'center'|'left'|'undo'|'redo'|'image'|'row-add'|'col-add'|'row-delete'|'col-delete'|'table-delete';
 const paths:Record<Name,ReactNode>={
+ paragraph:<path d="M14 20V4h-3a4 4 0 0 0 0 8h3M18 4v16M14 4h6"/>,
  bold:<path d="M7 4h5a4 4 0 0 1 0 8H7zm0 8h6a4 4 0 0 1 0 8H7z"/>,
  italic:<><path d="M10 4h9M5 20h9M15 4 9 20"/></>,underline:<><path d="M6 4v7a6 6 0 0 0 12 0V4M5 21h14"/></>,
  strike:<><path d="M4 12h16M17 6c-1.1-1.4-2.8-2-5-2-3 0-5 1.5-5 3.6 0 1.8 1.6 2.7 5 3.4m4.8 4.2c0 2.1-1.8 4-5.2 4-2.3 0-4.3-.8-5.5-2.1"/></>,

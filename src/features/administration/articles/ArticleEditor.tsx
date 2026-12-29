@@ -14,7 +14,7 @@ export default function ArticleEditor() {
  const input=useRef<HTMLInputElement>(null),urls=useRef<string[]>([]),totalBytes=useRef(0);
  const [imageError,setImageError]=useState('');
  useEffect(()=>{const imageUrls=urls.current;return()=>{for(const url of imageUrls)URL.revokeObjectURL(url);imageUrls.length=0}},[]);
- const editor=useEditor({extensions:articleEditorExtensions,immediatelyRender:false,shouldRerenderOnTransaction:false,editorProps:{attributes:{dir:'rtl',class:'article-editor__content','aria-label':fa?'متن مقاله':'Article body',role:'textbox','aria-multiline':'true'}},content:{type:'doc',content:[{type:'paragraph'}]}});
+ const editor=useEditor({extensions:articleEditorExtensions,immediatelyRender:false,shouldRerenderOnTransaction:false,editorProps:{attributes:{dir:'rtl',class:'article-editor__content','aria-label':fa?'متن مقاله':'Article body',role:'textbox','aria-multiline':'true'}},content:{type:'doc',content:[{type:'heading',attrs:{level:1}}]}});
  function selectImage(event:ChangeEvent<HTMLInputElement>) {
   const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file||!editor)return;
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setImageError(fa?'فقط تصویر JPG، PNG یا WebP انتخاب کن.':'Choose a JPG, PNG or WebP image.');return}
