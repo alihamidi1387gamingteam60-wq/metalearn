@@ -1,3 +1,5 @@
+import {createArticleLookupRoutes} from './modules/cms/content/articles/routes/article-lookup-routes.js';
+import type {ArticleLookupService} from './modules/cms/content/articles/services/article-lookup-service.js';
 import {createPublicPodcastCommentRoutes,createAdminPodcastCommentRoutes} from './modules/comments/routes/podcast-comment-routes.js';
 import {createNotificationRoutes} from './modules/notifications/routes/notification-routes.js';
 import type {NotificationService} from './modules/notifications/services/notification-service.js';
@@ -49,7 +51,7 @@ import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 import {createErrorLogger,requestDiagnostics,type LogSink} from './observability/error-logger.js';
 
-export function createApp(origins: readonly string[], options: { commentRateKey?: Buffer; logSink?: LogSink; notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
+export function createApp(origins: readonly string[], options: { articleLookup?: ArticleLookupService; commentRateKey?: Buffer; logSink?: LogSink; notifications?: NotificationService; podcastOwner?: PodcastOwnerService; podcastPublicMediaPool?: Pool; podcastUpload?: PodcastUploadService; podcastList?: PodcastListService; administrationUsers?: AdministrationUsers; adminWalletHistory?: Pick<DemoWallet, 'read'>; demoWallet?: DemoWallet; sessionMetadata?: SessionMetadataWriter; passwordChange?: PasswordChange; sessionManagement?: SessionManagement; avatarPhotos?: AvatarPhotos; profileWriter?: ProfileWriter; accessManagement?: AccessManagement; authorization?: Authorization; pendingContacts?: PendingContactService; accessTokens?: AccessTokens; registrationDiagnostic?: RegistrationDiagnostic; secureCookies?: boolean; passwordAuth?: PasswordAuth; registration?: RegistrationService; emailVerification?: EmailVerification; recovery?: RecoveryService; google?: { service: GoogleService; frontendOrigin: string; diagnostic?: (stage: GoogleDiagnostic) => void } } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => { res.setHeader('X-Request-Id', randomUUID()); next(); });
@@ -65,13 +67,14 @@ export function createApp(origins: readonly string[], options: { commentRateKey?
     app.use('/api/v1/access', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/access', createAccessRoutes(options.authorization, options.accessManagement));
   }
-  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
-  if ((options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers || (options.podcastPublicMediaPool && options.commentRateKey)) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
+  if ((options.articleLookup || options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers) && !options.authorization) throw new Error('Authorization service is required.');
+  if ((options.articleLookup || options.podcastOwner || options.podcastList || options.podcastUpload || options.administrationUsers || (options.podcastPublicMediaPool && options.commentRateKey)) && options.authorization) app.use('/api/v1/admin', createCsrfRouter(origins, options.secureCookies ?? false));
   if (options.notifications && !options.authorization) throw new Error('Authorization service is required.');
   if (options.notifications && options.authorization) {
     app.use('/api/v1/notifications', createCsrfRouter(origins, options.secureCookies ?? false));
     app.use('/api/v1/notifications', createNotificationRoutes(options.authorization, options.notifications));
   }
+  if (options.articleLookup && options.authorization) app.use('/api/v1/admin/articles', createArticleLookupRoutes(options.authorization, options.articleLookup));
   if (options.podcastOwner && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastOwnerRoutes(options.authorization, options.podcastOwner));
   if (options.podcastUpload && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastUploadRoutes(options.authorization, options.podcastUpload));
   if (options.podcastList && options.authorization) app.use('/api/v1/admin/podcasts', createPodcastListRoutes(options.authorization, options.podcastList));

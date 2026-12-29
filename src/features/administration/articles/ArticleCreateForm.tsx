@@ -3,7 +3,8 @@
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import dynamic from 'next/dynamic';
-import {useBackdropDismiss} from '@/hooks/use-backdrop-dismiss';
+import {adminGet} from '../admin-api';
+import {RelatedArticlePicker,type RelatedArticle} from './RelatedArticlePicker';
 import '../podcasts/podcasts.css';
 import './article-create.css';
 
@@ -11,7 +12,7 @@ const ArticleEditor=dynamic(()=>import('./ArticleEditor'),{ssr:false,loading:()=
 
 const COVER_LIMIT=10*1024*1024;
 const TITLE_LIMIT=200, DESCRIPTION_LIMIT=2000, TAG_LIMIT=30, TAG_LENGTH=80, SLUG_LIMIT=200;
-const SLUG_PATTERN=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_PATTERN=/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
 
 /** UI prototype: the server must later enforce all limits, image decoding and slug uniqueness. */
 export function ArticleCreateForm() {
@@ -19,7 +20,9 @@ export function ArticleCreateForm() {
   const [cover,setCover]=useState<File|null>(null),[coverError,setCoverError]=useState(''),[preview,setPreview]=useState<string|null>(null);
   const [title,setTitle]=useState(''),[description,setDescription]=useState(''),[slug,setSlug]=useState('');
   const [tagInput,setTagInput]=useState(''),[tags,setTags]=useState<string[]>([]),[tagError,setTagError]=useState('');
-  const [pickerOpen,setPickerOpen]=useState(false);
+  const [pickerOpen,setPickerOpen]=useState(false),[related,setRelated]=useState<RelatedArticle[]>([]);
+  const [slugResult,setSlugResult]=useState<{slug:string;status:'available'|'taken'|'error'}|null>(null);
+  useEffect(()=>{if(!SLUG_PATTERN.test(slug)||slug.length>SLUG_LIMIT)return;let active=true;const timer=window.setTimeout(()=>{void adminGet<{available:boolean}>(`articles/slug-availability?slug=${encodeURIComponent(slug)}`).then(data=>{if(active)setSlugResult({slug,status:typeof data.available!=='boolean'?'error':data.available?'available':'taken'})}).catch(()=>{if(active)setSlugResult({slug,status:'error'})})},500);return()=>{active=false;window.clearTimeout(timer)}},[slug]);
   const previewRef=useRef<string|null>(null);
   useEffect(()=>()=>{if(previewRef.current)URL.revokeObjectURL(previewRef.current)},[]);
   function clearPreview(){if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=null;setPreview(null)}
@@ -64,26 +67,13 @@ export function ArticleCreateForm() {
       <label className="podcast-field"><span>{fa?'اسلاگ':'Slug'}</span><input type="text" dir="ltr" autoCapitalize="none" spellCheck={false} maxLength={SLUG_LIMIT} value={slug} onChange={event=>setSlug(event.target.value)} placeholder="my-article-title" aria-invalid={invalidSlug} aria-describedby="article-slug-hint article-slug-status"/>
         <small id="article-slug-hint" className="podcast-upload-hint">{fa?'حروف کوچک انگلیسی، عدد و خط تیرهٔ تکی بین کلمات؛ حداکثر ۲۰۰ نویسه.':'Lowercase English letters, digits and single hyphens between words; maximum 200 characters.'}</small></label>
       {invalidSlug&&<p className="podcast-input-error" role="alert">{fa?'فرمت اسلاگ معتبر نیست؛ ابتدا و انتها نباید خط تیره باشد.':'Invalid slug: hyphens cannot be repeated or appear at either end.'}</p>}
-      <p id="article-slug-status" className="podcast-upload-hint">{fa?'یکتایی اسلاگ هنوز بررسی نمی‌شود؛ اتصال به سرور در مرحله بعد انجام می‌شود.':'Slug availability is not checked yet; server integration comes later.'}</p>
+      <p id="article-slug-status" className="podcast-upload-hint" role="status">{!slug||invalidSlug?'':slugResult?.slug!==slug?(fa?'در حال بررسی اسلاگ…':'Checking slug…'):slugResult.status==='available'?(fa?'این اسلاگ در حال حاضر آزاد است؛ هنگام ذخیره دوباره بررسی خواهد شد.':'This slug is currently available; it must be checked again when saving.'):slugResult.status==='taken'?(fa?'این اسلاگ قبلاً استفاده شده است.':'This slug is already in use.'):(fa?'بررسی اسلاگ ممکن نشد؛ اتصال و نشست را بررسی کن.':'Could not check the slug; check your connection and session.')}</p>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'مقاله‌های مرتبط':'Related articles'}</h3><p>{fa?'اختیاری؛ حداکثر چهار مقاله منتشرشده را انتخاب کن.':'Optional; select up to four published articles.'}</p></div>
-      <button type="button" className="podcast-related-trigger" onClick={()=>setPickerOpen(true)}><span>{fa?'انتخاب مقاله‌های مرتبط':'Choose related articles'}</span><strong>{fa?'۰ / ۴':'0 / 4'}</strong></button>
+      <button type="button" className="podcast-related-trigger" onClick={()=>setPickerOpen(true)}><span>{fa?'انتخاب مقاله‌های مرتبط':'Choose related articles'}</span><strong>{new Intl.NumberFormat(fa?'fa-IR':'en-US').format(related.length)} / {fa?'۴':'4'}</strong></button>
+      {related.length>0&&<div className="podcast-related-selected">{related.map(item=><span className="podcast-tag" key={item.id}><bdi>{item.title}</bdi><button type="button" aria-label={fa?`حذف ${item.title}`:`Remove ${item.title}`} onClick={()=>setRelated(old=>old.filter(entry=>entry.id!==item.id))}>×</button></span>)}</div>}
     </section>
     <ArticleEditor />
-    {pickerOpen&&<ArticleRelatedPicker onClose={()=>setPickerOpen(false)} />}
+    {pickerOpen&&<RelatedArticlePicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{setRelated(items);setPickerOpen(false)}} />}
   </form>;
-}
-
-/** The selection UI intentionally contains no fabricated articles or network requests. */
-function ArticleRelatedPicker({onClose}:{onClose:()=>void}) {
-  const {language}=useLocale(),fa=language==='fa'; const [search,setSearch]=useState('');const dialog=useRef<HTMLDialogElement>(null);
-  const dismiss=useBackdropDismiss<HTMLDialogElement>(onClose);
-  useEffect(()=>{const element=dialog.current;if(!element)return;element.showModal();return()=>{if(element.open)element.close()}},[]);
-  return <dialog ref={dialog} {...dismiss} className="podcast-picker" aria-labelledby="article-related-picker-title" onCancel={event=>{event.preventDefault();onClose()}}>
-    <div className="podcast-picker__head"><div><h2 id="article-related-picker-title">{fa?'انتخاب مقاله‌های مرتبط':'Choose related articles'}</h2><p>{fa?'فقط مقاله‌های منتشرشده قابل انتخاب‌اند.':'Only published articles can be selected.'}</p></div><button type="button" onClick={onClose} aria-label={fa?'بستن':'Close'}>×</button></div>
-    <div className="podcast-picker__count">{fa?'انتخاب‌شده: ۰ / ۴':'Selected: 0 / 4'}</div>
-    <div className="admin-content-search podcast-picker__search"><input type="search" maxLength={100} value={search} onChange={event=>setSearch(event.target.value)} aria-label={fa?'جست‌وجوی مقاله‌های مرتبط':'Search related articles'} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'}/></div>
-    <div className="podcast-picker__list podcast-picker__list--empty"><p className="podcast-picker__state" role="status">{fa?'فهرست و جست‌وجوی مقاله‌ها هنوز به سرور متصل نیست.':'Article listing and search are not connected yet.'}</p></div>
-    <div className="podcast-picker__footer"><button type="button" onClick={onClose}>{fa?'انصراف':'Cancel'}</button><button type="button" disabled>{fa?'ثبت انتخاب':'Save selection'}</button></div>
-  </dialog>;
 }

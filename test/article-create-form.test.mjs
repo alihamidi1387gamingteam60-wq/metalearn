@@ -13,7 +13,7 @@ test('article creation prototype previews locally and never claims availability 
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=> 'blob:cover';URL.revokeObjectURL=()=>revoked++;
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
  const {createRoot}=await import('react-dom/client');
- const mocks={'next/dynamic':{__esModule:true,default:()=>()=>null},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/hooks/use-backdrop-dismiss':{useBackdropDismiss:()=>({})},'../podcasts/podcasts.css':{},'./article-create.css':{}};
+ const mocks={'next/dynamic':{__esModule:true,default:()=>()=>null},'../admin-api':{adminGet:async()=>({available:true})},'./RelatedArticlePicker':{RelatedArticlePicker:({onCancel,onSave})=>React.createElement('div',{role:'dialog'},React.createElement('button',{type:'button',onClick:()=>onSave([{id:'a',title:'مقاله نمونه',authorName:'نویسنده'}])},'انتخاب'),React.createElement('button',{type:'button',onClick:onCancel},'انصراف'))},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/hooks/use-backdrop-dismiss':{useBackdropDismiss:()=>({})},'../podcasts/podcasts.css':{},'./article-create.css':{}};
  const code=ts.transpileModule(readFileSync('src/features/administration/articles/ArticleCreateForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};
  new Function('require','module','exports',code)(name=>name in mocks?mocks[name]:require(name),mod,mod.exports);
  const root=createRoot(document.getElementById('root'));
@@ -22,7 +22,7 @@ test('article creation prototype previews locally and never claims availability 
  const file=async entry=>act(async()=>{const el=document.querySelector('input[type=file]');Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}))});
  try {
   await act(async()=>root.render(React.createElement(mod.exports.ArticleCreateForm)));
-  assert.match(document.body.textContent,/ذخیره یا ارسال نمی‌شوند/);assert.match(document.body.textContent,/یکتایی اسلاگ هنوز بررسی نمی‌شود/);
+  assert.match(document.body.textContent,/ذخیره یا ارسال نمی‌شوند/);assert.ok(document.querySelector('#article-slug-status'));
   assert.equal(document.querySelector('input[type=file]').accept,'image/jpeg,image/png,image/webp');
   await file({name:'bad.gif',type:'image/gif',size:1});assert.match(document.body.textContent,/فقط تصویر JPG/);
   await file({name:'large.jpg',type:'image/jpeg',size:10*1024*1024+1});assert.match(document.body.textContent,/حداکثر ۱۰ مگابایت باشد/);
@@ -34,8 +34,7 @@ test('article creation prototype previews locally and never claims availability 
   await input(tag,'برنامه نویسی');await click([...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن'));assert.match(document.body.textContent,/قبلاً اضافه شده/);await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
   const slug=document.querySelector('input[placeholder="my-article-title"]');assert.equal(slug.maxLength,200);
   for(const invalid of ['Hello','hello--world','-hello','hello-','سلام','hello world']){await input(slug,invalid);assert.equal(slug.getAttribute('aria-invalid'),'true',invalid)}
-  await input(slug,'hello-world-2');assert.equal(slug.getAttribute('aria-invalid'),'false');assert.match(document.body.textContent,/یکتایی اسلاگ هنوز بررسی نمی‌شود/);
-  await click(document.querySelector('.podcast-related-trigger'));assert.ok(document.querySelector('dialog[open]'));assert.match(document.querySelector('dialog').textContent,/هنوز به سرور متصل نیست/);assert.ok([...document.querySelectorAll('dialog button')].find(e=>e.textContent==='ثبت انتخاب').disabled);
-  await click([...document.querySelectorAll('dialog button')].find(e=>e.textContent==='انصراف'));assert.equal(document.querySelector('dialog'),null);
+  await input(slug,'hello-world-2');assert.equal(slug.getAttribute('aria-invalid'),'false');await act(async()=>{await new Promise(resolve=>setTimeout(resolve,550))});assert.match(document.body.textContent,/در حال حاضر آزاد است/);
+  await click(document.querySelector('.podcast-related-trigger'));assert.ok(document.querySelector('[role=dialog]'));await click([...document.querySelectorAll('[role=dialog] button')].find(e=>e.textContent==='انتخاب'));assert.match(document.body.textContent,/مقاله نمونه/);await click(document.querySelector('.podcast-related-selected button'));assert.doesNotMatch(document.body.textContent,/مقاله نمونه/);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(originals))globalThis[key]=originals[key];URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
