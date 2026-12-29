@@ -9,6 +9,8 @@ test('article schema has compact distinct working and published revision referen
   const names = config.foreignKeys.map(key => key.getName());
   assert.ok(names.includes('articles_working_revision_fk'));
   assert.ok(names.includes('articles_published_revision_fk'));
+  const submitter = config.foreignKeys.find(key => key.getName()==='articles_submitted_by_users_id_fk');
+  assert.equal(submitter.onDelete, 'no action');
   assert.ok(config.checks.some(check => check.name === 'articles_distinct_revisions_check'));
   assert.ok(config.indexes.some(index => index.config.name === 'articles_slug_key_unique' && index.config.unique));
   const rev = getTableConfig(articleRevisions);
@@ -26,4 +28,6 @@ test('article migration only introduces article tables; existing comments stay d
   assert.doesNotMatch(sql, /ALTER TABLE `comments`/);
   assert.match(sql, /JSON_VALID\(`article_revisions`\.`content_json`\)/);
   assert.match(sql, /articles_distinct_revisions_check/);
+  assert.match(sql, /articles_submitted_by_users_id_fk` FOREIGN KEY \(`submitted_by`\) REFERENCES `users`\(`id`\) ON DELETE no action/);
+  assert.match(sql, /articles_working_pair_check/);
 });

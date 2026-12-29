@@ -12,7 +12,9 @@ export const articles = mysqlTable('articles', {
   workingRevisionId: id('working_revision_id'),
   workingStatus: mysqlEnum('working_status', ['draft', 'pending', 'changes_requested']),
   feedback: longtext('feedback'), reviewerId: id('reviewer_id').references(() => users.id),
-  submittedBy: id('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+  // RESTRICT avoids MariaDB rejecting SET NULL on a column used by a CHECK.
+  // Account-deletion services must explicitly clear non-owned submission references.
+  submittedBy: id('submitted_by').references(() => users.id, { onDelete: 'no action' }),
   submittedAt: datetime('submitted_at', { fsp: 3 }),
   publishedRevisionId: id('published_revision_id'), publishedBy: id('published_by').references(() => users.id),
   publishedAt: datetime('published_at', { fsp: 3 }),

@@ -73,7 +73,7 @@ ALTER TABLE `article_revisions` ADD CONSTRAINT `article_revisions_created_by_use
 ALTER TABLE `article_revisions` ADD CONSTRAINT `article_revisions_cover_fk` FOREIGN KEY (`cover_media_id`,`article_id`) REFERENCES `article_media`(`id`,`article_id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `articles` ADD CONSTRAINT `articles_author_id_users_id_fk` FOREIGN KEY (`author_id`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `articles` ADD CONSTRAINT `articles_reviewer_id_users_id_fk` FOREIGN KEY (`reviewer_id`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE `articles` ADD CONSTRAINT `articles_submitted_by_users_id_fk` FOREIGN KEY (`submitted_by`) REFERENCES `users`(`id`) ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `articles` ADD CONSTRAINT `articles_submitted_by_users_id_fk` FOREIGN KEY (`submitted_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `articles` ADD CONSTRAINT `articles_published_by_users_id_fk` FOREIGN KEY (`published_by`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `articles` ADD CONSTRAINT `articles_working_revision_fk` FOREIGN KEY (`working_revision_id`,`id`) REFERENCES `article_revisions`(`id`,`article_id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `articles` ADD CONSTRAINT `articles_published_revision_fk` FOREIGN KEY (`published_revision_id`,`id`) REFERENCES `article_revisions`(`id`,`article_id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint

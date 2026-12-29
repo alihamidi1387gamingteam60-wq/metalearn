@@ -83,6 +83,16 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[row]]=await pool.execute('SELECT published_revision_id,working_revision_id FROM articles WHERE id=?',[a]);
       assert.equal(row.published_revision_id,live); assert.equal(row.working_revision_id,draft);
       await assert.rejects(pool.execute('DELETE FROM article_media WHERE id=?',[media]));
+      // submitted_by is NO ACTION because MariaDB rejects SET NULL with the working-copy CHECK.
+      const submitter=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Submitter','active')",[submitter]);
+      await pool.execute('UPDATE articles SET submitted_by=? WHERE id=?',[submitter,a]);
+      await assert.rejects(pool.execute('DELETE FROM users WHERE id=?',[submitter]));
+      await pool.execute('UPDATE articles SET submitted_by=NULL WHERE id=?',[a]);
+      await pool.execute('DELETE FROM users WHERE id=?',[submitter]);
+      const [[submitFk]]=await pool.execute("SELECT DELETE_RULE AS action FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='articles_submitted_by_users_id_fk'");
+      assert.equal(submitFk.action,'NO ACTION');
+
     });
     await t.test('podcast schema separates publication from drafts and constrains related items', async () => {
       const author=randomUUID(),ids=Array.from({length:6},()=>randomUUID()),published=randomUUID(),draft=randomUUID(),otherRevision=randomUUID();

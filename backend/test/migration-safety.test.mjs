@@ -53,3 +53,17 @@ test('article diagnosis script is read-only and does not create a database', asy
   assert.match(source,/COUNT\(\*\)/);
   assert.match(source,/REFERENCED_TABLE_NAME/);
 });
+
+
+test('corrected article migration rejects different recorded history, including old migration hashes', async () => {
+  const {checkArticleMigrationHash}=await import('../dist/database/migration-safety.js');
+  const {createHash}=await import('node:crypto');
+  const sql='first\nsecond\n', hash=value=>createHash('sha256').update(value).digest('hex');
+  const db=rows=>({async query(query,params){assert.match(query,/SELECT `hash`/);assert.deepEqual(params,[123]);return [rows,[]]}});
+  await checkArticleMigrationHash(db([]),[],123,sql);
+  await checkArticleMigrationHash(db([]),['__drizzle_migrations'],123,sql);
+  await checkArticleMigrationHash(db([{hash:hash(sql)}]),['__drizzle_migrations'],123,sql);
+  await checkArticleMigrationHash(db([{hash:hash(sql.replace(/\n/g,'\r\n'))}]),['__drizzle_migrations'],123,sql);
+  await assert.rejects(checkArticleMigrationHash(db([{hash:'old'}]),['__drizzle_migrations'],123,sql),/0025 differs/);
+  await assert.rejects(checkArticleMigrationHash(db([{hash:hash(sql)},{hash:hash(sql)}]),['__drizzle_migrations'],123,sql),/0025 differs/);
+});

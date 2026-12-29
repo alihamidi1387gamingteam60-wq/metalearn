@@ -35,5 +35,10 @@ try {
     "SELECT TABLE_NAME AS source_table, CONSTRAINT_NAME AS constraint_name, REFERENCED_TABLE_NAME AS target_table FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA = ? AND REFERENCED_TABLE_NAME IN ('article_media','article_revision_media','article_revisions','articles') GROUP BY TABLE_NAME, CONSTRAINT_NAME, REFERENCED_TABLE_NAME ORDER BY TABLE_NAME, CONSTRAINT_NAME", [config.database]
   );
   console.log('\nForeign keys referencing article objects:', JSON.stringify(references));
+  const [triggers] = await connection.execute<RowDataPacket[]>(
+    "SELECT TRIGGER_NAME AS name, EVENT_OBJECT_TABLE AS article_table FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? AND EVENT_OBJECT_TABLE IN ('article_media','article_revision_media','article_revisions','articles') ORDER BY TRIGGER_NAME", [config.database]
+  );
+  console.log('Triggers on article objects:', JSON.stringify(triggers));
+
   console.log('\nRead-only diagnostic complete. Do not retry migration or remove tables until the original failure and this report have been reviewed.');
 } finally { await connection.end(); }

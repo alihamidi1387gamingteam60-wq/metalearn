@@ -37,3 +37,17 @@ export async function checkPartialArticleMigration(connection: Pick<Connection, 
   const recorded = rows.some(row => String(row.created_at) === String(migrationTimestamp));
   if (!recorded) throw new Error(`Migration blocked: article objects exist (${articleObjects.join(', ')}) but migration 0025 is not recorded. Run npm run db:diagnose-articles and inspect before retrying; no tables were changed.`);
 }
+
+/** 0025 was corrected before completion on the reported database. Refuse to silently
+ * treat a different applied 0025 as equivalent; CRLF/LF checkouts produce different hashes. */
+export async function checkArticleMigrationHash(connection: Pick<Connection, 'query'>, tableNames: readonly string[], migrationTimestamp: number, localSql: string): Promise<void> {
+  if (!tableNames.includes('__drizzle_migrations')) return;
+  const [rows] = await connection.query<RowDataPacket[]>('SELECT `hash` FROM `__drizzle_migrations` WHERE `created_at` = ?', [migrationTimestamp]);
+  if (rows.length === 0) return;
+  const { createHash } = await import('node:crypto');
+  const lf = localSql.replace(/\r\n/g, '\n');
+  const hashes = [lf, lf.replace(/\n/g, '\r\n')].map(value => createHash('sha256').update(value).digest('hex'));
+  if (rows.length !== 1 || !hashes.includes(String(rows[0]?.hash))) {
+    throw new Error('Migration blocked: recorded 0025 differs from the corrected local migration. Back up and review this database; do not edit migration history manually.');
+  }
+}

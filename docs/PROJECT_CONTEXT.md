@@ -44,3 +44,5 @@ Article management now has an Owner-only visual shell using the podcast panel's 
 Article migration 0025 reported an existing `article_media` table on retry; first failure and actual state are unknown. Do not rerun migrations, drop article tables or alter migration history until the read-only `npm run db:diagnose-articles` output and backup are reviewed. See DESIGN_NOTES.
 
 Original 0025 failure was MariaDB error 1901 for `submitted_by` in `articles_working_pair_check` combined with the `ON DELETE SET NULL` foreign key. The compatibility and partial-state recovery fix remains outstanding; do not retry the migration or manually change history pending a reviewed plan.
+
+0025 has now been corrected for MariaDB by changing submitter FK to NO ACTION while retaining the working-copy CHECK. Account deletion must explicitly clear non-owned submitter references in a future article service. The reported partial database still needs a backup, fresh diagnosis and controlled recovery; no database was changed here. Existing databases with a different recorded 0025 hash are blocked for separate review. See DESIGN_NOTES.
