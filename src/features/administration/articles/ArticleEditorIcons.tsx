@@ -14,7 +14,7 @@ const paths:Record<Name,ReactNode>={
  quote:<path d="M10 6H5v7h4c0 3-1 4.5-4 5m14-12h-5v7h4c0 3-1 4.5-4 5"/>,
  code:<><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></>,
  table:<><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></>,
- right:<path d="M4 5h16M8 9h12M4 13h16M8 17h12M4 21h16"/>,center:<path d="M4 5h16M7 9h10M4 13h16M7 17h10M4 21h16"/>,left:<path d="M4 5h16M4 9h12M4 13h16M4 17h12M4 21h16"/>,
+ right:<path d="M4 5h16M10 10h10M4 15h16M10 20h10"/>,center:<path d="M4 5h16M7 10h10M4 15h16M7 20h10"/>,left:<path d="M4 5h16M4 10h10M4 15h16M4 20h10"/>,
  undo:<path d="M9 7 5 11l4 4M5 11h9a5 5 0 0 1 5 5v2"/>,redo:<path d="m15 7 4 4-4 4m4-4h-9a5 5 0 0 0-5 5v2"/>,
  image:<><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 18 5-5 3 3 3-4 5 6"/></>,
  'row-add':<><path d="M3 6h18M3 11h18M3 16h10M16 17h6M19 14v6"/></>,

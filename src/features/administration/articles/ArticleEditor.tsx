@@ -25,7 +25,7 @@ export default function ArticleEditor() {
   urls.current.push(url);totalBytes.current+=file.size;setImageError('');
  }
  return <section className="podcast-form-section article-editor"><div className="podcast-form-heading"><h3>{fa?'متن مقاله':'Article body'}</h3><p>{fa?'این ادیتور آزمایشی است؛ متن و تصاویر ذخیره نمی‌شوند و با خروج از صفحه از دست می‌روند.':'This editor is experimental; text and images are not saved and will be lost when you leave.'}</p></div>
-  {editor?<><ArticleEditorToolbar editor={editor} fa={fa} onImage={()=>input.current?.click()}/><EditorContent editor={editor}/></>:<p role="status">{fa?'در حال آماده‌سازی ویرایشگر…':'Preparing editor…'}</p>}
+  {editor?<div className="article-editor__frame"><ArticleEditorToolbar editor={editor} fa={fa} onImage={()=>input.current?.click()}/><EditorContent editor={editor}/></div>:<p role="status">{fa?'در حال آماده‌سازی ویرایشگر…':'Preparing editor…'}</p>}
   <input ref={input} className="article-editor__file" type="file" accept="image/jpeg,image/png,image/webp" aria-label={fa?'انتخاب تصویر متن مقاله':'Choose article body image'} onChange={selectImage}/>
   <p className="podcast-input-error" role="alert">{imageError}</p>
   <p className="podcast-upload-hint">{fa?'تصاویر فقط در این مرورگر پیش‌نمایش می‌شوند و آپلود یا ذخیره نمی‌شوند.':'Images are local previews only; they are not uploaded or saved.'}</p>

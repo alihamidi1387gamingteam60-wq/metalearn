@@ -1,4 +1,6 @@
-.article-editor__toolbar { position:sticky; top:0; z-index:5; max-height:40dvh; overflow-y:auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px; border:1px solid var(--line); border-radius:12px 12px 0 0; padding:7px; background:color-mix(in srgb,var(--page-bg) 94%,var(--text)); }
+.article-editor__frame { min-width:0; border:1px solid var(--line); border-radius:12px; }
+.article-editor__frame:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+.article-editor__toolbar { position:sticky; top:0; z-index:5; max-height:40dvh; overflow-y:auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px; border:0; border-bottom:1px solid var(--line); border-radius:11px 11px 0 0; padding:7px; background:color-mix(in srgb,var(--page-bg) 94%,var(--text)); }
 .article-editor__tool-group { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:0 5px; border-inline-end:1px solid var(--line); }
 .article-editor__tool-group:last-child { border-inline-end:0; }
 .article-editor__toolbar button { display:grid; place-items:center; width:34px; height:34px; padding:7px; border:1px solid transparent; border-radius:7px; color:var(--text); background:transparent; cursor:pointer; }
@@ -16,8 +18,8 @@
 .article-editor__content img { display:block; width:100%; max-width:720px; height:auto; margin:1.5em auto; }
 .article-editor__heading { max-width:130px; border:1px solid var(--line); border-radius:7px; padding:6px; color:var(--text); background:var(--page-bg); font:inherit; font-size:12px; }
 .article-editor__heading:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.article-editor__content { min-height:300px; border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; padding:18px; line-height:1.9; overflow-wrap:anywhere; outline:none; text-align:start; }
-.article-editor__content:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.article-editor__content { min-height:300px; border:0; border-radius:0 0 11px 11px; padding:18px; line-height:1.9; overflow-wrap:anywhere; outline:none; text-align:start; }
+.article-editor__content:focus-visible { outline:none; }
 .article-editor__content .is-editor-empty:first-child::before { color:var(--muted); content:attr(data-placeholder); float:right; height:0; pointer-events:none; }
 .article-editor__content ul,.article-editor__content ol { padding-inline-start:2em; list-style-position:outside; }
 .article-editor__content ul:not([data-type=taskList]) { list-style-type:disc; }
