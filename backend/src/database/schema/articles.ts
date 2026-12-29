@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { char, check, datetime, foreignKey, index, int, longtext, mysqlEnum, mysqlTable, primaryKey, uniqueIndex, varbinary, varchar, type AnyMySqlColumn } from 'drizzle-orm/mysql-core';
+import { char, check, datetime, foreignKey, index, int, longtext, mysqlEnum, mysqlTable, primaryKey, tinyint, uniqueIndex, varbinary, varchar, type AnyMySqlColumn } from 'drizzle-orm/mysql-core';
 import { users } from './auth.js';
 
 const id = (name: string) => char(name, { length: 36 });
@@ -71,4 +71,18 @@ export const articleRevisionMedia = mysqlTable('article_revision_media', {
   foreignKey({ name: 'article_revision_media_revision_fk', columns: [t.revisionId, t.articleId], foreignColumns: [articleRevisions.id, articleRevisions.articleId] }),
   foreignKey({ name: 'article_revision_media_media_fk', columns: [t.mediaId, t.articleId], foreignColumns: [articleMedia.id, articleMedia.articleId] }),
   index('article_revision_media_media_idx').on(t.mediaId, t.articleId)
+]);
+
+/** Ordered related-article slots belong to a revision, like podcast recommendations. */
+export const articleRelated = mysqlTable('article_related', {
+  revisionId: id('revision_id').notNull(), articleId: id('article_id').notNull(),
+  position: tinyint('position', { unsigned: true }).notNull(),
+  relatedArticleId: id('related_article_id').notNull().references(() => articles.id)
+}, t => [
+  primaryKey({ columns: [t.revisionId, t.position] }),
+  foreignKey({ name: 'article_related_revision_fk', columns: [t.revisionId, t.articleId], foreignColumns: [articleRevisions.id, articleRevisions.articleId] }),
+  uniqueIndex('article_related_distinct_idx').on(t.revisionId, t.relatedArticleId),
+  index('article_related_target_idx').on(t.relatedArticleId),
+  check('article_related_position_check', sql`${t.position} BETWEEN 1 AND 4`),
+  check('article_related_not_self_check', sql`${t.articleId} <> ${t.relatedArticleId}`)
 ]);

@@ -183,6 +183,13 @@
       "when": 1798546937592,
       "tag": "0025_gifted_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1798548777796,
+      "tag": "0026_chubby_power_pack",
+      "breakpoints": true
     }
   ]
 }

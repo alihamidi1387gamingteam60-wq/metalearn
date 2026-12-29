@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { getTableConfig } from 'drizzle-orm/mysql-core';
-import { articles, articleRevisions, articleMedia, articleRevisionMedia } from '../dist/database/schema/articles.js';
+import { articles, articleRevisions, articleMedia, articleRevisionMedia, articleRelated } from '../dist/database/schema/articles.js';
 
 test('article schema has compact distinct working and published revision references', () => {
   const config = getTableConfig(articles);
@@ -30,4 +30,18 @@ test('article migration only introduces article tables; existing comments stay d
   assert.match(sql, /articles_distinct_revisions_check/);
   assert.match(sql, /articles_submitted_by_users_id_fk` FOREIGN KEY \(`submitted_by`\) REFERENCES `users`\(`id`\) ON DELETE no action/);
   assert.match(sql, /articles_working_pair_check/);
+});
+
+test('related articles are ordered and constrained per article revision', async () => {
+  const config = getTableConfig(articleRelated);
+  assert.deepEqual(config.primaryKeys[0].columns.map(column => column.name), ['revision_id', 'position']);
+  assert.ok(config.foreignKeys.some(key => key.getName() === 'article_related_revision_fk'));
+  assert.ok(config.foreignKeys.some(key => key.getName() === 'article_related_related_article_id_articles_id_fk'));
+  assert.ok(config.indexes.some(index => index.config.name === 'article_related_distinct_idx' && index.config.unique));
+  assert.ok(config.checks.some(check => check.name === 'article_related_not_self_check'));
+  assert.ok(config.checks.some(check => check.name === 'article_related_position_check'));
+  const sql = await readFile(new URL('../drizzle/0026_chubby_power_pack.sql', import.meta.url), 'utf8');
+  assert.match(sql, /BETWEEN 1 AND 4/);
+  assert.match(sql, /FOREIGN KEY \(`revision_id`,`article_id`\) REFERENCES `article_revisions`\(`id`,`article_id`\)/);
+  assert.doesNotMatch(sql, /DROP TABLE|ALTER TABLE `articles`/i);
 });

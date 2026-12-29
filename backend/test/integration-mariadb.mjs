@@ -83,6 +83,15 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       const [[row]]=await pool.execute('SELECT published_revision_id,working_revision_id FROM articles WHERE id=?',[a]);
       assert.equal(row.published_revision_id,live); assert.equal(row.working_revision_id,draft);
       await assert.rejects(pool.execute('DELETE FROM article_media WHERE id=?',[media]));
+      await pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[live,a,1,b]);
+      await pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[draft,a,1,b]);
+      await assert.rejects(pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[live,a,2,b]));
+      await assert.rejects(pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[live,a,2,a]));
+      const thirdArticle = randomUUID();
+      await pool.execute('INSERT INTO articles (id,author_id) VALUES (?,?)', [thirdArticle,author]);
+      await assert.rejects(pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[live,a,5,thirdArticle]));
+      await assert.rejects(pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[foreign,a,2,b]));
+      await assert.rejects(pool.execute('INSERT INTO article_related (revision_id,article_id,position,related_article_id) VALUES (?,?,?,?)',[live,a,2,randomUUID()]));
       // submitted_by is NO ACTION because MariaDB rejects SET NULL with the working-copy CHECK.
       const submitter=randomUUID();
       await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Submitter','active')",[submitter]);
