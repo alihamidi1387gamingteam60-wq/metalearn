@@ -28,6 +28,7 @@
 .public-podcast__avatar .ui-icon { width:40px; height:40px; }
 .public-podcast__recorder h2 { margin:0; font-size:15px; line-height:1.8; overflow-wrap:anywhere; }
 .public-podcast .public-podcast__profile { max-width:100%; margin-top:2px; padding:8px 14px; border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line)); border-radius:10px; color:var(--muted); background:color-mix(in srgb,var(--accent) 7%,var(--podcast-panel-bg)); font:inherit; font-size:13px; cursor:not-allowed; }
+.public-podcast__share { display:flex; flex-direction:column; justify-content:center; }
 .public-podcast__share h2 { display:flex; align-items:center; justify-content:center; gap:8px; margin:0 0 16px; font-size:14px; }
 .public-podcast__share h2 .ui-icon { font-size:19px; color:var(--accent); }
 .public-podcast__socials { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; }

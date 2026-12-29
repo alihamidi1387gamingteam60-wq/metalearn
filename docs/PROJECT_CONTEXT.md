@@ -42,3 +42,5 @@ Offline Drizzle migration `0025_gifted_the_liberteens` introduces article identi
 Article management now has an Owner-only visual shell using the podcast panel's shared components. Lists and search are deliberately disconnected; article access policy, APIs, creation, details and real review are future work. The podcast review dialog presentation is shared without granting article operations.
 
 Article migration 0025 reported an existing `article_media` table on retry; first failure and actual state are unknown. Do not rerun migrations, drop article tables or alter migration history until the read-only `npm run db:diagnose-articles` output and backup are reviewed. See DESIGN_NOTES.
+
+Original 0025 failure was MariaDB error 1901 for `submitted_by` in `articles_working_pair_check` combined with the `ON DELETE SET NULL` foreign key. The compatibility and partial-state recovery fix remains outstanding; do not retry the migration or manually change history pending a reviewed plan.
