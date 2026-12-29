@@ -19,7 +19,7 @@ export type PodcastEditInitial={id:string;revisionId:string;title:string;descrip
 export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubmitted:()=>void;edit?:PodcastEditInitial}) {
   const {language}=useLocale(),fa=language==='fa';const router=useRouter();
   const [fileRevision,setFileRevision]=useState(0);
-  const progressRef=useRef<HTMLDivElement>(null),audioInput=useRef<HTMLInputElement>(null),uploadLock=useRef(false);
+  const progressRef=useRef<HTMLDivElement>(null),audioInput=useRef<HTMLInputElement>(null),coverInput=useRef<HTMLInputElement>(null),uploadLock=useRef(false);
   const [outcome,setOutcome]=useState<'idle'|'success'|'error'>('idle');
   const [committed,setCommitted]=useState(false);
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[progress,setProgress]=useState<number|null>(null),[uploaded,setUploaded]=useState(false),[submitError,setSubmitError]=useState('');
@@ -53,6 +53,15 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
       event.target.value='';return;
     }
     setFile(file);if(kind==='audio'){const controller=new AbortController(),sequence=stageSequence.current;stageController.current=controller;setStaging(true);setProgress(0);setUploaded(false);void stagePodcastAudio(file,controller.signal,value=>{if(sequence===stageSequence.current)setProgress(value)},()=>{if(sequence===stageSequence.current)setUploaded(true)}).then(id=>{if(sequence!==stageSequence.current){void discardPodcastAudio(id);return}stagedRef.current=id;setStaged(id);setOutcome('success')}).catch((error:unknown)=>{if(sequence===stageSequence.current){if(audioInput.current)audioInput.current.value='';const code=error instanceof Error?error.message:'';setAudioError(code==='INVALID_AUDIO'?(fa?'فرمت یا محتوای فایل صوتی قابل پشتیبانی نیست، فایل خراب است یا برسی آن ممکن نشد. یک فایل MP3 یا M4A معتبر انتخاب کن؛ تغییر پسوند به‌تنهایی کافی نیست.':'The audio format or content is unsupported, corrupt, or could not be checked. Choose a valid MP3 or M4A; renaming the extension is not enough.'):code==='AUDIO_TOO_LARGE'?(fa?'حجم فایل صوتی نباید بیشتر از ۱۰۰ مگابایت باشد.':'Audio must not exceed 100 MiB.'):code==='ACCESS_DENIED'?(fa?'اجازه آپلود نداری یا نشستت منقضی شده است.':'You do not have upload access or your session has expired.'):code==='RATE_LIMITED'?(fa?'تعداد درخواست‌های آپلود زیاد است؛ بعداً دوباره تلاش کن.':'Too many upload attempts; try again later.'):code==='BUSY'?(fa?'ظرفیت آپلود موقتاً پر است؛ کمی بعد دوباره تلاش کن و فایل را انتخاب کن.':'Upload capacity is temporarily full; try again later and select the file again.'):(fa?'آپلود صوت انجام نشد؛ اتصال را برسی کن و دوباره فایل را انتخاب کن.':'Audio upload failed; check your connection and select the file again.'));setOutcome('error')}}).finally(()=>{if(sequence===stageSequence.current)setStaging(false)})}if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
+  }
+  function removeSelectedAudio() {
+    ++stageSequence.current;stageController.current?.abort();stageController.current=null;
+    if(stagedRef.current)void discardPodcastAudio(stagedRef.current);
+    stagedRef.current=null;setStaged(null);setStaging(false);setAudio(null);setAudioError('');
+    setOutcome('idle');setProgress(null);setUploaded(false);if(audioInput.current)audioInput.current.value='';
+  }
+  function removeSelectedCover() {
+    setCover(null);setCoverError('');clearCoverPreview();if(coverInput.current)coverInput.current.value='';
   }
   function addTag() {
     const tag=normalizeTag(tagInput);
@@ -90,7 +99,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
         <div className="podcast-upload-box__heading"><span className="podcast-upload-icon" aria-hidden="true">♫</span><div><h3 id="podcast-audio-label">{fa?'فایل صوتی':'Audio file'}</h3><p>{edit?(fa?'برای حفظ صوت فعلی، فایل جدید انتخاب نکن.':'Leave empty to keep the current audio.'):(fa?'فایل اصلی پادکست را انتخاب کن.':'Choose the podcast audio file.')}</p></div></div>
         <label className="podcast-file-picker"><input ref={audioInput} key={`audio-${fileRevision}`} type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4" onChange={event=>selectFile(event,'audio')} aria-describedby="podcast-audio-hint podcast-audio-error" /><span>{audio?(fa?'تغییر فایل صوتی':'Change audio file'):(fa?'انتخاب فایل صوتی':'Choose audio file')}</span></label>
         <p id="podcast-audio-hint" className="podcast-upload-hint">MP3, M4A · {fa?'حداکثر ۱۰۰ مگابایت':'Maximum 100 MiB'}</p>
-        {audio&&<p className="podcast-file-name" dir="auto">{audio.name} <small>· {sizeText(audio.size,fa)}</small></p>}
+        {audio&&<p className="podcast-file-name" dir="auto"><bdi>{audio.name}</bdi> <small>· {sizeText(audio.size,fa)}</small> <button type="button" className="podcast-file-remove" onClick={removeSelectedAudio}>{fa?'حذف فایل صوتی':'Remove audio file'}</button></p>}
         <p id="podcast-audio-error" className="podcast-input-error" role="alert">{audioError}</p>
         <div ref={progressRef} className="podcast-progress"><div><span>{uploaded&&staging?(fa?'ارسال کامل شد؛ در حال پردازش سرور':'Upload complete; processing on server'):(fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress')}</span><strong>{staging?(progress===null?(fa?'در حال آماده‌سازی یا ارسال…':'Preparing or uploading…'):`${progress}%`):outcome==='success'?(fa?'ارسال موفق':'Sent successfully'):outcome==='error'?(fa?'ارسال ناموفق یا نامشخص':'Failed or uncertain'):(fa?'هنوز شروع نشده':'Not started')}</strong></div><progress max={100} value={staging?(progress??undefined):outcome==='success'?100:outcome==='error'?(progress??0):0} aria-label={fa?'پیشرفت ارسال فایل صوتی':'Audio upload progress'} /></div>
       </section>
@@ -99,9 +108,9 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
           // Blob URLs are local previews, not optimizable network images.
           // eslint-disable-next-line @next/next/no-img-element
           <img src={coverPreview??`/api/v1/podcasts/${encodeURIComponent(edit!.id)}/cover`} alt="" />:'▧'}</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{edit?(fa?'برای حفظ کاور فعلی، تصویر جدید انتخاب نکن.':'Leave empty to keep the current cover.'):(fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.')}</p></div></div>
-        <label className="podcast-file-picker"><input key={`cover-${fileRevision}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>selectFile(event,'cover')} aria-describedby="podcast-cover-hint podcast-cover-error" /><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
+        <label className="podcast-file-picker"><input ref={coverInput} key={`cover-${fileRevision}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>selectFile(event,'cover')} aria-describedby="podcast-cover-hint podcast-cover-error" /><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
         <p id="podcast-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت':'Maximum 10 MiB'}</p>
-        {cover&&<p className="podcast-file-name" dir="auto">{cover.name} <small>· {sizeText(cover.size,fa)}</small></p>}
+        {cover&&<p className="podcast-file-name" dir="auto"><bdi>{cover.name}</bdi> <small>· {sizeText(cover.size,fa)}</small> <button type="button" className="podcast-file-remove" onClick={removeSelectedCover}>{fa?'حذف تصویر کاور':'Remove cover image'}</button></p>}
         <p id="podcast-cover-error" className="podcast-input-error" role="alert">{coverError}</p>
       </section>
     </div>
