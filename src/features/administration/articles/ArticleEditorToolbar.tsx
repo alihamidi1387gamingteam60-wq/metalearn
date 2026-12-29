@@ -10,6 +10,7 @@ export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boole
  const selected=useEditorState({editor,selector:({editor:e})=>({
   bold:e.isActive('bold'),italic:e.isActive('italic'),strike:e.isActive('strike'),underline:e.isActive('underline'),
   heading:([1,2,3,4,5,6] as const).find(level=>e.isActive('heading',{level}))||0,bullet:e.isActive('bulletList'),ordered:e.isActive('orderedList'),tasks:e.isActive('taskList'),quote:e.isActive('blockquote'),code:e.isActive('codeBlock'),table:e.isActive('table'),
+  alignLeft:e.isActive({textAlign:'left'}),alignCenter:e.isActive({textAlign:'center'}),alignRight:e.isActive({textAlign:'right'})||(!e.isActive({textAlign:'left'})&&!e.isActive({textAlign:'center'})&&!e.isActive({textAlign:'justify'})),
   color:String(e.getAttributes('textStyle').color||''),highlight:String(e.getAttributes('highlight').color||''),
   image:e.isActive('image'),imageSrc:String(e.getAttributes('image').src||''),imageAlt:String(e.getAttributes('image').alt||''),
   language:String(e.getAttributes('codeBlock').language||'plaintext'),undo:e.can().chain().focus().undo().run(),redo:e.can().chain().focus().redo().run()
@@ -24,9 +25,9 @@ export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boole
    {icon:'underline',fa:'زیرخط',en:'Underline',pressed:selected.underline,run:()=>editor.chain().focus().toggleUnderline().run()},
    {icon:'strike',fa:'خط‌خورده',en:'Strike',pressed:selected.strike,run:()=>editor.chain().focus().toggleStrike().run()}
   ],[
-   {icon:'right',fa:'راست‌چین',en:'Align right',run:()=>editor.chain().focus().setTextAlign('right').run()},
-   {icon:'center',fa:'وسط‌چین',en:'Align center',run:()=>editor.chain().focus().setTextAlign('center').run()},
-   {icon:'left',fa:'چپ‌چین',en:'Align left',run:()=>editor.chain().focus().setTextAlign('left').run()}
+   {icon:'left',fa:'چپ‌چین',en:'Align left',pressed:selected.alignLeft,run:()=>editor.chain().focus().setTextAlign('left').run()},
+   {icon:'center',fa:'وسط‌چین',en:'Align center',pressed:selected.alignCenter,run:()=>editor.chain().focus().setTextAlign('center').run()},
+   {icon:'right',fa:'راست‌چین',en:'Align right',pressed:selected.alignRight,run:()=>editor.chain().focus().setTextAlign('right').run()}
   ],[
    {icon:'bullet',fa:'فهرست',en:'Bullet list',pressed:selected.bullet,run:()=>editor.chain().focus().toggleBulletList().run()},
    {icon:'ordered',fa:'شماره‌دار',en:'Numbered list',pressed:selected.ordered,run:()=>editor.chain().focus().toggleOrderedList().run()},

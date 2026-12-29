@@ -1,4 +1,4 @@
-.article-editor__toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; border:1px solid var(--line); border-radius:12px 12px 0 0; padding:7px; background:color-mix(in srgb,var(--page-bg) 94%,var(--text)); }
+.article-editor__toolbar { position:sticky; top:0; z-index:5; max-height:40dvh; overflow-y:auto; display:flex; flex-wrap:wrap; align-items:center; gap:4px; border:1px solid var(--line); border-radius:12px 12px 0 0; padding:7px; background:color-mix(in srgb,var(--page-bg) 94%,var(--text)); }
 .article-editor__tool-group { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:0 5px; border-inline-end:1px solid var(--line); }
 .article-editor__tool-group:last-child { border-inline-end:0; }
 .article-editor__toolbar button { display:grid; place-items:center; width:34px; height:34px; padding:7px; border:1px solid transparent; border-radius:7px; color:var(--text); background:transparent; cursor:pointer; }
@@ -53,3 +53,8 @@
 .article-editor__color select { max-width:104px; border:1px solid var(--line); border-radius:7px; padding:6px 2px; color:var(--text); background:var(--page-bg); font:inherit; font-size:11px; }
 .article-editor__color select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .article-editor__content mark { color:#111827; border-radius:2px; }
+
+/* Keep the editor toolbar attached to the viewport, not a non-scrolling clipping ancestor. */
+body:has(.article-create) { overflow-x:clip; }
+.admin-workspace .dashboard-main > .content-management:has(.article-create) { overflow:visible; }
+.article-editor__content { scroll-margin-top:180px; }
