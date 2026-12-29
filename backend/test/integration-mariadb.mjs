@@ -64,6 +64,26 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
     assert.equal(retired.length, 0, 'retired consent table must be absent after fresh migrations');
     const [pending] = await pool.query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'pending_contacts'", [database]);
     assert.equal(pending.length, 1, 'pending contacts table must exist after migrations');
+    await t.test('article schema isolates publication, draft, slug and media ownership', async () => {
+      const author=randomUUID(), a=randomUUID(), b=randomUUID(), live=randomUUID(), draft=randomUUID(), foreign=randomUUID(), media=randomUUID();
+      await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Article Author','active')",[author]);
+      await pool.execute('INSERT INTO articles (id,author_id) VALUES (?,?),(?,?)',[a,author,b,author]);
+      await pool.execute('INSERT INTO article_revisions (id,article_id,created_by) VALUES (?,?,?),(?,?,?),(?,?,?)',[live,a,author,draft,a,author,foreign,b,author]);
+      await pool.execute("UPDATE article_revisions SET title=?,content_json=?,tags_json=? WHERE id=?",['Title',JSON.stringify({type:'doc',content:[{type:'paragraph'}]}),JSON.stringify(['برنامه نویسی']),live]);
+      await assert.rejects(pool.execute("UPDATE article_revisions SET content_json='not json' WHERE id=?",[live]));
+      await pool.execute('INSERT INTO article_media (id,article_id,uploaded_by,storage_key,mime_type,byte_size,width,height) VALUES (?,?,?,?,?,?,?,?)',[media,a,author,randomUUID(),'image/png',50,20,20]);
+      await pool.execute('UPDATE article_revisions SET cover_media_id=? WHERE id=?',[media,live]);
+      await pool.execute('INSERT INTO article_revision_media (revision_id,article_id,media_id) VALUES (?,?,?)',[draft,a,media]);
+      await assert.rejects(pool.execute('INSERT INTO article_revision_media (revision_id,article_id,media_id) VALUES (?,?,?)',[foreign,b,media]));
+      await assert.rejects(pool.execute('UPDATE article_revisions SET cover_media_id=? WHERE id=?',[media,foreign]));
+      await pool.execute('UPDATE articles SET slug=?,slug_key=?,published_revision_id=?,published_at=CURRENT_TIMESTAMP(3),published_by=?,working_revision_id=?,working_status=? WHERE id=?',['test',Buffer.from('test'),live,author,draft,'draft',a]);
+      await assert.rejects(pool.execute('UPDATE articles SET slug=?,slug_key=? WHERE id=?',['test',Buffer.from('test'),b]));
+      await assert.rejects(pool.execute('UPDATE articles SET working_revision_id=? WHERE id=?',[foreign,a]));
+      await assert.rejects(pool.execute('UPDATE articles SET working_revision_id=? WHERE id=?',[live,a]));
+      const [[row]]=await pool.execute('SELECT published_revision_id,working_revision_id FROM articles WHERE id=?',[a]);
+      assert.equal(row.published_revision_id,live); assert.equal(row.working_revision_id,draft);
+      await assert.rejects(pool.execute('DELETE FROM article_media WHERE id=?',[media]));
+    });
     await t.test('podcast schema separates publication from drafts and constrains related items', async () => {
       const author=randomUUID(),ids=Array.from({length:6},()=>randomUUID()),published=randomUUID(),draft=randomUUID(),otherRevision=randomUUID();
       await pool.execute("INSERT INTO users (id,display_name,account_status) VALUES (?,'Podcast Author','active')",[author]);

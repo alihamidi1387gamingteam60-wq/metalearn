@@ -176,6 +176,13 @@
       "when": 1798452201441,
       "tag": "0024_shallow_shinobi_shaw",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1798546937592,
+      "tag": "0025_gifted_the_liberteens",
+      "breakpoints": true
     }
   ]
 }
