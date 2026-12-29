@@ -11,7 +11,7 @@ test('published article list reads data, searches, paginates and does not link t
  for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','Event']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const {createRoot}=await import('react-dom/client'),calls=[],counts=[];let fail=false;
  class AuthApiError extends Error{constructor(status){super();this.status=status}}
- const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'en'})},'@/features/auth/auth-api':{AuthApiError},
+ const mocks={'./ArticleReviewDialog':{ArticleReviewDialog:()=>null},'@/hooks/use-locale':{useLocale:()=>({language:'en'})},'@/features/auth/auth-api':{AuthApiError},
   '@/components/ui/pagination/CursorPagination':{CursorPagination:({index,hasNext,onPrevious,onNext})=>React.createElement('nav',null,React.createElement('button',{disabled:index===0,onClick:onPrevious},'Previous'),React.createElement('button',{disabled:!hasNext,onClick:onNext},'Next'))},
   '../AdminContentSearch':{AdminContentSearch:({id,value,onChange})=>React.createElement('input',{id,value,onChange:e=>onChange(e.target.value)})},
   '../AdminContentEmpty':{AdminContentEmpty:({title})=>React.createElement('p',null,title)},
@@ -30,6 +30,6 @@ test('published article list reads data, searches, paginates and does not link t
   fail=true;await input('error');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.match(document.body.textContent,/do not have access/);assert.equal(counts.at(-1),null);
   fail=false;await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'mine',section:'mine',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/list/mine');assert.equal(document.querySelector('#article-search'),null);
   await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'my-queue',section:'my-queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/my-queue');assert.match(document.body.textContent,/Awaiting review/);
-  await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'queue',section:'queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/queue');assert.match(document.body.textContent,/Awaiting review/);assert.match(document.body.textContent,/approval and rejection are not active yet/);
+  await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'queue',section:'queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/queue');assert.match(document.body.textContent,/Awaiting review/);assert.match(document.body.textContent,/Only submissions you can review/);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

@@ -7,6 +7,7 @@ import {AdminContentHeader} from '../AdminContentHeader';
 import {AdminContentTabs} from '../AdminContentTabs';
 import {PublishedArticlesList} from './PublishedArticlesList';
 import {ArticleCreateForm} from './ArticleCreateForm';
+import {ArticleDrafts} from './ArticleDrafts';
 import './article-create.css';
 
 export type ArticleSection = 'all' | 'mine' | 'upload' | 'queue';
@@ -17,13 +18,13 @@ const tabs: {id:ArticleSection; fa:string; en:string; href:string}[] = [
   {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/articles/queue'}
 ];
 
-/** Published lists are read-only; article creation and review remain disconnected. */
+/** Article management sections share the administration shell. */
 export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;staffPermissions?:string[]}) {
   const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
   const visible=tabs.filter(t=>t.id==='mine'||(t.id==='all'?(has('articles:update')||has('articles:edit-others')):has(t.id==='queue'?'articles:approve':'articles:update')));
   const {language}=useLocale(), fa=language==='fa';
   const [count,setCount]=useState<number|null>(null);
-  const [mineView,setMineView]=useState<'published'|'pending'>('published');
+  const [mineView,setMineView]=useState<'published'|'pending'|'drafts'>('published');
   const active=tabs.find(tab=>tab.id===section)!;
   const description=section==='all'
     ? (fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.')
@@ -36,7 +37,7 @@ export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;
     <AdminContentHeader icon="article" fa={fa} title={fa?'مدیریت مقاله‌ها':'Article management'} description={fa?'مقاله‌ها و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your articles and publication status.'} count={count} countLabel={fa?'مقاله عمومی':'Published articles'} />
     <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
     <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
-    {section==='mine'&&<div className="article-mine-filter" role="group" aria-label={fa?'وضعیت مقاله‌های من':'My article status'}><button type="button" aria-pressed={mineView==='published'} onClick={()=>setMineView('published')}>{fa?'منتشرشده':'Published'}</button><button type="button" aria-pressed={mineView==='pending'} onClick={()=>setMineView('pending')}>{fa?'در انتظار بررسی':'Awaiting review'}</button></div>}
-    {section==='all'||section==='mine'||section==='queue'?<PublishedArticlesList key={section==='mine'?mineView:section} section={section==='mine'&&mineView==='pending'?'my-queue':section} onCount={setCount}/>:section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
+    {section==='mine'&&<div className="article-mine-filter" role="group" aria-label={fa?'وضعیت مقاله‌های من':'My article status'}><button type="button" aria-pressed={mineView==='published'} onClick={()=>setMineView('published')}>{fa?'منتشرشده':'Published'}</button><button type="button" aria-pressed={mineView==='pending'} onClick={()=>setMineView('pending')}>{fa?'در انتظار بررسی':'Awaiting review'}</button>{has('articles:update')&&<button type="button" aria-pressed={mineView==='drafts'} onClick={()=>setMineView('drafts')}>{fa?'پیش‌نویس و اصلاحات':'Drafts and changes'}</button>}</div>}
+    {section==='mine'&&mineView==='drafts'?<ArticleDrafts fa={fa} owner={staffPermissions===undefined}/>:section==='all'||section==='mine'||section==='queue'?<PublishedArticlesList key={section==='mine'?mineView:section} section={section==='mine'&&mineView==='pending'?'my-queue':section} onCount={setCount}/>:section==='upload'?<ArticleCreateForm owner={staffPermissions===undefined} />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
   </section>;
 }

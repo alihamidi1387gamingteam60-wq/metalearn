@@ -18,7 +18,7 @@ import bash from 'highlight.js/lib/languages/bash';
 import sql from 'highlight.js/lib/languages/sql';
 
 const lowlight=createLowlight({javascript,typescript,python,css,xml,json,bash,sql});
-/** External pasted images are intentionally not imported into this local-only prototype. */
+/** External pasted images are intentionally not imported; uploaded images are explicitly selected. */
 const LocalImage=Image.extend({parseHTML(){return [{tag:'img[src^="blob:"]'}]},addInputRules(){return []}});
 export const articleEditorExtensions=[
  StarterKit.configure({codeBlock:false,link:{openOnClick:false,autolink:false}}),

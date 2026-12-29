@@ -1,0 +1,16 @@
+.article-review { width:min(850px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:22px; border:1px solid var(--line); border-radius:18px; background:var(--page-bg); color:var(--text); }
+.article-review::backdrop { background:#000b; }
+.article-review__header { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.article-review__header h2 { font-size:18px; }
+.article-review__header button { border:0; background:transparent; color:var(--text); font-size:25px; cursor:pointer; }
+.article-review__meta p { color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
+.article-review__cover { display:block; width:100%; max-height:300px; object-fit:contain; border-radius:12px; }
+.article-review .article-editor__content { margin-top:14px; border:1px solid var(--line); border-radius:12px; }
+.article-review__confirm { border-top:1px solid var(--line); margin-top:18px; padding-top:12px; }
+.article-review__confirm label { display:grid; gap:8px; margin-top:12px; }
+.article-review__confirm input,.article-review__confirm textarea { width:100%; border:1px solid var(--line); border-radius:8px; padding:10px; background:transparent; color:var(--text); font:inherit; }
+.article-review .admin-review-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.article-review .admin-review-actions button { border:1px solid var(--line); border-radius:9px; padding:9px 16px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
+.article-review .admin-review-actions button:last-child { border-color:var(--accent); color:var(--accent); }
+.article-review .admin-review-actions button:disabled { opacity:.5; cursor:not-allowed; }
+.article-review .admin-review-actions button:focus-visible,.article-review__header button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

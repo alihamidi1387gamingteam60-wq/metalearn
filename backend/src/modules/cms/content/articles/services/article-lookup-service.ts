@@ -98,6 +98,31 @@ export function createArticleLookupService(pool:Pool) {
           nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null};
       },'mine');
     },
+    drafts(actor:Actor,after:string|null) {
+      const cursor=after?parseDatetimeKeysetCursor(after):null;if(after&&!cursor)throw new TypeError('Invalid cursor');
+      return authorized(actor,async conn=>{
+        const values:(string|number)[]=[actor.userId];if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);values.push(8);
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.working_status AS status,r.title,a.feedback,DATE_FORMAT(a.updated_at, '%Y-%m-%d %H:%i:%s.%f') AS sortUpdated
+          FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          WHERE a.author_id=? AND a.published_revision_id IS NULL AND a.working_status IN ('draft','changes_requested')
+          ${cursor?'AND (a.updated_at < ? OR (a.updated_at = ? AND a.id < ?))':''}
+          ORDER BY a.updated_at DESC,a.id DESC LIMIT ?`,values);
+        const page=rows.slice(0,7);return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),status:String(row.status)})),nextCursor:rows.length>7?`${page[page.length-1].sortUpdated}~${page[page.length-1].id}`:null};
+      },'create');
+    },
+    draft(actor:Actor,id:string) {
+      return authorized(actor,async conn=>{
+        const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.id,a.slug,a.working_revision_id AS revisionId,a.working_status AS status,a.feedback,r.title,r.description,r.tags_json AS tagsJson,r.content_json AS contentJson,r.cover_media_id AS coverId
+          FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          WHERE a.id=? AND a.author_id=? AND a.published_revision_id IS NULL AND a.working_status IN ('draft','changes_requested')`,[id,actor.userId]);
+        if(rows.length!==1)return null;const row=rows[0];
+        if(typeof row.contentJson!=='string'||row.contentJson.length>1024*1024||typeof row.tagsJson!=='string'||row.tagsJson.length>20000)throw new Error('Invalid draft data');
+        const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,u.display_name AS authorName FROM article_related ar
+          LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id
+          LEFT JOIN users u ON u.id=a.author_id WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,id]);
+        return {id:String(row.id),revisionId:String(row.revisionId),status:String(row.status),feedback:row.feedback??null,title:row.title??'',description:row.description??'',slug:row.slug??'',tags:JSON.parse(row.tagsJson),content:JSON.parse(row.contentJson),coverId:row.coverId??null,related:related.map(item=>({id:String(item.id),title:typeof item.title==='string'?item.title:'مقاله در دسترس نیست',authorName:typeof item.authorName==='string'?item.authorName:''}))};
+      },'create');
+    },
     slugAvailable(actor:Actor,slug:string) {
       if(!isArticleSlug(slug))throw new TypeError('Invalid slug');
       return authorized(actor,async conn=>{

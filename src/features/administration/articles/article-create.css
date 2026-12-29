@@ -8,3 +8,6 @@
 .article-mine-filter button { border:1px solid var(--line); border-radius:9px; padding:8px 13px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
 .article-mine-filter button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); }
 .article-mine-filter button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+.article-drafts__back { margin-bottom:16px; border:1px solid var(--line); border-radius:9px; padding:9px 16px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
+.article-drafts__back:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

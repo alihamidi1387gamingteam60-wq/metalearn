@@ -9,6 +9,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import {createArticleCreateService} from '../dist/modules/cms/content/articles/services/article-create-service.js';
+import {createArticleMediaService} from '../dist/modules/cms/content/articles/services/article-media-service.js';
+import {createArticleReviewService} from '../dist/modules/cms/content/articles/services/article-review-service.js';
 import {createArticleLookupService} from '../dist/modules/cms/content/articles/services/article-lookup-service.js';
 import { createUserDeletion } from '../dist/modules/administration/services/user-deletion.js';
 import {deleteAuthorCommentTrees} from '../dist/modules/comments/repositories/comment-deletion.js';
@@ -117,6 +120,33 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       assert.equal((await lookup.ownQueue(staffActor,null)).items[0].id,a);
       assert.equal((await lookup.queue(staffActor,null)).items.length,0);
       await pool.execute("UPDATE articles SET working_status='draft',submitted_by=NULL,submitted_at=NULL WHERE id=?",[a]);
+      await t.test('article drafts, submission, review and publication work transactionally',async()=>{
+        await pool.execute("INSERT INTO admin_permission_grants (user_id,permission) VALUES (?,'articles:update')",[staff]);
+        const dir=await mkdtemp(join(tmpdir(),'article-mariadb-'));let articleId;
+        try{
+          const writer=createArticleCreateService(pool,Buffer.alloc(32,3),dir),reviewer=createArticleReviewService(pool,dir);
+          const empty={title:'',description:'',slug:'',tags:[],related:[],confirmation:'draft',content:{type:'doc',content:[{type:'paragraph'}]}};
+          const initial=await writer.submit(staffActor,empty,null,[],{draft:true});articleId=initial.id;
+          assert.equal((await lookup.draft(staffActor,initial.id)).revisionId,initial.revisionId);
+          assert.ok((await lookup.drafts(staffActor,null)).items.some(item=>item.id===initial.id));
+          const png=await sharp({create:{width:5,height:5,channels:3,background:'#137'}}).png().toBuffer();
+          const full={title:'Integration article',description:'Description',slug:`integration-${initial.id}`,tags:['test'],related:[],confirmation:'ارسال برای بررسی',content:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Body'}]}]}};
+          const pending=await writer.submit(staffActor,full,png,[],{id:initial.id,revisionId:initial.revisionId});assert.equal(pending.status,'pending');
+          const media=createArticleMediaService(pool,dir),detail=await reviewer.detail(actor,initial.id);assert.equal(detail.revisionId,pending.revisionId);
+          assert.equal(await media.published(detail.coverId),null);const savedCover=await media.working(staffActor,detail.coverId);assert.ok(savedCover);assert.ok(await media.working(actor,detail.coverId));
+          await assert.rejects(reviewer.detail(staffActor,initial.id));
+          assert.equal((await reviewer.decide(actor,initial.id,pending.revisionId,'reject','Please improve')).status,'changes_requested');
+          const returned=await lookup.draft(staffActor,initial.id);assert.equal(returned.feedback,'Please improve');
+          const resubmitted=await writer.submit(staffActor,full,savedCover,[],{id:initial.id,revisionId:pending.revisionId});assert.equal(resubmitted.status,'pending');
+          await assert.rejects(reviewer.decide(actor,initial.id,pending.revisionId,'approve',''));
+          const fresh=await reviewer.detail(actor,initial.id);assert.equal((await reviewer.decide(actor,initial.id,resubmitted.revisionId,'approve','')).status,'published');
+          assert.equal(fresh.coverId,detail.coverId);assert.ok(await media.published(fresh.coverId));
+          assert.ok((await lookup.list(actor,'all','Integration article',null)).items.some(item=>item.id===initial.id));
+        }finally{
+          if(articleId){await pool.execute('UPDATE articles SET working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,published_revision_id=NULL,published_by=NULL,published_at=NULL WHERE id=?',[articleId]);await pool.execute('DELETE FROM article_related WHERE article_id=?',[articleId]);await pool.execute('DELETE FROM article_revision_media WHERE article_id=?',[articleId]);await pool.execute('DELETE FROM article_revisions WHERE article_id=?',[articleId]);await pool.execute('DELETE FROM article_media WHERE article_id=?',[articleId]);await pool.execute('DELETE FROM articles WHERE id=?',[articleId]);}
+          await rm(dir,{recursive:true,force:true});
+        }
+      });
       await pool.execute('DELETE FROM admin_permission_grants WHERE user_id=?',[staff]);
       await assert.rejects(lookup.list(staffActor,'all','',null));
       await pool.execute('DELETE FROM admin_access WHERE user_id=?',[staff]);
