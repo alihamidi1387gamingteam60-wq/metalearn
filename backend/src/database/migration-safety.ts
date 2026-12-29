@@ -25,3 +25,15 @@ export async function checkLegacyAdminAssignments(connection: Pick<Connection, '
   const count = Number(rows[0]?.count);
   if (!Number.isSafeInteger(count) || count !== 0) throw new Error('Migration blocked: existing admin assignments require an explicit reviewed access migration. Back up and inspect before migrating.');
 }
+
+/** A failed MariaDB DDL migration can leave objects behind without a journal entry.
+ * Never assume those objects are empty or compatible, and never drop or adopt them here. */
+export async function checkPartialArticleMigration(connection: Pick<Connection, 'query'>, tableNames: readonly string[], migrationTimestamp: number): Promise<void> {
+  const articleObjects = ['articles', 'article_revisions', 'article_media', 'article_revision_media'].filter(name => tableNames.includes(name));
+  if (articleObjects.length === 0) return;
+  if (!Number.isSafeInteger(migrationTimestamp) || migrationTimestamp <= 0) throw new Error('Migration blocked: invalid article migration journal timestamp.');
+  if (!tableNames.includes('__drizzle_migrations')) throw new Error('Migration blocked: article tables exist but migration history is absent. Run npm run db:diagnose-articles and inspect before retrying.');
+  const [rows] = await connection.query<RowDataPacket[]>('SELECT `created_at` FROM `__drizzle_migrations`');
+  const recorded = rows.some(row => String(row.created_at) === String(migrationTimestamp));
+  if (!recorded) throw new Error(`Migration blocked: article objects exist (${articleObjects.join(', ')}) but migration 0025 is not recorded. Run npm run db:diagnose-articles and inspect before retrying; no tables were changed.`);
+}

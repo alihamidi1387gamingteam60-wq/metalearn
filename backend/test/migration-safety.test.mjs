@@ -31,3 +31,25 @@ test('legacy admin assignments require review before introducing managed grants'
   await assert.rejects(checkLegacyAdminAssignments(db(1), ['user_role_assignments']), /Migration blocked/);
   await assert.rejects(checkLegacyAdminAssignments(db(undefined), ['user_role_assignments']), /Migration blocked/);
 });
+
+test('article migration guard refuses partial objects without matching journal entry', async () => {
+  const { checkPartialArticleMigration } = await import('../dist/database/migration-safety.js');
+  const when=1798546937592; let calls=0;
+  const db=history=>({async query(query){calls++;assert.match(query,/^SELECT `created_at`/);return [history.map(created_at=>({created_at})),[]]}});
+  await checkPartialArticleMigration(db([]), [], when); assert.equal(calls,0);
+  await assert.rejects(checkPartialArticleMigration(db([]),['article_media'],when),/history is absent/);
+  await assert.rejects(checkPartialArticleMigration(db([1798452201441]),['__drizzle_migrations','article_media'],when),/0025 is not recorded/);
+  await assert.rejects(checkPartialArticleMigration(db([1799999999999]),['__drizzle_migrations','articles'],when),/0025 is not recorded/);
+  await checkPartialArticleMigration(db([String(when)]),['__drizzle_migrations','article_media','articles'],when);
+  await assert.rejects(checkPartialArticleMigration(db([]),['__drizzle_migrations','articles'],NaN),/invalid article migration/);
+  await assert.rejects(checkPartialArticleMigration({async query(){throw new Error('cannot read history')}},['__drizzle_migrations','articles'],when),/cannot read history/);
+});
+
+test('article diagnosis script is read-only and does not create a database', async () => {
+  const {readFile}=await import('node:fs/promises');
+  const source=await readFile(new URL('../src/database/diagnose-articles.ts',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/ensureDatabase|\b(DROP|ALTER|INSERT|DELETE|UPDATE|CREATE DATABASE)\b/i);
+  assert.match(source,/SHOW CREATE TABLE/);
+  assert.match(source,/COUNT\(\*\)/);
+  assert.match(source,/REFERENCED_TABLE_NAME/);
+});

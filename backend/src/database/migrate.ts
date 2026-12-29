@@ -2,9 +2,10 @@ import 'dotenv/config';
 import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
+import { readFile } from 'node:fs/promises';
 import { readMigrationDatabaseConfig } from '../config/env.js';
 import { ensureDatabase } from './ensure-database.js';
-import { checkRetiredConsentTable, checkLegacyOwnerAssignments, checkLegacyAdminAssignments } from './migration-safety.js';
+import { checkRetiredConsentTable, checkLegacyOwnerAssignments, checkLegacyAdminAssignments, checkPartialArticleMigration } from './migration-safety.js';
 
 // Drizzle Kit rejects empty passwords; mysql2 and the ORM migrator support them.
 // DDL on MariaDB may partially commit. Always back up and inspect failures before retrying.
@@ -24,6 +25,10 @@ try {
     const [history] = await connection.query<mysql.RowDataPacket[]>('SELECT COUNT(*) AS count FROM `__drizzle_migrations`');
     if (Number(history[0]?.count) === 0) throw new Error('Existing tables with empty migration history may indicate a partial migration. Stop and inspect.');
   }
+  const journal = JSON.parse(await readFile('./drizzle/meta/_journal.json', 'utf8')) as {entries: {tag:string;when:number}[]};
+  const articleMigration = journal.entries.find(entry => entry.tag === '0025_gifted_the_liberteens');
+  if (!articleMigration) throw new Error('Migration blocked: article migration is missing from the local journal.');
+  await checkPartialArticleMigration(connection, names, articleMigration.when);
   // Stop all writers and back up first; DDL is not transactional on MariaDB.
   await checkRetiredConsentTable(connection, names);
   await checkLegacyOwnerAssignments(connection, names);

@@ -45,6 +45,7 @@
     "db:check": "drizzle-kit check",
     "db:seed": "tsx src/database/seed/roles.ts",
     "db:migrate": "tsx src/database/migrate.ts",
+    "db:diagnose-articles": "tsx src/database/diagnose-articles.ts",
     "test": "npm run build && node --test test/*.test.mjs",
     "bootstrap:owner": "tsx src/scripts/bootstrap-owner.ts",
     "test:integration": "npm run build && node --test test/integration-mariadb.mjs",
