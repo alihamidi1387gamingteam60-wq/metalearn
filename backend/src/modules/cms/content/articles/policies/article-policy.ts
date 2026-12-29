@@ -1,4 +1,5 @@
-/** Policy contract only. No article routes exist yet: future transactional services
+/** Policy contract only for article mutations. Existing read routes do not use these functions.
+ * Future transactional services
  * must revalidate active session, role and grants and lock the target before use. */
 export type ArticleActor = {userId:string; role:'owner'|'admin'; permissions:ReadonlySet<string>};
 export type ArticleTarget = {authorId:string; hasPendingRevision:boolean};

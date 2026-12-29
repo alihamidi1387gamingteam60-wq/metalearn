@@ -1,4 +1,5 @@
 import {Router} from 'express';
+import {parseDatetimeKeysetCursor} from '../../../../../support/datetime-keyset-cursor.js';
 import type {Authorization} from '../../../../authorization/middleware/authorization.js';
 import {principalFrom} from '../../../../authorization/middleware/authorization.js';
 import {ArticleLookupForbidden,isArticleSlug,type ArticleLookupService} from '../services/article-lookup-service.js';
@@ -8,6 +9,14 @@ export function createArticleLookupRoutes(auth:Authorization,service:ArticleLook
   router.get('/slug-availability',auth.requireAuthenticated(),async(req,res,next)=>{
     const slug=req.query.slug;if(!isArticleSlug(slug)||Object.keys(req.query).some(key=>key!=='slug'))return res.status(400).json({error:{code:'INVALID'}});
     const p=principalFrom(res);try{return res.json({data:await service.slugAvailable({userId:p.user.id,sessionId:p.sessionId},slug)})}
+    catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
+  });
+  router.get('/list/:view',auth.requireAuthenticated(),async(req,res,next)=>{
+    const view=req.params.view,query=req.query.q,after=req.query.after;
+    if((view!=='mine'&&view!=='all')||Object.keys(req.query).some(key=>!['q','after'].includes(key))||
+      (query!==undefined&&(typeof query!=='string'||query.length>100||/[\u0000-\u001f\u007f]/u.test(query)))||
+      (after!==undefined&&(typeof after!=='string'||!parseDatetimeKeysetCursor(after))))return res.status(400).json({error:{code:'INVALID'}});
+    const p=principalFrom(res);try{return res.json({data:await service.list({userId:p.user.id,sessionId:p.sessionId},view,typeof query==='string'?query.trim():'',typeof after==='string'?after:null)})}
     catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
   router.get('/related',auth.requireAuthenticated(),async(req,res,next)=>{

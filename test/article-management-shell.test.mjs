@@ -10,17 +10,17 @@ const require=createRequire(import.meta.url);
 function compile(path,mocks){const js=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const mod={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),mod,mod.exports);return mod.exports}
 
 test('article shell uses shared UI for all sections and does not invent content or actions',()=>{
- const mocks={'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')}};
+ const mocks={'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')},'./PublishedArticlesList':{PublishedArticlesList:()=>React.createElement('div',null,'فهرست منتشرشده')}};
  for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  for(const section of ['all','mine','upload','queue']){
   const html=renderToStaticMarkup(React.createElement(ArticlesPage,{section}));
-  assert.match(html,/مدیریت مقاله‌ها/); assert.match(html,/هنوز متصل نشده است/);assert.match(html,/admin-content-hero/); assert.match(html,/admin-content-tabs/);
+  assert.match(html,/مدیریت مقاله‌ها/); if(section==='upload'||section==='queue')assert.match(html,/هنوز متصل نشده است/);else assert.match(html,/فهرست منتشرشده/);assert.match(html,/admin-content-hero/); assert.match(html,/admin-content-tabs/);
   assert.equal((html.match(/class="admin-content-tab /g)||[]).length,4);
   const href=section==='all'?'/admin/articles':`/admin/articles/${section}`;
   assert.ok(html.includes(`href="${href}" aria-current="page"`));
   assert.doesNotMatch(html,/users-row|users-action|<dialog/);
-  if(section==='all'){assert.match(html,/id="article-search"/);assert.match(html,/disabled=""/)}else assert.doesNotMatch(html,/id="article-search"/);
+  assert.doesNotMatch(html,/id="article-search"/);
  }
 });
 
@@ -44,7 +44,7 @@ test('article shell gates sections by grants and rejects anonymous users',async(
 });
 
 test('article tabs match podcast-style permissions',()=>{
- const mocks={'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')}};
+ const mocks={'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')},'./PublishedArticlesList':{PublishedArticlesList:()=>React.createElement('div',null,'فهرست منتشرشده')}};
  for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  const render=permissions=>renderToStaticMarkup(React.createElement(ArticlesPage,{section:'mine',staffPermissions:permissions}));

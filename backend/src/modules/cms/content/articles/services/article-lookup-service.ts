@@ -1,4 +1,5 @@
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
+import {parseDatetimeKeysetCursor} from '../../../../../support/datetime-keyset-cursor.js';
 
 type Actor={userId:string;sessionId:string};
 export class ArticleLookupForbidden extends Error {}
@@ -6,10 +7,10 @@ export function isArticleSlug(value:unknown):value is string {
   return typeof value==='string'&&value.length<=200&&/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/.test(value);
 }
 
-/** Read-only lookup, with current session, admin membership and grant checked inside the transaction.
+/** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
-  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>):Promise<T> {
+  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'mine'|'all'='create'):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -20,13 +21,39 @@ export function createArticleLookupService(pool:Pool) {
           WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
           AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
             OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-              AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:update'))) FOR UPDATE`,[actor.userId,actor.sessionId]);
+              AND (?='mine' OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND (g.permission='articles:update' OR (?='all' AND g.permission='articles:edit-others')))))) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
         const value=await read(conn);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}
     }finally{conn.release()}
   }
   return {
+    list(actor:Actor,view:'mine'|'all',query:string,after:string|null) {
+      if(view!=='mine'&&view!=='all')throw new TypeError('Invalid view');
+      const cursor=after?parseDatetimeKeysetCursor(after):null;
+      if(after&&!cursor)throw new TypeError('Invalid cursor');
+      return authorized(actor,async conn=>{
+        const values:(string|number)[]=[];
+        if(view==='mine')values.push(actor.userId);
+        const escaped=query.replace(/[!%_]/g,value=>`!${value}`);
+        if(query)values.push(`%${escaped}%`,`%${escaped}%`);
+        if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
+        values.push(8);
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,r.title,u.display_name AS authorName,
+          DATE_FORMAT(a.published_at, '%Y-%m-%d %H:%i:%s.%f') AS sortPublished
+          FROM articles a JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id
+          JOIN users u ON u.id=a.author_id
+          WHERE a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
+          ${view==='mine'?'AND a.author_id=?':''}
+          ${query?"AND (r.title LIKE ? ESCAPE '!' OR r.description LIKE ? ESCAPE '!')":''}
+          ${cursor?'AND (a.published_at < ? OR (a.published_at = ? AND a.id < ?))':''}
+          ORDER BY a.published_at DESC,a.id DESC LIMIT ?`,values);
+        const [counts]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM articles WHERE published_revision_id IS NOT NULL AND published_at IS NOT NULL');
+        const page=rows.slice(0,7);
+        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId})),
+          nextCursor:rows.length>7?`${page[page.length-1].sortPublished}~${page[page.length-1].id}`:null,totalPublished:Number(counts[0].total)};
+      },view);
+    },
     slugAvailable(actor:Actor,slug:string) {
       if(!isArticleSlug(slug))throw new TypeError('Invalid slug');
       return authorized(actor,async conn=>{

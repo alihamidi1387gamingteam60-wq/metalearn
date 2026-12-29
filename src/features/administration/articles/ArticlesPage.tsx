@@ -1,10 +1,11 @@
 'use client';
 
+import {useState} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {AdminContentEmpty} from '../AdminContentEmpty';
 import {AdminContentHeader} from '../AdminContentHeader';
 import {AdminContentTabs} from '../AdminContentTabs';
-import {AdminContentSearch} from '../AdminContentSearch';
+import {PublishedArticlesList} from './PublishedArticlesList';
 import {ArticleCreateForm} from './ArticleCreateForm';
 
 export type ArticleSection = 'all' | 'mine' | 'upload' | 'queue';
@@ -15,11 +16,12 @@ const tabs: {id:ArticleSection; fa:string; en:string; href:string}[] = [
   {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/articles/queue'}
 ];
 
-/** Visual shell only: no article data or mutations exist yet. */
+/** Published lists are read-only; article creation and review remain disconnected. */
 export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;staffPermissions?:string[]}) {
   const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
   const visible=tabs.filter(t=>t.id==='mine'||(t.id==='all'?(has('articles:update')||has('articles:edit-others')):has(t.id==='queue'?'articles:approve':'articles:update')));
   const {language}=useLocale(), fa=language==='fa';
+  const [count,setCount]=useState<number|null>(null);
   const active=tabs.find(tab=>tab.id===section)!;
   const description=section==='all'
     ? (fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.')
@@ -29,10 +31,9 @@ export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;
   const title=section==='upload' ? (fa?'بخش ثبت مقاله هنوز متصل نشده است':'Article creation is not connected yet')
     : (fa?'فهرست مقاله‌ها هنوز متصل نشده است':'Article list is not connected yet');
   return <section className="administration-card content-management admin-content-page" dir={fa?'rtl':'ltr'}>
-    <AdminContentHeader icon="article" fa={fa} title={fa?'مدیریت مقاله‌ها':'Article management'} description={fa?'مقاله‌ها و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your articles and publication status.'} count={null} countLabel={fa?'مقاله عمومی':'Published articles'} />
+    <AdminContentHeader icon="article" fa={fa} title={fa?'مدیریت مقاله‌ها':'Article management'} description={fa?'مقاله‌ها و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your articles and publication status.'} count={count} countLabel={fa?'مقاله عمومی':'Published articles'} />
     <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
     <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
-    {section==='all'&&<AdminContentSearch id="article-search" label={fa?'جست‌وجوی مقاله‌ها':'Search articles'} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'} value="" onChange={()=>{}} disabled />}
-    {section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
+    {section==='all'||section==='mine'?<PublishedArticlesList section={section} onCount={setCount}/>:section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
   </section>;
 }

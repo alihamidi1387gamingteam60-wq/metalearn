@@ -21,13 +21,31 @@ test('related lookup uses published revisions, escapes LIKE and paginates',async
 });
 test('article read routes require session, validate inputs and call authorization service',async()=>{
  const auth=createAuthorization(async token=>token==='yes'?{user:{id:actor.userId},sessionId:actor.sessionId,roles:['admin'],expiresAt:new Date(Date.now()+10000)}:null,false);let calls=[];
- const service={async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}}};
+ const service={async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}},async list(a,v,q,c){calls.push([a,v,q,c]);return {items:[],nextCursor:null,totalPublished:0}}};
  const server=createApp(['http://localhost:3000'],{authorization:auth,articleLookup:service}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin/articles`;const headers={Cookie:'metalearn-access=yes'};
   assert.equal((await fetch(`${root}/slug-availability?slug=example`)).status,401);
   assert.equal((await fetch(`${root}/slug-availability?slug=UPPER`,{headers})).status,400);
-  assert.equal((await fetch(`${root}/related?after=bad`,{headers})).status,400);assert.equal(calls.length,0);
+  assert.equal((await fetch(`${root}/related?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/list/queue`,{headers})).status,400);assert.equal((await fetch(`${root}/list/mine?after=bad`,{headers})).status,400);assert.equal(calls.length,0);
   const slug=await fetch(`${root}/slug-availability?slug=example`,{headers});assert.equal(slug.status,200);assert.match(slug.headers.get('cache-control'),/no-store/);assert.deepEqual(await slug.json(),{data:{available:true}});
-  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);
+  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);assert.equal((await fetch(`${root}/list/mine`,{headers})).status,200);assert.deepEqual(calls[2],[actor,'mine','',null]);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+});
+
+test('published list enforces list scopes, excludes draft fields and uses escaped keyset query',async()=>{
+ const calls=[];let role='admin',grants=[];
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){
+  calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];
+  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&(scope==='mine'||grants.includes('articles:update')||(scope==='all'&&grants.includes('articles:edit-others'))));
+  return [allowed?[{id:actor.userId}]:[]];
+ },async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:9}]];
+  return [Array.from({length:8},(_,i)=>({id:`00000000-0000-4000-8000-00000000000${i}`,authorId:actor.userId,authorName:'Writer',title:'Published',sortPublished:'2026-12-20 09:20:00.000000',contentJson:'SECRET'}))];
+ }};
+ const service=createArticleLookupService({async getConnection(){return conn}});
+ await assert.rejects(service.list(actor,'all','',null),ArticleLookupForbidden);
+ let page=await service.list(actor,'mine','',null);assert.equal(page.items.length,7);assert.equal(page.totalPublished,9);assert.equal(page.items[0].isOwn,true);assert.equal('contentJson' in page.items[0],false);
+ const mineQuery=calls.find(call=>call.sql.includes('DATE_FORMAT(a.published_at'));assert.match(mineQuery.sql,/a\.author_id=\?/);assert.match(mineQuery.sql,/a\.published_revision_id IS NOT NULL/);assert.equal(mineQuery.params[0],actor.userId);
+ role='user';await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
+ role='admin';grants=['articles:edit-others'];page=await service.list(actor,'all','%_!',page.nextCursor);assert.ok(page.nextCursor);const query=calls.filter(call=>call.sql.includes('DATE_FORMAT(a.published_at')).at(-1);assert.doesNotMatch(query.sql,/a\.author_id=\?/);assert.equal(query.params[0],'%!%!_!!%');assert.match(query.sql,/published_at < \?/);
+ assert.throws(()=>service.list(actor,'all','','bad'),TypeError);
 });
