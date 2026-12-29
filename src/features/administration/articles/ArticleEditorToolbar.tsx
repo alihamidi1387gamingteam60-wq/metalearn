@@ -7,7 +7,7 @@ type Tool={icon:ArticleEditorIconName;fa:string;en:string;pressed?:boolean;disab
 export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boolean;onImage:()=>void}) {
  const selected=useEditorState({editor,selector:({editor:e})=>({
   bold:e.isActive('bold'),italic:e.isActive('italic'),strike:e.isActive('strike'),underline:e.isActive('underline'),
-  h2:e.isActive('heading',{level:2}),h3:e.isActive('heading',{level:3}),bullet:e.isActive('bulletList'),ordered:e.isActive('orderedList'),tasks:e.isActive('taskList'),quote:e.isActive('blockquote'),code:e.isActive('codeBlock'),table:e.isActive('table'),
+  heading:([1,2,3,4,5,6] as const).find(level=>e.isActive('heading',{level}))||0,bullet:e.isActive('bulletList'),ordered:e.isActive('orderedList'),tasks:e.isActive('taskList'),quote:e.isActive('blockquote'),code:e.isActive('codeBlock'),table:e.isActive('table'),
   image:e.isActive('image'),imageSrc:String(e.getAttributes('image').src||''),imageAlt:String(e.getAttributes('image').alt||''),
   language:String(e.getAttributes('codeBlock').language||'plaintext'),undo:e.can().chain().focus().undo().run(),redo:e.can().chain().focus().redo().run()
  })});
@@ -20,9 +20,6 @@ export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boole
    {icon:'italic',fa:'مورب',en:'Italic',pressed:selected.italic,run:()=>editor.chain().focus().toggleItalic().run()},
    {icon:'underline',fa:'زیرخط',en:'Underline',pressed:selected.underline,run:()=>editor.chain().focus().toggleUnderline().run()},
    {icon:'strike',fa:'خط‌خورده',en:'Strike',pressed:selected.strike,run:()=>editor.chain().focus().toggleStrike().run()}
-  ],[
-   {icon:'h2',fa:'تیتر ۲',en:'Heading 2',pressed:selected.h2,run:()=>editor.chain().focus().toggleHeading({level:2}).run()},
-   {icon:'h3',fa:'تیتر ۳',en:'Heading 3',pressed:selected.h3,run:()=>editor.chain().focus().toggleHeading({level:3}).run()}
   ],[
    {icon:'right',fa:'راست‌چین',en:'Align right',run:()=>editor.chain().focus().setTextAlign('right').run()},
    {icon:'center',fa:'وسط‌چین',en:'Align center',run:()=>editor.chain().focus().setTextAlign('center').run()},
@@ -47,7 +44,7 @@ export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boole
  ];
  function renderTool(item:Tool){const label=fa?item.fa:item.en;return <button key={item.icon} type="button" title={label} aria-label={label} aria-pressed={item.pressed} disabled={item.disabled} onMouseDown={event=>event.preventDefault()} onClick={item.run}><ArticleEditorIcon name={item.icon}/></button>}
  return <div className="article-editor__toolbar" role="toolbar" aria-label={fa?'ابزارهای ویرایش مقاله':'Article editing tools'} dir="ltr">
-  {groups.map((group,index)=><div className="article-editor__tool-group" key={index}>{group.map(renderTool)}</div>)}
+  {groups.map((group,index)=><div className="article-editor__tool-group" key={index}>{group.map(renderTool)}{index===1&&<select className="article-editor__heading" aria-label={fa?'سبک پاراگراف':'Paragraph style'} value={selected.heading} onChange={event=>{const level=Number(event.target.value) as 0|1|2|3|4|5|6;if(level===0)editor.chain().focus().setParagraph().run();else editor.chain().focus().setHeading({level}).run()}}><option value={0}>{fa?'متن':'Normal'}</option>{([1,2,3,4,5,6] as const).map(level=><option key={level} value={level}>{fa?`تیتر ${level}`:`Heading ${level}`}</option>)}</select>}</div>)}
   {selected.code&&<label className="article-editor__language"><span>Code</span><select aria-label={fa?'زبان کد':'Code language'} value={selected.language} onChange={event=>editor.chain().focus().updateAttributes('codeBlock',{language:event.target.value}).run()}>{languages.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
   {selected.image&&<label className="article-editor__image-alt"><span>Alt</span><input key={selected.imageSrc} maxLength={500} defaultValue={selected.imageAlt} aria-label={fa?'متن جایگزین تصویر':'Image alternative text'} placeholder="Image description" onBlur={event=>editor.commands.updateAttributes('image',{alt:event.currentTarget.value})}/></label>}
   {selected.table&&<div className="article-editor__tool-group article-editor__table-tools" role="group" aria-label={fa?'ابزار جدول':'Table tools'}>{tableTools.map(renderTool)}</div>}

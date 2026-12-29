@@ -24,6 +24,6 @@ export const articleEditorExtensions=[
  CodeBlockLowlight.configure({lowlight,defaultLanguage:'plaintext',enableTabIndentation:true}),
  TableKit.configure({table:{resizable:true}}),TextAlign.configure({types:['heading','paragraph']}),
  TaskList,TaskItem.configure({nested:true}),
- LocalImage.configure({allowBase64:false,resize:{enabled:true,directions:['top-left','top-right','bottom-left','bottom-right'],minWidth:50,minHeight:50,alwaysPreserveAspectRatio:true}}),
+ LocalImage.configure({allowBase64:false,resize:false}),
  Placeholder.configure({placeholder:'نوشتن مقاله را از اینجا شروع کن…'})
 ];

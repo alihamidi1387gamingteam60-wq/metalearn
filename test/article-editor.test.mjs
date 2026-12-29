@@ -19,8 +19,12 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
  try {
   await act(async()=>root.render(React.createElement(mod.exports.default)));
   const editable=document.querySelector('[contenteditable=true]');assert.ok(editable);assert.equal(editable.getAttribute('dir'),'rtl');assert.match(document.body.textContent,/متن و تصاویر ذخیره نمی‌شوند/);
+  const heading=document.querySelector('select[aria-label="سبک پاراگراف"]');assert.equal(heading.options.length,7);
+  for(let level=1;level<=6;level++){await act(async()=>{heading.value=String(level);heading.dispatchEvent(new Event('change',{bubbles:true}))});assert.ok(document.querySelector(`.article-editor__content h${level}`));}
+  await act(async()=>{heading.value='0';heading.dispatchEvent(new Event('change',{bubbles:true}))});assert.ok(document.querySelector('.article-editor__content p'));
   await click('درشت');assert.equal([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='درشت').getAttribute('aria-pressed'),'true');
   await click('فهرست');assert.ok(document.querySelector('.article-editor__content ul'));
+  await click('فهرست');await click('شماره‌دار');assert.ok(document.querySelector('.article-editor__content ol'));await click('شماره‌دار');await click('فهرست');
   await click('فهرست');await click('بلوک کد');assert.ok(document.querySelector('.article-editor__content pre code'));assert.ok(document.querySelector('select[aria-label="زبان کد"]'));
   await click('بلوک کد');await click('درج جدول');assert.ok(document.querySelector('.article-editor__content table'));assert.equal(document.querySelectorAll('.article-editor__content tr').length,3);
   await click('افزودن سطر');assert.equal(document.querySelectorAll('.article-editor__content tr').length,4);
@@ -29,7 +33,7 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
   async function choose(file){await act(async()=>{Object.defineProperty(input,'files',{configurable:true,value:[file]});input.dispatchEvent(new Event('change',{bubbles:true}))})}
   await choose({name:'evil.svg',type:'image/svg+xml',size:10});assert.match(document.body.textContent,/فقط تصویر JPG/);
   await choose({name:'large.png',type:'image/png',size:10*1024*1024+1});assert.match(document.body.textContent,/حداکثر ۱۰ مگابایت/);
-  await choose({name:'cover.png',type:'image/png',size:512});assert.equal(document.querySelector('.article-editor__content img').getAttribute('src'),'blob:article-preview');assert.equal(document.querySelector('.article-editor__content img').getAttribute('alt'),'cover.png');
+  await choose({name:'cover.png',type:'image/png',size:512});assert.equal(document.querySelector('.article-editor__content img').getAttribute('src'),'blob:article-preview');assert.equal(document.querySelector('.article-editor__content img').getAttribute('alt'),'cover.png');assert.equal(document.querySelectorAll('[data-resize-handle]').length,0);
   for(let i=0;i<3;i++)await choose({name:`${i}.png`,type:'image/png',size:10*1024*1024});
   await choose({name:'over-budget.png',type:'image/png',size:10*1024*1024});assert.match(document.body.textContent,/مجموعاً ۴۰ مگابایت/);assert.ok(document.querySelector('.article-editor__content img'));
 
