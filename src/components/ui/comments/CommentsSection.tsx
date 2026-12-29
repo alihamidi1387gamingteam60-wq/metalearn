@@ -34,7 +34,7 @@ export function CommentsSection({fa,firstMessage,podcastId}:Props) {
    <button ref={createRef} className="comments-section__create ui-button-sheen" type="button" aria-expanded={formOpen} aria-controls={formOpen?formId:undefined} onClick={begin}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 3.4-.7L19 7.7 16.3 5 5.7 15.6 5 19ZM14.8 6.5l2.7 2.7"/></svg>{fa?'ثبت دیدگاه':'Write a comment'}</button>
   </div>
   {formOpen&&<form id={formId} className="comments-section__form" onSubmit={event=>{event.preventDefault();if(podcastId&&!busy&&body.trim())setConfirm(true)}}>
-   <p id={hintId} className="comments-section__notice">{fa?'دیدگاه کاربران پس از بررسی نمایش داده می‌شود؛ دیدگاه ضبط‌کننده مستقیماً منتشر می‌شود.':'Comments are reviewed; the recorder’s comments publish immediately.'}{parentId&&(fa?' در پاسخ به یک دیدگاه.':' In reply to a comment.')}</p>
+   <p id={hintId} className="comments-section__notice">{fa?'نظر ارزشمندت پس از تایید به صورت عمومی نمایش داده خواهد شد':'Your comment will be displayed publicly after approval.'}{parentId&&(fa?' در پاسخ به یک دیدگاه.':' In reply to a comment.')}</p>
    <label className="comments-section__label" htmlFor={inputId}>{fa?'متن دیدگاه':'Your comment'}</label>
    <textarea id={inputId} name="comment" maxLength={1000} rows={6} disabled={busy} dir={fa?'rtl':'ltr'} value={body} onChange={event=>setBody(event.target.value)} aria-describedby={podcastId?hintId:`${hintId} ${statusId}`} placeholder={fa?'دیدگاهت رو اینجا بنویس…':'Write your comment here…'} />
    <small className="comments-section__counter">{new Intl.NumberFormat(fa?'fa-IR':'en-US').format(body.length)} / {new Intl.NumberFormat(fa?'fa-IR':'en-US').format(1000)}</small>
