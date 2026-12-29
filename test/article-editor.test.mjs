@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url);
 
 test('Tiptap editor renders right-to-left and supports basic formatting, code and tables',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true}),originals={};
- for(const key of ['window','document','navigator','HTMLElement','HTMLInputElement','Element','Node','MutationObserver','DOMParser','getComputedStyle','MouseEvent','KeyboardEvent','Event','requestAnimationFrame','cancelAnimationFrame']){
+ for(const key of ['window','document','navigator','HTMLElement','HTMLInputElement','HTMLButtonElement','SVGElement','Element','Node','NodeFilter','MutationObserver','DOMParser','getComputedStyle','MouseEvent','KeyboardEvent','Event','CustomEvent','requestAnimationFrame','cancelAnimationFrame']){
   originals[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{value:dom.window[key],writable:true,configurable:true});
  }
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=>`blob:article-preview`;URL.revokeObjectURL=()=>revoked++;
@@ -22,18 +22,24 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
   const alignNames=['چپ‌چین','وسط‌چین','راست‌چین'],alignButtons=[...document.querySelectorAll('.article-editor__toolbar button')].filter(button=>alignNames.includes(button.getAttribute('aria-label')));assert.deepEqual(alignButtons.map(button=>button.getAttribute('aria-label')),alignNames);assert.equal(alignButtons[2].getAttribute('aria-pressed'),'true');
   for(const [index,name] of alignNames.entries()){await click(name);assert.equal(alignButtons[index].getAttribute('aria-pressed'),'true');assert.equal(editable.querySelector('h1').style.textAlign,['left','center','right'][index])}
   const heading=document.querySelector('select[aria-label="سبک پاراگراف"]');assert.equal(heading.options.length,7);assert.equal(heading.value,'1');assert.ok(heading.options[0].hidden);assert.ok(document.querySelector('.article-editor__content h1'));assert.deepEqual([...heading.options].slice(1).map(option=>option.textContent),['H1','H2','H3','H4','H5','H6']);
-  for(const label of ['رنگ متن','رنگ هایلایت']){const select=document.querySelector(`select[aria-label="${label}"]`);assert.ok(select);assert.ok(select.options.length>=5);await act(async()=>{select.value=select.options[1].value;select.dispatchEvent(new Event('change',{bubbles:true}))});assert.equal(select.value,select.options[1].value);await act(async()=>{select.value='';select.dispatchEvent(new Event('change',{bubbles:true}))});assert.equal(select.value,'')}
+  assert.ok(document.querySelector('button[aria-label="رنگ متن"]'));assert.ok(document.querySelector('button[aria-label="رنگ هایلایت"]'));
   for(let level=1;level<=6;level++){await act(async()=>{heading.value=String(level);heading.dispatchEvent(new Event('change',{bubbles:true}))});assert.ok(document.querySelector(`.article-editor__content h${level}`));}
   await click('پاراگراف معمولی');assert.equal(heading.value,'0');assert.ok(document.querySelector('.article-editor__content p'));
   const instance=editable.editor;assert.ok(instance);
   await act(async()=>{instance.commands.setContent('<p>test</p>');instance.commands.setTextSelection({from:1,to:5})});
-  const textColor=document.querySelector('select[aria-label="رنگ متن"]'),highlight=document.querySelector('select[aria-label="رنگ هایلایت"]');
-  await act(async()=>{textColor.value='#ef4444';textColor.dispatchEvent(new Event('change',{bubbles:true}))});
-  await act(async()=>{highlight.value='#fef08a';highlight.dispatchEvent(new Event('change',{bubbles:true}))});
+  await click('رنگ متن');await click('رنگ هایلایت');
   const marks=instance.getJSON().content[0].content[0].marks;assert.ok(marks.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#ef4444'));assert.ok(marks.some(mark=>mark.type==='highlight'&&mark.attrs.color==='#fef08a'));
-  await act(async()=>{highlight.value='';highlight.dispatchEvent(new Event('change',{bubbles:true}));textColor.value='';textColor.dispatchEvent(new Event('change',{bubbles:true}))});
+  const serialized=instance.getJSON();const html=instance.getHTML();assert.match(html,/<mark[^>]*><span/);assert.match(html,/data-color="#fef08a"/);assert.match(html,/color: rgb\(239, 68, 68\)/);
+  await act(async()=>instance.commands.setContent(serialized));assert.ok(instance.getJSON().content[0].content[0].marks.some(mark=>mark.type==='highlight'));
+  await act(async()=>{instance.commands.setTextSelection({from:1,to:5});instance.commands.unsetMark('highlight');instance.commands.unsetMark('textStyle')});
   assert.equal(instance.getJSON().content[0].content[0].marks,undefined);
+  await act(async()=>{instance.commands.setTextSelection({from:1,to:5})});
+  await click('انتخاب رنگ متن');assert.ok(document.querySelector('.article-color-popover'));
+  await click('رنگ متن #1D4ED8');assert.ok(instance.getJSON().content[0].content[0].marks.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#1d4ed8'));
+  await act(async()=>{instance.commands.setContent('<p><span style="color: rgb(17, 34, 51)"><mark data-color="#fef08a">legacy</mark></span></p>')});
+  const restored=instance.getJSON().content[0].content[0].marks;assert.ok(restored.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#112233'));assert.ok(restored.some(mark=>mark.type==='highlight'&&mark.attrs.color==='#fef08a'));
   await act(async()=>instance.commands.setContent('<p></p>'));
+
   await click('درشت');assert.equal([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='درشت').getAttribute('aria-pressed'),'true');
   await click('فهرست');assert.ok(document.querySelector('.article-editor__content ul'));
   await click('فهرست');await click('شماره‌دار');assert.ok(document.querySelector('.article-editor__content ol'));await click('شماره‌دار');await click('فهرست');

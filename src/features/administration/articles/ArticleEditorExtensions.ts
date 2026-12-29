@@ -6,8 +6,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import Image from '@tiptap/extension-image';
-import Highlight from '@tiptap/extension-highlight';
-import {TextStyle,Color} from '@tiptap/extension-text-style';
+import {ArticleTextColor,ArticleHighlight} from './ArticleColorMarks';
 import {createLowlight} from 'lowlight';
 import javascript from 'highlight.js/lib/languages/javascript';
 import typescript from 'highlight.js/lib/languages/typescript';
@@ -25,7 +24,7 @@ export const articleEditorExtensions=[
  StarterKit.configure({codeBlock:false,link:{openOnClick:false,autolink:false}}),
  CodeBlockLowlight.configure({lowlight,defaultLanguage:'plaintext',enableTabIndentation:true}),
  TableKit.configure({table:{resizable:true}}),TextAlign.configure({types:['heading','paragraph']}),
- TaskList,TaskItem.configure({nested:true}), TextStyle,Color,Highlight.configure({multicolor:true}),
+ TaskList,TaskItem.configure({nested:true}), ArticleTextColor,ArticleHighlight,
  LocalImage.configure({allowBase64:false,resize:false}),
  Placeholder.configure({placeholder:'نوشتن مقاله را از اینجا شروع کن…'})
 ];
