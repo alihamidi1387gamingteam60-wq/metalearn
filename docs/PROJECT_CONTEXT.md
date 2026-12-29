@@ -38,3 +38,5 @@ The owner now requests SMS integration as part of the target architecture; an is
 
 ### Article storage foundation
 Offline Drizzle migration `0025_gifted_the_liberteens` introduces article identity, versioned rich content, media and version-media references. This is storage only: editor, draft/publish workflows, public routes, file authorization and article permissions are not implemented. The generic migration command runs all pending migrations; check history and backups first, especially destructive `0022`. See DESIGN_NOTES for schema contracts and deployment precautions.
+
+Article management now has an Owner-only visual shell using the podcast panel's shared components. Lists and search are deliberately disconnected; article access policy, APIs, creation, details and real review are future work. The podcast review dialog presentation is shared without granting article operations.

@@ -10,6 +10,7 @@ import {AuthApiError} from '@/features/auth/auth-api';
 import {AccountRow} from '../AccountRow';
 import {AdminContentHeader} from '../AdminContentHeader';
 import {AdminContentTabs} from '../AdminContentTabs';
+import {AdminContentSearch} from '../AdminContentSearch';
 import {adminDeleteResult} from '../admin-api';
 import {showToast} from '@/components/ui/toast/toast';
 import {PodcastDeleteDialog} from './PodcastDeleteDialog';
@@ -71,7 +72,7 @@ export function PodcastsPage({section,staffPermissions}:{section:Section;staffPe
     <AdminContentTabs label={fa?'بخش‌های پادکست':'Podcast sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:<>{fa?tab.fa:tab.en}{tab.id==='queue'&&<AdminQueueBadge count={queueCount} fa={fa} subject="podcast"/>}</>}))} />
     <div className="admin-content-section-head"><div><h2>{fa?tabs.find(t=>t.id===section)?.fa:tabs.find(t=>t.id===section)?.en}</h2><p>{section==='queue'?(fa?'درخواست‌های آمادهٔ برسی نمایش داده می‌شوند؛ آثار ضبط‌شده یا ارسال‌شده توسط خودت در این صف نیستند.':'Submissions eligible for your review appear here; podcasts you authored or submitted are excluded.'):section==='all'?(fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.'):section==='upload'?(hideOwnerSubmissions?(fa?'پادکست خود را برای انتشار آماده کن.':'Prepare your podcast for publication.'):(fa?'نسخه‌های در حال آماده‌سازی یا برسی خودت.':'Your drafts and submissions.')):(fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published podcasts.')}</p></div></div>
     {section==='upload'&&<><PodcastUploadForm owner={staffPermissions===undefined} onSubmitted={reload} />{!hideOwnerSubmissions&&<div className="podcast-working-heading"><h2>{fa?'نسخه‌های در حال برسی':'Your submissions'}</h2><p>{fa?'نسخه‌های در انتظار یا نیازمند اصلاح در این بخش نمایش داده می‌شوند.':'Drafts and submissions appear here.'}</p></div>}</>}
-    {section==='all'&&<div className="podcast-search"><input id="podcast-search" type="search" aria-label={fa?'جست‌وجوی پادکست‌ها':'Search podcasts'} maxLength={100} value={search} onChange={e=>{++request.current;setState('loading');setSearch(e.target.value)}} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'} /></div>}
+    {section==='all'&&<AdminContentSearch id="podcast-search" label={fa?'جست‌وجوی پادکست‌ها':'Search podcasts'} value={search} onChange={value=>{++request.current;setState('loading');setSearch(value)}} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'} />}
     {!hideOwnerSubmissions && (state==='loading'?<div className="admin-content-empty" role="status">{fa?'در حال دریافت پادکست‌ها…':'Loading podcasts…'}</div>:state==='error'?<div className="admin-content-empty" role="alert">{errorStatus===429?(fa?'تعداد درخواست‌ها زیاد است؛ بعداً دوباره تلاش کن.':'Too many requests; please try again later.'):listError} <button type="button" onClick={reload}>{fa?'تلاش دوباره':'Try again'}</button></div>:pages[index]?.items.length?<div className="users-list">{pages[index].items.map(item=>{
       const owner=staffPermissions===undefined;
       const canEdit=section!=='queue'&&item.status==='published'&&(owner||item.isOwn||!!staffPermissions?.includes('podcasts:edit-others'));

@@ -226,3 +226,10 @@
 .admin-review-actions > button { cursor:pointer; }
 .admin-review-actions > button:disabled { opacity:.55; cursor:not-allowed; }
 .admin-review-actions > button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+
+/* Shared layout for article and podcast administration. */
+.admin-workspace .dashboard-main > .content-management { margin-top:24px; overflow:hidden; }
+.admin-content-search { display:grid; gap:8px; margin:20px 0; }
+.admin-content-search input { width:100%; min-width:0; padding:12px 14px; border:1px solid var(--border, #48442b); border-radius:12px; background:transparent; color:inherit; font:inherit; }
+.admin-content-search input:focus-visible { outline:2px solid #d9c321; outline-offset:2px; }
+.admin-content-search input:disabled { cursor:not-allowed; opacity:.65; }

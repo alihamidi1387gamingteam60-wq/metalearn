@@ -12,6 +12,7 @@ export type DashboardIconName =
   | 'arrow'
   | 'spark'
   | 'podcast'
+  | 'article'
   | 'comment'
   | 'clock'
   | 'check'
@@ -19,6 +20,7 @@ export type DashboardIconName =
   | 'camera'
   | 'logout';
 const icons: Record<DashboardIconName, ReactNode> = {
+  article: <><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 12h7M9 16h7"/></>,
   comment: <><path d="M4 5h16v12H9l-5 3V5Z"/><path d="M8 9h8M8 13h5"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-2 7-2 9h16c0-2-2-2-2-9ZM10 20h4" /></>,
   home: (

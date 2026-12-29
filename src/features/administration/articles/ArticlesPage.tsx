@@ -1,0 +1,35 @@
+'use client';
+
+import {useLocale} from '@/hooks/use-locale';
+import {AdminContentEmpty} from '../AdminContentEmpty';
+import {AdminContentHeader} from '../AdminContentHeader';
+import {AdminContentTabs} from '../AdminContentTabs';
+import {AdminContentSearch} from '../AdminContentSearch';
+
+export type ArticleSection = 'all' | 'mine' | 'upload' | 'queue';
+const tabs: {id:ArticleSection; fa:string; en:string; href:string}[] = [
+  {id:'all',fa:'همه مقاله‌ها',en:'All articles',href:'/admin/articles'},
+  {id:'mine',fa:'مقاله‌های من',en:'My articles',href:'/admin/articles/mine'},
+  {id:'upload',fa:'ثبت مقاله',en:'Create article',href:'/admin/articles/upload'},
+  {id:'queue',fa:'لیست انتظار',en:'Review queue',href:'/admin/articles/queue'}
+];
+
+/** Owner-only visual shell: never infer data, counts, permissions or article actions. */
+export function ArticlesPage({section}:{section:ArticleSection}) {
+  const {language}=useLocale(), fa=language==='fa';
+  const active=tabs.find(tab=>tab.id===section)!;
+  const description=section==='all'
+    ? (fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.')
+    : section==='mine' ? (fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published articles.')
+    : section==='queue' ? (fa?'درخواست‌های آمادهٔ بررسی در این بخش نمایش داده می‌شوند.':'Submissions ready for review appear here.')
+    : (fa?'مقاله خود را برای انتشار آماده کن.':'Prepare your article for publication.');
+  const title=section==='upload' ? (fa?'بخش ثبت مقاله هنوز متصل نشده است':'Article creation is not connected yet')
+    : (fa?'فهرست مقاله‌ها هنوز متصل نشده است':'Article list is not connected yet');
+  return <section className="administration-card content-management admin-content-page" dir={fa?'rtl':'ltr'}>
+    <AdminContentHeader icon="article" fa={fa} title={fa?'مدیریت مقاله‌ها':'Article management'} description={fa?'مقاله‌ها و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your articles and publication status.'} count={null} countLabel={fa?'مقاله عمومی':'Published articles'} />
+    <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={tabs.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
+    <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
+    {section==='all'&&<AdminContentSearch id="article-search" label={fa?'جست‌وجوی مقاله‌ها':'Search articles'} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'} value="" onChange={()=>{}} disabled />}
+    <AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />
+  </section>;
+}

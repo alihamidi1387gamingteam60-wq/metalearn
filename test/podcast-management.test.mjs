@@ -7,6 +7,8 @@ import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
+function compileSearch(){const js=ts.transpileModule(readFileSync('src/features/administration/AdminContentSearch.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;const mod={exports:{}};new Function('require','module','exports',js)(require,mod,mod.exports);return mod.exports}
+
 test('podcast views show only permitted tabs and use the matching scoped endpoint',async()=>{
   const dom=new JSDOM('<div id="root"></div>'), originals={};for(const k of ['window','document','HTMLElement']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const calls=[];let failure=null;let items=[{id:'one',title:'A podcast',authorName:'Author',status:'pending',feedback:null,isEdit:true}];
@@ -25,7 +27,8 @@ test('podcast views show only permitted tabs and use the matching scoped endpoin
     './podcasts.css':{},
     './PodcastNotifications':{PodcastNotifications:()=>null}
   };
-  const tabsJs=ts.transpileModule(readFileSync('src/features/administration/AdminContentTabs.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,tabsModule={exports:{}};new Function('require','module','exports',tabsJs)(name=>name in mocks?mocks[name]:require(name),tabsModule,tabsModule.exports);mocks['../AdminContentTabs']=tabsModule.exports;
+  const tabsJs=ts.transpileModule(readFileSync('src/features/administration/AdminContentTabs.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,tabsModule={exports:{}};new Function('require','module','exports',tabsJs)(name=>name in mocks?mocks[name]:require(name),tabsModule,tabsModule.exports);mocks['../AdminContentSearch']=compileSearch();
+  mocks['../AdminContentTabs']=tabsModule.exports;
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastsPage.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
