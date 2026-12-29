@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {JSDOM} from 'jsdom';
+import React,{act} from 'react';
+import ts from 'typescript';
+const require=createRequire(import.meta.url);
+
+test('article creation prototype previews locally and never claims availability or upload',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}),originals={};
+ for(const key of ['window','document','HTMLElement','HTMLInputElement','HTMLTextAreaElement','HTMLDialogElement','MouseEvent','KeyboardEvent','Event']){originals[key]=globalThis[key];globalThis[key]=dom.window[key]}
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=> 'blob:cover';URL.revokeObjectURL=()=>revoked++;
+ dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
+ const {createRoot}=await import('react-dom/client');
+ const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/hooks/use-backdrop-dismiss':{useBackdropDismiss:()=>({})},'../podcasts/podcasts.css':{},'./article-create.css':{}};
+ const code=ts.transpileModule(readFileSync('src/features/administration/articles/ArticleCreateForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};
+ new Function('require','module','exports',code)(name=>name in mocks?mocks[name]:require(name),mod,mod.exports);
+ const root=createRoot(document.getElementById('root'));
+ const click=async el=>act(async()=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+ const input=async(el,value)=>act(async()=>{Object.getOwnPropertyDescriptor(el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
+ const file=async entry=>act(async()=>{const el=document.querySelector('input[type=file]');Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}))});
+ try {
+  await act(async()=>root.render(React.createElement(mod.exports.ArticleCreateForm)));
+  assert.match(document.body.textContent,/ذخیره یا ارسال نمی‌شوند/);assert.match(document.body.textContent,/یکتایی اسلاگ هنوز بررسی نمی‌شود/);
+  assert.equal(document.querySelector('input[type=file]').accept,'image/jpeg,image/png,image/webp');
+  await file({name:'bad.gif',type:'image/gif',size:1});assert.match(document.body.textContent,/فقط تصویر JPG/);
+  await file({name:'large.jpg',type:'image/jpeg',size:10*1024*1024+1});assert.match(document.body.textContent,/حداکثر ۱۰ مگابایت باشد/);
+  await file({name:'cover.jpg',type:'image/jpeg',size:10*1024*1024});assert.equal(document.querySelector('.article-create__thumbnail img').getAttribute('src'),'blob:cover');
+  await file({name:'other.png',type:'image/png',size:50});assert.equal(revoked,1);
+  await click(document.querySelector('.article-create__remove'));assert.equal(revoked,2);assert.equal(document.querySelector('.article-create__thumbnail img'),null);
+  assert.equal(document.querySelector('input[placeholder="عنوان مقاله را بنویس"]').maxLength,200);assert.equal(document.querySelector('textarea').maxLength,2000);
+  const tag=document.querySelector('[aria-label="تگ جدید مقاله"]');await input(tag,'برنامه نویسی');await click([...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن'));assert.equal(document.querySelectorAll('.podcast-tag').length,1);
+  await input(tag,'برنامه نویسی');await click([...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن'));assert.match(document.body.textContent,/قبلاً اضافه شده/);await click(document.querySelector('.podcast-tag button'));assert.equal(document.querySelectorAll('.podcast-tag').length,0);
+  const slug=document.querySelector('input[placeholder="my-article-title"]');assert.equal(slug.maxLength,200);
+  for(const invalid of ['Hello','hello--world','-hello','hello-','سلام','hello world']){await input(slug,invalid);assert.equal(slug.getAttribute('aria-invalid'),'true',invalid)}
+  await input(slug,'hello-world-2');assert.equal(slug.getAttribute('aria-invalid'),'false');assert.match(document.body.textContent,/یکتایی اسلاگ هنوز بررسی نمی‌شود/);
+  await click(document.querySelector('.podcast-related-trigger'));assert.ok(document.querySelector('dialog[open]'));assert.match(document.querySelector('dialog').textContent,/هنوز به سرور متصل نیست/);assert.ok([...document.querySelectorAll('dialog button')].find(e=>e.textContent==='ثبت انتخاب').disabled);
+  await click([...document.querySelectorAll('dialog button')].find(e=>e.textContent==='انصراف'));assert.equal(document.querySelector('dialog'),null);
+ }finally{await act(async()=>root.unmount());dom.window.close();for(const key of Object.keys(originals))globalThis[key]=originals[key];URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;delete globalThis.IS_REACT_ACT_ENVIRONMENT}
+});

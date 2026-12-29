@@ -5,6 +5,7 @@ import {AdminContentEmpty} from '../AdminContentEmpty';
 import {AdminContentHeader} from '../AdminContentHeader';
 import {AdminContentTabs} from '../AdminContentTabs';
 import {AdminContentSearch} from '../AdminContentSearch';
+import {ArticleCreateForm} from './ArticleCreateForm';
 
 export type ArticleSection = 'all' | 'mine' | 'upload' | 'queue';
 const tabs: {id:ArticleSection; fa:string; en:string; href:string}[] = [
@@ -32,6 +33,6 @@ export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;
     <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
     <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
     {section==='all'&&<AdminContentSearch id="article-search" label={fa?'جست‌وجوی مقاله‌ها':'Search articles'} placeholder={fa?'جست‌وجو در عنوان یا توضیحات':'Search title or description'} value="" onChange={()=>{}} disabled />}
-    <AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />
+    {section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
   </section>;
 }
