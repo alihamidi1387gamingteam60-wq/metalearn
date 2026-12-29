@@ -21,14 +21,14 @@ test('related lookup uses published revisions, escapes LIKE and paginates',async
 });
 test('article read routes require session, validate inputs and call authorization service',async()=>{
  const auth=createAuthorization(async token=>token==='yes'?{user:{id:actor.userId},sessionId:actor.sessionId,roles:['admin'],expiresAt:new Date(Date.now()+10000)}:null,false);let calls=[];
- const service={async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}},async list(a,v,q,c){calls.push([a,v,q,c]);return {items:[],nextCursor:null,totalPublished:0}}};
+ const service={async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}},async list(a,v,q,c){calls.push([a,v,q,c]);return {items:[],nextCursor:null,totalPublished:0}},async queue(a,c){calls.push([a,c]);return {items:[],nextCursor:null,totalQueue:0}}};
  const server=createApp(['http://localhost:3000'],{authorization:auth,articleLookup:service}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin/articles`;const headers={Cookie:'metalearn-access=yes'};
   assert.equal((await fetch(`${root}/slug-availability?slug=example`)).status,401);
   assert.equal((await fetch(`${root}/slug-availability?slug=UPPER`,{headers})).status,400);
-  assert.equal((await fetch(`${root}/related?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/list/queue`,{headers})).status,400);assert.equal((await fetch(`${root}/list/mine?after=bad`,{headers})).status,400);assert.equal(calls.length,0);
+  assert.equal((await fetch(`${root}/related?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/list/queue`,{headers})).status,400);assert.equal((await fetch(`${root}/list/mine?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/queue?after=bad`,{headers})).status,400);assert.equal(calls.length,0);
   const slug=await fetch(`${root}/slug-availability?slug=example`,{headers});assert.equal(slug.status,200);assert.match(slug.headers.get('cache-control'),/no-store/);assert.deepEqual(await slug.json(),{data:{available:true}});
-  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);assert.equal((await fetch(`${root}/list/mine`,{headers})).status,200);assert.deepEqual(calls[2],[actor,'mine','',null]);
+  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);assert.equal((await fetch(`${root}/list/mine`,{headers})).status,200);assert.deepEqual(calls[2],[actor,'mine','',null]);assert.equal((await fetch(`${root}/queue`,{headers})).status,200);assert.deepEqual(calls[3],[actor,null]);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });
 
@@ -36,7 +36,7 @@ test('published list enforces list scopes, excludes draft fields and uses escape
  const calls=[];let role='admin',grants=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){
   calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];
-  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&(scope==='mine'||grants.includes('articles:update')||(scope==='all'&&grants.includes('articles:edit-others'))));
+  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&(scope==='mine'||(['create','all'].includes(scope)&&grants.includes('articles:update'))||(scope==='all'&&grants.includes('articles:edit-others'))||(scope==='queue'&&grants.includes('articles:approve'))));
   return [allowed?[{id:actor.userId}]:[]];
  },async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:9}]];
   return [Array.from({length:8},(_,i)=>({id:`00000000-0000-4000-8000-00000000000${i}`,authorId:actor.userId,authorName:'Writer',title:'Published',sortPublished:'2026-12-20 09:20:00.000000',contentJson:'SECRET'}))];
@@ -48,4 +48,16 @@ test('published list enforces list scopes, excludes draft fields and uses escape
  role='user';await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
  role='admin';grants=['articles:edit-others'];page=await service.list(actor,'all','%_!',page.nextCursor);assert.ok(page.nextCursor);const query=calls.filter(call=>call.sql.includes('DATE_FORMAT(a.published_at')).at(-1);assert.doesNotMatch(query.sql,/a\.author_id=\?/);assert.equal(query.params[0],'%!%!_!!%');assert.match(query.sql,/published_at < \?/);
  assert.throws(()=>service.list(actor,'all','','bad'),TypeError);
+});
+
+
+test('review queue requires approve grant and excludes own author and submitter',async()=>{
+ const calls=[];let grant=false;
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];return [grant?[{id:actor.userId}]:[]]},async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:1}]];return [[{id:'a',title:'Pending',authorId:'other',authorName:'Author',isEdit:1,sortCreated:'2026-12-20 09:20:00.000000',contentJson:'PRIVATE'}]]}};
+ const service=createArticleLookupService({async getConnection(){return conn}});
+ await assert.rejects(service.queue(actor,null),ArticleLookupForbidden);grant=true;
+ const page=await service.queue(actor,null);assert.equal(page.totalQueue,1);assert.equal(page.items[0].isEdit,true);assert.equal('contentJson' in page.items[0],false);
+ const authorization=calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions'));assert.match(authorization.sql, /articles:approve/);assert.deepEqual(authorization.params.slice(2),['queue','queue','queue','queue']);
+ const query=calls.find(item=>item.sql.includes('DATE_FORMAT(r.created_at'));assert.match(query.sql,/working_status='pending'/);assert.match(query.sql,/a.author_id<>\?/);assert.match(query.sql,/a.submitted_by<>\?/);assert.deepEqual(query.params.slice(0,2),[actor.userId,actor.userId]);
+ assert.throws(()=>service.queue(actor,'bad'),TypeError);
 });

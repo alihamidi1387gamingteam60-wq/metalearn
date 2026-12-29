@@ -10,7 +10,7 @@ export function isArticleSlug(value:unknown):value is string {
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
-  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'mine'|'all'='create'):Promise<T> {
+  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'mine'|'all'|'queue'='create'):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -21,7 +21,7 @@ export function createArticleLookupService(pool:Pool) {
           WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
           AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
             OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-              AND (?='mine' OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND (g.permission='articles:update' OR (?='all' AND g.permission='articles:edit-others')))))) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope]);
+              AND (?='mine' OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('create','all') AND g.permission='articles:update') OR (?='all' AND g.permission='articles:edit-others') OR (?='queue' AND g.permission='articles:approve')))))) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
         const value=await read(conn);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}
@@ -53,6 +53,29 @@ export function createArticleLookupService(pool:Pool) {
         return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId})),
           nextCursor:rows.length>7?`${page[page.length-1].sortPublished}~${page[page.length-1].id}`:null,totalPublished:Number(counts[0].total)};
       },view);
+    },
+    queue(actor:Actor,after:string|null) {
+      const cursor=after?parseDatetimeKeysetCursor(after):null;
+      if(after&&!cursor)throw new TypeError('Invalid cursor');
+      return authorized(actor,async conn=>{
+        const values:(string|number)[]=[actor.userId,actor.userId];
+        if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
+        values.push(8);
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,r.title,u.display_name AS authorName,
+          DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s.%f') AS sortCreated,
+          (a.published_revision_id IS NOT NULL) AS isEdit
+          FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          JOIN users u ON u.id=a.author_id
+          WHERE a.working_status='pending' AND a.author_id<>? AND (a.submitted_by IS NULL OR a.submitted_by<>?)
+          ${cursor?'AND (r.created_at < ? OR (r.created_at = ? AND a.id < ?))':''}
+          ORDER BY r.created_at DESC,a.id DESC LIMIT ?`,values);
+        const [counts]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM articles a
+          JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          WHERE a.working_status='pending' AND a.author_id<>? AND (a.submitted_by IS NULL OR a.submitted_by<>?)`,[actor.userId,actor.userId]);
+        const page=rows.slice(0,7);
+        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:false,isEdit:!!row.isEdit})),
+          nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null,totalQueue:Number(counts[0].total)};
+      },'queue');
     },
     slugAvailable(actor:Actor,slug:string) {
       if(!isArticleSlug(slug))throw new TypeError('Invalid slug');

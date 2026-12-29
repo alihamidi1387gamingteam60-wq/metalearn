@@ -26,7 +26,7 @@ export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;
   const description=section==='all'
     ? (fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.')
     : section==='mine' ? (fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published articles.')
-    : section==='queue' ? (fa?'درخواست‌های آمادهٔ بررسی در این بخش نمایش داده می‌شوند.':'Submissions ready for review appear here.')
+    : section==='queue' ? (fa?'درخواست‌های دیگران برای بررسی نمایش داده می‌شوند؛ آثار خودت در صف نیستند.':'Submissions from others are shown; your own work is excluded.')
     : (fa?'مقاله خود را برای انتشار آماده کن.':'Prepare your article for publication.');
   const title=section==='upload' ? (fa?'بخش ثبت مقاله هنوز متصل نشده است':'Article creation is not connected yet')
     : (fa?'فهرست مقاله‌ها هنوز متصل نشده است':'Article list is not connected yet');
@@ -34,6 +34,6 @@ export function ArticlesPage({section,staffPermissions}:{section:ArticleSection;
     <AdminContentHeader icon="article" fa={fa} title={fa?'مدیریت مقاله‌ها':'Article management'} description={fa?'مقاله‌ها و وضعیت انتشار را یک‌جا دنبال کن.':'Follow your articles and publication status.'} count={count} countLabel={fa?'مقاله عمومی':'Published articles'} />
     <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
     <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
-    {section==='all'||section==='mine'?<PublishedArticlesList section={section} onCount={setCount}/>:section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
+    {section==='all'||section==='mine'||section==='queue'?<PublishedArticlesList section={section} onCount={setCount}/>:section==='upload'?<ArticleCreateForm />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
   </section>;
 }

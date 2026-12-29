@@ -15,7 +15,7 @@ test('article shell uses shared UI for all sections and does not invent content 
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  for(const section of ['all','mine','upload','queue']){
   const html=renderToStaticMarkup(React.createElement(ArticlesPage,{section}));
-  assert.match(html,/مدیریت مقاله‌ها/); if(section==='upload'||section==='queue')assert.match(html,/هنوز متصل نشده است/);else assert.match(html,/فهرست منتشرشده/);assert.match(html,/admin-content-hero/); assert.match(html,/admin-content-tabs/);
+  assert.match(html,/مدیریت مقاله‌ها/); if(section==='upload')assert.match(html,/هنوز متصل نشده است/);else assert.match(html,/فهرست منتشرشده/);assert.match(html,/admin-content-hero/); assert.match(html,/admin-content-tabs/);
   assert.equal((html.match(/class="admin-content-tab /g)||[]).length,4);
   const href=section==='all'?'/admin/articles':`/admin/articles/${section}`;
   assert.ok(html.includes(`href="${href}" aria-current="page"`));
