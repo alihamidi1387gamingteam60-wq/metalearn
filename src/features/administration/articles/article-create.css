@@ -3,3 +3,8 @@
 .article-create__remove { margin-inline-start:10px; padding:0; border:0; background:transparent; color:var(--accent); font:inherit; cursor:pointer; }
 .article-create .podcast-field small { margin:0; font-weight:400; }
 .article-create .podcast-picker__footer button:disabled { opacity:.45; cursor:not-allowed; }
+
+.article-mine-filter { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px; }
+.article-mine-filter button { border:1px solid var(--line); border-radius:9px; padding:8px 13px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
+.article-mine-filter button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); }
+.article-mine-filter button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

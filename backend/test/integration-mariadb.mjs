@@ -108,10 +108,13 @@ test('MariaDB draft migration and transactional concurrency', { skip: !enabled &
       await assert.rejects(lookup.slugAvailable(staffActor,'new-slug'));
       await pool.execute("UPDATE articles SET working_status='pending',submitted_by=?,submitted_at=CURRENT_TIMESTAMP(3) WHERE id=?",[author,a]);
       await assert.rejects(lookup.queue(staffActor,null));
+      assert.equal((await lookup.ownQueue(actor,null)).items[0].id,a);
+      assert.equal((await lookup.ownQueue(staffActor,null)).items.length,0);
       assert.equal((await lookup.queue(actor,null)).items.length,0);
       await pool.execute("INSERT INTO admin_permission_grants (user_id,permission) VALUES (?,'articles:approve')",[staff]);
       const reviewQueue=await lookup.queue(staffActor,null);assert.equal(reviewQueue.items.length,1);assert.equal(reviewQueue.items[0].id,a);assert.equal(reviewQueue.items[0].isEdit,true);
       await pool.execute("UPDATE articles SET submitted_by=? WHERE id=?",[staff,a]);
+      assert.equal((await lookup.ownQueue(staffActor,null)).items[0].id,a);
       assert.equal((await lookup.queue(staffActor,null)).items.length,0);
       await pool.execute("UPDATE articles SET working_status='draft',submitted_by=NULL,submitted_at=NULL WHERE id=?",[a]);
       await pool.execute('DELETE FROM admin_permission_grants WHERE user_id=?',[staff]);

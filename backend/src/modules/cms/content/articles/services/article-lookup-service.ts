@@ -77,6 +77,27 @@ export function createArticleLookupService(pool:Pool) {
           nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null,totalQueue:Number(counts[0].total)};
       },'queue');
     },
+    /** Only the author or submitter can see their own in-review items. */
+    ownQueue(actor:Actor,after:string|null) {
+      const cursor=after?parseDatetimeKeysetCursor(after):null;
+      if(after&&!cursor)throw new TypeError('Invalid cursor');
+      return authorized(actor,async conn=>{
+        const values:(string|number)[]=[actor.userId,actor.userId];
+        if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
+        values.push(8);
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,r.title,u.display_name AS authorName,
+          DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s.%f') AS sortCreated,
+          (a.published_revision_id IS NOT NULL) AS isEdit
+          FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          JOIN users u ON u.id=a.author_id
+          WHERE a.working_status='pending' AND (a.author_id=? OR a.submitted_by=?)
+          ${cursor?'AND (r.created_at < ? OR (r.created_at = ? AND a.id < ?))':''}
+          ORDER BY r.created_at DESC,a.id DESC LIMIT ?`,values);
+        const page=rows.slice(0,7);
+        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId,isEdit:!!row.isEdit})),
+          nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null};
+      },'mine');
+    },
     slugAvailable(actor:Actor,slug:string) {
       if(!isArticleSlug(slug))throw new TypeError('Invalid slug');
       return authorized(actor,async conn=>{

@@ -17,6 +17,12 @@ export function createArticleLookupRoutes(auth:Authorization,service:ArticleLook
     const p=principalFrom(res);try{return res.json({data:await service.queue({userId:p.user.id,sessionId:p.sessionId},typeof after==='string'?after:null)})}
     catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
+  router.get('/my-queue',auth.requireAuthenticated(),async(req,res,next)=>{
+    const after=req.query.after;
+    if(Object.keys(req.query).some(key=>key!=='after')||(after!==undefined&&(typeof after!=='string'||!parseDatetimeKeysetCursor(after))))return res.status(400).json({error:{code:'INVALID'}});
+    const p=principalFrom(res);try{return res.json({data:await service.ownQueue({userId:p.user.id,sessionId:p.sessionId},typeof after==='string'?after:null)})}
+    catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
+  });
   router.get('/list/:view',auth.requireAuthenticated(),async(req,res,next)=>{
     const view=req.params.view,query=req.query.q,after=req.query.after;
     if((view!=='mine'&&view!=='all')||Object.keys(req.query).some(key=>!['q','after'].includes(key))||

@@ -29,6 +29,7 @@ test('published article list reads data, searches, paginates and does not link t
   await input('none');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.equal(calls.at(-1),'articles/list/all?q=none');assert.match(document.body.textContent,/No articles found/);
   fail=true;await input('error');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.match(document.body.textContent,/do not have access/);assert.equal(counts.at(-1),null);
   fail=false;await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'mine',section:'mine',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/list/mine');assert.equal(document.querySelector('#article-search'),null);
+  await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'my-queue',section:'my-queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/my-queue');assert.match(document.body.textContent,/Awaiting review/);
   await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'queue',section:'queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/queue');assert.match(document.body.textContent,/Awaiting review/);assert.match(document.body.textContent,/approval and rejection are not active yet/);
  }finally{await act(async()=>root.unmount());dom.window.close();for(const k of Object.keys(originals))globalThis[k]=originals[k];delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });
