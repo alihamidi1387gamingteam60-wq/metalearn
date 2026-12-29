@@ -2,9 +2,12 @@
 
 import {useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
+import dynamic from 'next/dynamic';
 import {useBackdropDismiss} from '@/hooks/use-backdrop-dismiss';
 import '../podcasts/podcasts.css';
 import './article-create.css';
+
+const ArticleEditor=dynamic(()=>import('./ArticleEditor'),{ssr:false,loading:()=> <p role="status">در حال بارگذاری ویرایشگر…</p>});
 
 const COVER_LIMIT=10*1024*1024;
 const TITLE_LIMIT=200, DESCRIPTION_LIMIT=2000, TAG_LIMIT=30, TAG_LENGTH=80, SLUG_LIMIT=200;
@@ -66,6 +69,7 @@ export function ArticleCreateForm() {
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'مقاله‌های مرتبط':'Related articles'}</h3><p>{fa?'اختیاری؛ حداکثر چهار مقاله منتشرشده را انتخاب کن.':'Optional; select up to four published articles.'}</p></div>
       <button type="button" className="podcast-related-trigger" onClick={()=>setPickerOpen(true)}><span>{fa?'انتخاب مقاله‌های مرتبط':'Choose related articles'}</span><strong>{fa?'۰ / ۴':'0 / 4'}</strong></button>
     </section>
+    <ArticleEditor />
     {pickerOpen&&<ArticleRelatedPicker onClose={()=>setPickerOpen(false)} />}
   </form>;
 }

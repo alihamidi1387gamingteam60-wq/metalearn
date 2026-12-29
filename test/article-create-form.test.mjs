@@ -13,7 +13,7 @@ test('article creation prototype previews locally and never claims availability 
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=> 'blob:cover';URL.revokeObjectURL=()=>revoked++;
  dom.window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};dom.window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
  const {createRoot}=await import('react-dom/client');
- const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/hooks/use-backdrop-dismiss':{useBackdropDismiss:()=>({})},'../podcasts/podcasts.css':{},'./article-create.css':{}};
+ const mocks={'next/dynamic':{__esModule:true,default:()=>()=>null},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/hooks/use-backdrop-dismiss':{useBackdropDismiss:()=>({})},'../podcasts/podcasts.css':{},'./article-create.css':{}};
  const code=ts.transpileModule(readFileSync('src/features/administration/articles/ArticleCreateForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText,mod={exports:{}};
  new Function('require','module','exports',code)(name=>name in mocks?mocks[name]:require(name),mod,mod.exports);
  const root=createRoot(document.getElementById('root'));
