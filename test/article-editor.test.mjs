@@ -11,18 +11,27 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
  for(const key of ['window','document','navigator','HTMLElement','HTMLInputElement','Element','Node','MutationObserver','DOMParser','getComputedStyle','MouseEvent','KeyboardEvent','Event','requestAnimationFrame','cancelAnimationFrame']){
   originals[key]=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{value:dom.window[key],writable:true,configurable:true});
  }
- globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+ globalThis.IS_REACT_ACT_ENVIRONMENT=true;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=>`blob:article-preview`;URL.revokeObjectURL=()=>revoked++;
  const result=await build({entryPoints:['src/features/administration/articles/ArticleEditor.tsx'],bundle:true,write:false,platform:'node',format:'cjs',external:['react','react-dom','react/jsx-runtime'],loader:{'.css':'empty'},plugins:[{name:'locale',setup(build){build.onResolve({filter:/^@\/hooks\/use-locale$/},()=>({path:'locale',namespace:'mock'}));build.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'exports.useLocale = () => ({language: "fa"});',loader:'js'}))}}]});
  const mod={exports:{}};new Function('require','module','exports',result.outputFiles[0].text)(require,mod,mod.exports);
  const {createRoot}=await import('react-dom/client');const root=createRoot(document.getElementById('root'));
- const click=async text=>{const button=[...document.querySelectorAll('button')].find(element=>element.textContent===text);assert.ok(button,text);await act(async()=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))};
+ const click=async text=>{const button=[...document.querySelectorAll('button')].find(element=>element.getAttribute('aria-label')===text);assert.ok(button,text);await act(async()=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))};
  try {
   await act(async()=>root.render(React.createElement(mod.exports.default)));
-  const editable=document.querySelector('[contenteditable=true]');assert.ok(editable);assert.equal(editable.getAttribute('dir'),'rtl');assert.match(document.body.textContent,/متن ذخیره نمی‌شود/);
-  await click('درشت');assert.equal([...document.querySelectorAll('button')].find(b=>b.textContent==='درشت').getAttribute('aria-pressed'),'true');
+  const editable=document.querySelector('[contenteditable=true]');assert.ok(editable);assert.equal(editable.getAttribute('dir'),'rtl');assert.match(document.body.textContent,/متن و تصاویر ذخیره نمی‌شوند/);
+  await click('درشت');assert.equal([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='درشت').getAttribute('aria-pressed'),'true');
   await click('فهرست');assert.ok(document.querySelector('.article-editor__content ul'));
-  await click('فهرست');await click('کد');assert.ok(document.querySelector('.article-editor__content pre code'));assert.ok(document.querySelector('select[aria-label="زبان کد"]'));
-  await click('کد');await click('جدول');assert.ok(document.querySelector('.article-editor__content table'));assert.equal(document.querySelectorAll('.article-editor__content tr').length,3);
+  await click('فهرست');await click('بلوک کد');assert.ok(document.querySelector('.article-editor__content pre code'));assert.ok(document.querySelector('select[aria-label="زبان کد"]'));
+  await click('بلوک کد');await click('درج جدول');assert.ok(document.querySelector('.article-editor__content table'));assert.equal(document.querySelectorAll('.article-editor__content tr').length,3);
   await click('افزودن سطر');assert.equal(document.querySelectorAll('.article-editor__content tr').length,4);
- }finally{await act(async()=>{await new Promise(resolve=>setTimeout(resolve,80));root.unmount();await new Promise(resolve=>setTimeout(resolve,80))});dom.window.close();for(const key of Object.keys(originals)){if(originals[key])Object.defineProperty(globalThis,key,originals[key]);else delete globalThis[key]}delete globalThis.IS_REACT_ACT_ENVIRONMENT}
+  await act(async()=>root.render(React.createElement(mod.exports.default,{key:'fresh'})));
+  const input=document.querySelector('input[type=file]');
+  async function choose(file){await act(async()=>{Object.defineProperty(input,'files',{configurable:true,value:[file]});input.dispatchEvent(new Event('change',{bubbles:true}))})}
+  await choose({name:'evil.svg',type:'image/svg+xml',size:10});assert.match(document.body.textContent,/فقط تصویر JPG/);
+  await choose({name:'large.png',type:'image/png',size:10*1024*1024+1});assert.match(document.body.textContent,/حداکثر ۱۰ مگابایت/);
+  await choose({name:'cover.png',type:'image/png',size:512});assert.equal(document.querySelector('.article-editor__content img').getAttribute('src'),'blob:article-preview');assert.equal(document.querySelector('.article-editor__content img').getAttribute('alt'),'cover.png');
+  for(let i=0;i<3;i++)await choose({name:`${i}.png`,type:'image/png',size:10*1024*1024});
+  await choose({name:'over-budget.png',type:'image/png',size:10*1024*1024});assert.match(document.body.textContent,/مجموعاً ۴۰ مگابایت/);assert.ok(document.querySelector('.article-editor__content img'));
+
+ }finally{await act(async()=>{await new Promise(resolve=>setTimeout(resolve,80));root.unmount();await new Promise(resolve=>setTimeout(resolve,80))});assert.equal(revoked,4);URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;dom.window.close();for(const key of Object.keys(originals)){if(originals[key])Object.defineProperty(globalThis,key,originals[key]);else delete globalThis[key]}delete globalThis.IS_REACT_ACT_ENVIRONMENT}
 });

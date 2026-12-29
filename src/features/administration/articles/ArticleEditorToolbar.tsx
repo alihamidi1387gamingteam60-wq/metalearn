@@ -1,0 +1,55 @@
+'use client';
+import {useEditorState,type Editor} from '@tiptap/react';
+import {ArticleEditorIcon,type ArticleEditorIconName} from './ArticleEditorIcons';
+
+const languages=[['plaintext','Plain text'],['javascript','JavaScript'],['typescript','TypeScript'],['python','Python'],['css','CSS'],['xml','HTML / XML'],['json','JSON'],['bash','Bash'],['sql','SQL']];
+type Tool={icon:ArticleEditorIconName;fa:string;en:string;pressed?:boolean;disabled?:boolean;run:()=>void};
+export function ArticleEditorToolbar({editor,fa,onImage}:{editor:Editor;fa:boolean;onImage:()=>void}) {
+ const selected=useEditorState({editor,selector:({editor:e})=>({
+  bold:e.isActive('bold'),italic:e.isActive('italic'),strike:e.isActive('strike'),underline:e.isActive('underline'),
+  h2:e.isActive('heading',{level:2}),h3:e.isActive('heading',{level:3}),bullet:e.isActive('bulletList'),ordered:e.isActive('orderedList'),tasks:e.isActive('taskList'),quote:e.isActive('blockquote'),code:e.isActive('codeBlock'),table:e.isActive('table'),
+  image:e.isActive('image'),imageSrc:String(e.getAttributes('image').src||''),imageAlt:String(e.getAttributes('image').alt||''),
+  language:String(e.getAttributes('codeBlock').language||'plaintext'),undo:e.can().chain().focus().undo().run(),redo:e.can().chain().focus().redo().run()
+ })});
+ const groups:Tool[][]=[
+  [
+   {icon:'undo',fa:'بازگشت',en:'Undo',disabled:!selected.undo,run:()=>editor.chain().focus().undo().run()},
+   {icon:'redo',fa:'تکرار',en:'Redo',disabled:!selected.redo,run:()=>editor.chain().focus().redo().run()}
+  ],[
+   {icon:'bold',fa:'درشت',en:'Bold',pressed:selected.bold,run:()=>editor.chain().focus().toggleBold().run()},
+   {icon:'italic',fa:'مورب',en:'Italic',pressed:selected.italic,run:()=>editor.chain().focus().toggleItalic().run()},
+   {icon:'underline',fa:'زیرخط',en:'Underline',pressed:selected.underline,run:()=>editor.chain().focus().toggleUnderline().run()},
+   {icon:'strike',fa:'خط‌خورده',en:'Strike',pressed:selected.strike,run:()=>editor.chain().focus().toggleStrike().run()}
+  ],[
+   {icon:'h2',fa:'تیتر ۲',en:'Heading 2',pressed:selected.h2,run:()=>editor.chain().focus().toggleHeading({level:2}).run()},
+   {icon:'h3',fa:'تیتر ۳',en:'Heading 3',pressed:selected.h3,run:()=>editor.chain().focus().toggleHeading({level:3}).run()}
+  ],[
+   {icon:'right',fa:'راست‌چین',en:'Align right',run:()=>editor.chain().focus().setTextAlign('right').run()},
+   {icon:'center',fa:'وسط‌چین',en:'Align center',run:()=>editor.chain().focus().setTextAlign('center').run()},
+   {icon:'left',fa:'چپ‌چین',en:'Align left',run:()=>editor.chain().focus().setTextAlign('left').run()}
+  ],[
+   {icon:'bullet',fa:'فهرست',en:'Bullet list',pressed:selected.bullet,run:()=>editor.chain().focus().toggleBulletList().run()},
+   {icon:'ordered',fa:'شماره‌دار',en:'Numbered list',pressed:selected.ordered,run:()=>editor.chain().focus().toggleOrderedList().run()},
+   {icon:'tasks',fa:'چک‌لیست',en:'Task list',pressed:selected.tasks,run:()=>editor.chain().focus().toggleTaskList().run()},
+   {icon:'quote',fa:'نقل‌قول',en:'Quote',pressed:selected.quote,run:()=>editor.chain().focus().toggleBlockquote().run()}
+  ],[
+   {icon:'code',fa:'بلوک کد',en:'Code block',pressed:selected.code,run:()=>editor.chain().focus().toggleCodeBlock().run()},
+   {icon:'table',fa:'درج جدول',en:'Insert table',disabled:selected.table,run:()=>editor.chain().focus().insertTable({rows:3,cols:3,withHeaderRow:true}).run()},
+   {icon:'image',fa:'درج تصویر آزمایشی',en:'Insert temporary image',run:onImage}
+  ]
+ ];
+ const tableTools:Tool[]=[
+  {icon:'row-add',fa:'افزودن سطر',en:'Add row',run:()=>editor.chain().focus().addRowAfter().run()},
+  {icon:'col-add',fa:'افزودن ستون',en:'Add column',run:()=>editor.chain().focus().addColumnAfter().run()},
+  {icon:'row-delete',fa:'حذف سطر',en:'Delete row',run:()=>editor.chain().focus().deleteRow().run()},
+  {icon:'col-delete',fa:'حذف ستون',en:'Delete column',run:()=>editor.chain().focus().deleteColumn().run()},
+  {icon:'table-delete',fa:'حذف جدول',en:'Delete table',run:()=>editor.chain().focus().deleteTable().run()}
+ ];
+ function renderTool(item:Tool){const label=fa?item.fa:item.en;return <button key={item.icon} type="button" title={label} aria-label={label} aria-pressed={item.pressed} disabled={item.disabled} onMouseDown={event=>event.preventDefault()} onClick={item.run}><ArticleEditorIcon name={item.icon}/></button>}
+ return <div className="article-editor__toolbar" role="toolbar" aria-label={fa?'ابزارهای ویرایش مقاله':'Article editing tools'} dir="ltr">
+  {groups.map((group,index)=><div className="article-editor__tool-group" key={index}>{group.map(renderTool)}</div>)}
+  {selected.code&&<label className="article-editor__language"><span>Code</span><select aria-label={fa?'زبان کد':'Code language'} value={selected.language} onChange={event=>editor.chain().focus().updateAttributes('codeBlock',{language:event.target.value}).run()}>{languages.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
+  {selected.image&&<label className="article-editor__image-alt"><span>Alt</span><input key={selected.imageSrc} maxLength={500} defaultValue={selected.imageAlt} aria-label={fa?'متن جایگزین تصویر':'Image alternative text'} placeholder="Image description" onBlur={event=>editor.commands.updateAttributes('image',{alt:event.currentTarget.value})}/></label>}
+  {selected.table&&<div className="article-editor__tool-group article-editor__table-tools" role="group" aria-label={fa?'ابزار جدول':'Table tools'}>{tableTools.map(renderTool)}</div>}
+ </div>;
+}
