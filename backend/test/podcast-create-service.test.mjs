@@ -29,7 +29,11 @@ test('create validators reject invalid formats, duplicate or private metadata in
   assert.equal(createPodcastSchema.validate({...input,title:'😀'.repeat(50)}).error,undefined);
   assert.ok(createPodcastSchema.validate({...input,title:'😀'.repeat(51)}).error);
   assert.equal(createPodcastSchema.validate({...input,related:[]}).error,undefined);
-  for(const bad of [{...input,title:'   '},{...input,description:'   '},{...input,description:''},{...input,tags:[]},{...input,tags:['missing-hash']},{...input,tags:['#برنامه نویسی']},{...input,tags:['#برنامه\u00a0نویسی']},{...input,tags:['#برنامه\tنویسی']},{...input,tags:['#A','#a']},{...input,tags:['#\u0000']},{...input,related:[c,c.toUpperCase()]},{...input,related:[a,b,c,'44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555']},{...input,coverKey:a},{...input,confirmation:'yes'}])assert.ok(createPodcastSchema.validate(bad).error);
+  assert.deepEqual(createPodcastSchema.validate({...input,tags:['missing-hash']}).value.tags,['#missing-hash']);
+  assert.ok(createPodcastSchema.validate({...input,tags:['test','#test']}).error);
+  assert.ok(createPodcastSchema.validate({...input,tags:['x'.repeat(80)]}).error);
+  assert.equal(createPodcastSchema.validate({...input,tags:['x'.repeat(79)]}).value.tags[0].length,80);
+  for(const bad of [{...input,title:'   '},{...input,description:'   '},{...input,description:''},{...input,tags:[]},{...input,tags:['#برنامه نویسی']},{...input,tags:['#برنامه\u00a0نویسی']},{...input,tags:['#برنامه\tنویسی']},{...input,tags:['#A','#a']},{...input,tags:['#\u0000']},{...input,related:[c,c.toUpperCase()]},{...input,related:[a,b,c,'44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555']},{...input,coverKey:a},{...input,confirmation:'yes'}])assert.ok(createPodcastSchema.validate(bad).error);
   for(const bad of [{...media,audioBytes:0},{...media,audioBytes:104857601},{...media,audioBytes:'5'},{...media,coverKey:a},{...media,audioFormat:'wav'},{...media,audioKey:'../bad'}])assert.ok(storedPodcastMediaSchema.validate(bad,{convert:false}).error);
 });
 test('owner publishes only their own valid revision and validates public related content',async()=>{

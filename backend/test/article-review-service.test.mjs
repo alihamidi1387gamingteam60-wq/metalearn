@@ -26,6 +26,7 @@ test('review requires another author and a current revision and validates media 
   const env=setup(media),service=createArticleReviewService(env.pool,dir),detail=await service.detail(actor,ids.article);assert.equal(detail.revisionId,ids.revision);assert.equal(detail.content.content[1].attrs.src,`article-media:${ids.image}`);
   await assert.rejects(service.decide(actor,ids.article,'88888888-8888-4888-8888-888888888888','approve',''),error=>error instanceof ArticleReviewError&&error.code==='CONFLICT');assert.equal(env.writes.length,0);
   assert.deepEqual(await service.decide(actor,ids.article,ids.revision,'approve',''),{status:'published'});assert.match(env.writes[0].sql,/published_revision_id/);
+  const legacy=setup(media);legacy.row.tagsJson=JSON.stringify(['tag','#tag','#']);assert.deepEqual((await createArticleReviewService(legacy.pool,dir).detail(actor,ids.article)).tags,['tag','#tag','#']);
   const own=setup(media,{own:true});await assert.rejects(createArticleReviewService(own.pool,dir).detail(actor,ids.article),error=>error.code==='FORBIDDEN');
   const selfSubmitted=setup(media,{submittedByReviewer:true});await assert.rejects(createArticleReviewService(selfSubmitted.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');
   const revoked=setup(media,{forbidden:true});await assert.rejects(createArticleReviewService(revoked.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');assert.equal(revoked.writes.length,0);

@@ -1,9 +1,10 @@
 import Joi from 'joi';
+import {ensureTagPrefix} from '../../shared/tag-normalization.js';
 
 const uuid=Joi.string().pattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 const mediaKey=Joi.string().pattern(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const tag=Joi.string().trim().max(80).custom((value:string,helpers)=>{
-  const normalized=value.normalize('NFKC').trim();
+  const normalized=ensureTagPrefix(value.normalize('NFKC').trim());
   if(!normalized.startsWith('#')||!normalized.slice(1).trim()||normalized.length>80||/\s/u.test(normalized)||/[\u0000-\u001f\u007f]/u.test(normalized)||Buffer.byteLength(normalized,'utf8')>320)return helpers.error('any.invalid');
   return normalized;
 });

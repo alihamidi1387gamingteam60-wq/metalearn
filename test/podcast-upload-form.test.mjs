@@ -6,6 +6,7 @@ import {JSDOM} from 'jsdom';
 import React,{act} from 'react';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
+const tagUtils={};new Function('exports',ts.transpileModule(readFileSync('src/features/administration/tag-utils.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(tagUtils);
 
 test('upload form supports local file selection and tag validation without claiming an upload',async()=>{
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost'}),originals={};
@@ -13,7 +14,7 @@ test('upload form supports local file selection and tag validation without claim
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;const originalCreate=URL.createObjectURL,originalRevoke=URL.revokeObjectURL;let revoked=0;URL.createObjectURL=()=>`blob:preview`;URL.revokeObjectURL=()=>revoked++;
   const {createRoot}=await import('react-dom/client');
   const uploads=[],discarded=[];let refreshed=0,progressCallback,uploadedCallback,finish,finishStage,rejectStage;
-  const mocks={'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null},'./podcast-edit-errors':{editErrorMessage:()=> 'edit error'},'next/navigation':{useRouter:()=>({push(){}})},'@/components/ui/toast/toast':{showToast(){}},'./podcast-upload-api':{EditRateLimitError:class EditRateLimitError extends Error {},stagePodcastAudio:(file,signal,progress,uploaded)=>{progressCallback=progress;uploadedCallback=uploaded;return new Promise((resolve,reject)=>{finishStage=resolve;rejectStage=reject})},discardPodcastAudio:id=>{discarded.push(id);return Promise.resolve()},uploadPodcast:data=>{uploads.push(data);return new Promise(resolve=>{finish=resolve})}},'./PodcastSubmitDialog':{PodcastSubmitDialog:({onConfirm})=>React.createElement('button',{onClick:onConfirm},'confirm-upload')}};
+  const mocks={'../tag-utils':tagUtils,'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'./RelatedPodcastPicker':{RelatedPodcastPicker:()=>null},'./podcast-edit-errors':{editErrorMessage:()=> 'edit error'},'next/navigation':{useRouter:()=>({push(){}})},'@/components/ui/toast/toast':{showToast(){}},'./podcast-upload-api':{EditRateLimitError:class EditRateLimitError extends Error {},stagePodcastAudio:(file,signal,progress,uploaded)=>{progressCallback=progress;uploadedCallback=uploaded;return new Promise((resolve,reject)=>{finishStage=resolve;rejectStage=reject})},discardPodcastAudio:id=>{discarded.push(id);return Promise.resolve()},uploadPodcast:data=>{uploads.push(data);return new Promise(resolve=>{finish=resolve})}},'./PodcastSubmitDialog':{PodcastSubmitDialog:({onConfirm})=>React.createElement('button',{onClick:onConfirm},'confirm-upload')}};
   const js=ts.transpileModule(readFileSync('src/features/administration/podcasts/PodcastUploadForm.tsx','utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
   const record={exports:{}};new Function('require','module','exports',js)(name=>name in mocks?mocks[name]:require(name),record,record.exports);
   const root=createRoot(document.getElementById('root'));
@@ -35,7 +36,7 @@ test('upload form supports local file selection and tag validation without claim
     await file(files[1],{name:'fake.png',type:'image/gif',size:512});assert.match(document.body.textContent,/فقط تصویر JPG/);
     assert.doesNotMatch(document.body.textContent,/دوبار روی تگ/);
     const tag=document.querySelector('[aria-label="تگ جدید"]'),add=[...document.querySelectorAll('button')].find(e=>e.textContent==='افزودن');
-    await input(tag,'برنامه نویسی');await click(add);assert.match(document.body.textContent,/تگ باید با # شروع شود/);
+    await input(tag,'برنامه نویسی');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#برنامه_نویسی/);await input(tag,'#برنامه_نویسی');await click(add);assert.match(document.body.textContent,/این تگ قبلاً اضافه شده/);await click(document.querySelector('.podcast-tag button'));
     await input(tag,'#    ');assert.equal(tag.value,'#');await click(add);assert.match(document.body.textContent,/بعد از # نام تگ را بنویس/);
     await input(tag,'#   سلام   دنیا   ');assert.equal(tag.value,'#سلام_دنیا_');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#سلام_دنیا_/);await click(document.querySelector('.podcast-tag button'));
     await input(tag,'#برنامه نویسی');await click(add);assert.match(document.querySelector('.podcast-tag').textContent,/#برنامه_نویسی/);

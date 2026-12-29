@@ -39,7 +39,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
    LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
    LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id LEFT JOIN users u ON u.id=a.author_id
    WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,row.id]);
-  try{validateArticleCreate({title:row.title,description:row.description,slug:row.slug,tags,related:related.map(x=>String(x.id)),confirmation:'ارسال برای بررسی',content:validated},ids.length)}catch(error){if(error instanceof InvalidArticleInput)throw new ArticleReviewError('INVALID');throw error}
+  try{validateArticleCreate({title:row.title,description:row.description,slug:row.slug,tags,related:related.map(x=>String(x.id)),confirmation:'ارسال برای بررسی',content:validated},ids.length,false,true)}catch(error){if(error instanceof InvalidArticleInput)throw new ArticleReviewError('INVALID');throw error}
   const [media]=await conn.execute<RowDataPacket[]>(`SELECT m.id,m.storage_key AS storageKey FROM article_media m
    WHERE m.article_id=? AND (m.id=? OR EXISTS(SELECT 1 FROM article_revision_media rm WHERE rm.revision_id=? AND rm.article_id=? AND rm.media_id=m.id))`,[row.id,row.coverId,row.revisionId,row.id]);
   const byId=new Map(media.map(item=>[String(item.id).toLowerCase(),String(item.storageKey)]));

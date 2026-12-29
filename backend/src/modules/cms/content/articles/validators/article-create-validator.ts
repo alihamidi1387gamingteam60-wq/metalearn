@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import {ensureTagPrefix} from '../../shared/tag-normalization.js';
 import {getSchema,Mark} from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import {TableKit} from '@tiptap/extension-table';
@@ -13,7 +14,8 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{
 const color=/^#[0-9a-f]{6}$/i;
 const schema=getSchema([StarterKit,TableKit,TaskList,TaskItem.configure({nested:true}),TextAlign.configure({types:['heading','paragraph']}),Image,
  Mark.create({name:'textStyle',addAttributes(){return {color:{default:null}}}}),Mark.create({name:'highlight',addAttributes(){return {color:{default:null}}}})]);
-const tag=Joi.string().max(80).custom((input:string,helpers)=>{const text=input.normalize('NFKC').trim().replace(/\s/gu,'_');return !text||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
+const tag=Joi.string().max(80).custom((input:string,helpers)=>{const text=ensureTagPrefix(input.normalize('NFKC').trim().replace(/\s/gu,'_'));return !text||!text.slice(1).trim()||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
+const legacyTag=Joi.string().max(80).custom((input:string,helpers)=>{const text=input.normalize('NFKC').trim().replace(/\s/gu,'_');return !text||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
 const metadata=Joi.object({title:Joi.string().trim().min(1).max(200).required(),description:Joi.string().trim().min(1).max(2000).required(),
  slug:Joi.string().custom((value,helpers)=>isArticleSlug(value)?value:helpers.error('any.invalid')).required(),
  tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
@@ -53,10 +55,11 @@ function attributes(type:string,raw:unknown,isMark:boolean,imageCount:number,see
  if(type==='link'&&!('href' in raw))throw new InvalidArticleInput();
 }
 /** Validate shape, resource limits, safe attributes, then the ProseMirror content grammar. */
-export function validateArticleCreate(input:unknown,imageCount:number,draft=false):ArticleCreateData {
+export function validateArticleCreate(input:unknown,imageCount:number,draft=false,legacyTags=false):ArticleCreateData {
  if(!Number.isInteger(imageCount)||imageCount<0||imageCount>20)throw new InvalidArticleInput();
  const fields=draft?metadata.keys({title:Joi.string().trim().max(200).allow('').required(),description:Joi.string().trim().max(2000).allow('').required(),slug:Joi.string().allow('').custom((value,helpers)=>!value||isArticleSlug(value)?value:helpers.error('any.invalid')).required(),confirmation:Joi.string().valid('draft').required()}):metadata;
- const checked=fields.validate(input,{abortEarly:true,convert:true});if(checked.error)throw new InvalidArticleInput();
+ const validationSchema=legacyTags?fields.keys({tags:Joi.array().items(legacyTag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):fields;
+ const checked=validationSchema.validate(input,{abortEarly:true,convert:true});if(checked.error)throw new InvalidArticleInput();
  const data=checked.value as ArticleCreateData,seen=new Set<number>();let count=0,textSize=0,meaningful=false;
  function visit(value:unknown,depth:number):void {
   if(depth>24||++count>10000||!object(value)||!only(value,['type','attrs','content','text','marks'])||typeof value.type!=='string'||!schema.nodes[value.type])throw new InvalidArticleInput();
