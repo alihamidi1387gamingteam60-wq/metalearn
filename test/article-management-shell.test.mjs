@@ -11,7 +11,7 @@ function compile(path,mocks){const js=ts.transpileModule(readFileSync(path,'utf8
 
 test('article shell uses shared UI for all sections and does not invent content or actions',()=>{
  const mocks={'../admin-api':{adminGet:async()=>({total:0})},'./ArticleDrafts':{ArticleDrafts:()=>null},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./article-create.css':{},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')},'./PublishedArticlesList':{PublishedArticlesList:()=>React.createElement('div',null,'فهرست منتشرشده')}};
- for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
+ for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch','AdminQueueBadge']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  for(const section of ['all','mine','upload','queue']){
   const html=renderToStaticMarkup(React.createElement(ArticlesPage,{section}));
@@ -45,7 +45,7 @@ test('article shell gates sections by grants and rejects anonymous users',async(
 
 test('article tabs match podcast-style permissions',()=>{
  const mocks={'../admin-api':{adminGet:async()=>({total:0})},'./ArticleDrafts':{ArticleDrafts:()=>null},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/features/dashboard/dashboard-icons':{DashboardIcon:()=>null},'./article-create.css':{},'./ArticleCreateForm':{ArticleCreateForm:()=>React.createElement('div',null,'بخش ثبت مقاله هنوز متصل نشده است')},'./PublishedArticlesList':{PublishedArticlesList:()=>React.createElement('div',null,'فهرست منتشرشده')}};
- for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
+ for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch','AdminQueueBadge']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  const render=permissions=>renderToStaticMarkup(React.createElement(ArticlesPage,{section:'mine',staffPermissions:permissions}));
  let html=render([]);assert.doesNotMatch(html,/href="\/admin\/articles/);assert.doesNotMatch(html,/href="\/admin\/articles\/queue"/);assert.doesNotMatch(html,/href="\/admin\/articles\/upload"/);

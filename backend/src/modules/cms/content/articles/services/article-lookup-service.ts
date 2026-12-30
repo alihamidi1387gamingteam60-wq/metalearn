@@ -8,6 +8,9 @@ export function isArticleSlug(value:unknown,maxLength=100):value is string {
   return typeof value==='string'&&value.length<=maxLength&&/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/.test(value);
 }
 
+const reviewablePending="a.working_status='pending' AND a.author_id<>? AND (a.submitted_by IS NULL OR a.submitted_by<>?)";
+const ownPending="a.working_status='pending' AND (a.submitted_by=? OR (a.submitted_by IS NULL AND a.author_id=?))";
+
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
@@ -67,7 +70,7 @@ export function createArticleLookupService(pool:Pool) {
           r.id AS revisionId,r.title,r.description,r.content_json AS contentJson,r.tags_json AS tagsJson,r.cover_media_id AS coverId,
           DATE_FORMAT(a.published_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS publishedAt
           FROM articles a JOIN article_revisions r ON r.article_id=a.id AND r.id=${pending?'a.working_revision_id':'a.published_revision_id'}
-          JOIN users u ON u.id=a.author_id WHERE a.id=? AND ${pending?"a.working_status='pending' AND (a.author_id=? OR a.submitted_by=?)":"a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL AND (a.author_id=? OR EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=?) OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=? AND g.permission IN ('articles:update','articles:edit-others','articles:delete')))"}`,
+          JOIN users u ON u.id=a.author_id WHERE a.id=? AND ${pending?ownPending:"a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL AND (a.author_id=? OR EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=?) OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=? AND g.permission IN ('articles:update','articles:edit-others','articles:delete')))"}`,
           pending?[id,actor.userId,actor.userId]:[id,actor.userId,actor.userId,actor.userId]);
         if(rows.length!==1)return null;const row=rows[0];
         if(typeof row.contentJson!=='string'||row.contentJson.length>1024*1024||typeof row.tagsJson!=='string'||row.tagsJson.length>20000)throw new Error('Invalid article data');
@@ -91,18 +94,26 @@ export function createArticleLookupService(pool:Pool) {
           (a.published_revision_id IS NOT NULL) AS isEdit
           FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
           JOIN users u ON u.id=a.author_id
-          WHERE a.working_status='pending' AND a.author_id<>? AND (a.submitted_by IS NULL OR a.submitted_by<>?)
+          WHERE ${reviewablePending}
           ${cursor?'AND (r.created_at < ? OR (r.created_at = ? AND a.id < ?))':''}
           ORDER BY r.created_at DESC,a.id DESC LIMIT ?`,values);
         const [counts]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM articles a
           JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
-          WHERE a.working_status='pending' AND a.author_id<>? AND (a.submitted_by IS NULL OR a.submitted_by<>?)`,[actor.userId,actor.userId]);
+          WHERE ${reviewablePending}`,[actor.userId,actor.userId]);
         const page=rows.slice(0,7);
         return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:false,isEdit:!!row.isEdit})),
           nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null,totalQueue:Number(counts[0].total)};
       },'queue');
     },
-    /** Only the author or submitter can see their own in-review items. */
+    countQueue(actor:Actor) {
+      return authorized(actor,async conn=>{
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM articles a
+          JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
+          WHERE ${reviewablePending}`,[actor.userId,actor.userId]);
+        const count=Number(rows[0]?.total);if(!Number.isSafeInteger(count)||count<0)throw new Error('Invalid article queue count');return {count};
+      },'queue');
+    },
+    /** Only submissions made by this actor (or legacy submissions without a submitter). */
     ownQueue(actor:Actor,after:string|null) {
       const cursor=after?parseDatetimeKeysetCursor(after):null;
       if(after&&!cursor)throw new TypeError('Invalid cursor');
@@ -115,7 +126,7 @@ export function createArticleLookupService(pool:Pool) {
           (a.published_revision_id IS NOT NULL) AS isEdit
           FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
           JOIN users u ON u.id=a.author_id
-          WHERE a.working_status='pending' AND (a.author_id=? OR a.submitted_by=?)
+          WHERE ${ownPending}
           ${cursor?'AND (r.created_at < ? OR (r.created_at = ? AND a.id < ?))':''}
           ORDER BY r.created_at DESC,a.id DESC LIMIT ?`,values);
         const page=rows.slice(0,7);

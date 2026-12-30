@@ -15,5 +15,6 @@ test('all private article boundaries revalidate a current content grant after re
  await assert.rejects(writer.submit(actor,{title:'',description:'',slug:'',tags:[],related:[],confirmation:'draft',content:{type:'doc',content:[{type:'paragraph'}]}},null,[],{draft:true}),{code:'FORBIDDEN'});
  await assert.rejects(createArticleDeleteService(pool).remove(actor,id,id,null,'Title'),{code:'FORBIDDEN'});
  assert.equal(await createArticleMediaService(pool).working(actor,id),null);
+ const mediaQuery=statements.find(sql=>sql.includes('FROM article_media'));assert.match(mediaQuery,/a\.working_status<>'pending' OR a\.submitted_by=u\.id OR \(a\.submitted_by IS NULL AND a\.author_id=u\.id\)/);assert.match(mediaQuery,/a\.author_id<>u\.id AND \(a\.submitted_by IS NULL OR a\.submitted_by<>u\.id\)/);
  assert.ok(statements.length>=13);
 });

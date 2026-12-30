@@ -31,6 +31,12 @@ export function createArticleLookupRoutes(auth:Authorization,service:ArticleLook
     const p=principalFrom(res);try{return res.json({data:await service.slugAvailable({userId:p.user.id,sessionId:p.sessionId},slug)})}
     catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
+  router.get('/queue/count',auth.requireAuthenticated(),async(req,res,next)=>{
+    if(Object.keys(req.query).length)return res.sendStatus(400);
+    const p=principalFrom(res);res.set('Cache-Control','private, no-store');
+    try{return res.json({data:await service.countQueue({userId:p.user.id,sessionId:p.sessionId})})}
+    catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
+  });
   router.get('/queue',auth.requireAuthenticated(),async(req,res,next)=>{
     const after=req.query.after;
     if(Object.keys(req.query).some(key=>key!=='after')||(after!==undefined&&(typeof after!=='string'||!parseDatetimeKeysetCursor(after))))return res.status(400).json({error:{code:'INVALID'}});
