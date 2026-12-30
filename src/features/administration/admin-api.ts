@@ -3,7 +3,11 @@ import { currentUser, AuthApiError } from '@/features/auth/auth-api';
 export async function adminGet<T>(path: string): Promise<T> {
   async function read() {
     const response = await fetch(`/api/v1/admin/${path}`, { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) throw new AuthApiError(response.status, 'request');
+    if (!response.ok) {
+      const body:unknown=await response.json().catch(()=>null);
+      const code=(body as {error?:{code?:unknown}} | null)?.error?.code;
+      throw new AuthApiError(response.status, 'request', typeof code==='string'&&/^[A-Z_]{1,40}$/.test(code)?code:undefined);
+    }
     return response.json() as Promise<{ data: T }>;
   }
   try { return (await read()).data; }

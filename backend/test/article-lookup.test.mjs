@@ -10,8 +10,8 @@ function fakePool({allowed=true,exists=false,rows=[]}={}){
  return {pool:{async getConnection(){return conn}},calls,get counts(){return{committed,rolled,released}}};
 }
 test('slug syntax and lookup use exact binary key and fail closed',async()=>{
- for(const slug of ['hello','one-2', 'a'.repeat(200)])assert.ok(isArticleSlug(slug));
- for(const slug of ['', 'hello--you','-a','a-','UPPER','trailing\n','سلام','a'.repeat(201),null])assert.equal(isArticleSlug(slug),false);
+ for(const slug of ['hello','one-2', 'a'.repeat(100)])assert.ok(isArticleSlug(slug));
+ for(const slug of ['', 'hello--you','-a','a-','UPPER','trailing\n','سلام','a'.repeat(101),null])assert.equal(isArticleSlug(slug),false);
  const db=fakePool({exists:true}),service=createArticleLookupService(db.pool);assert.deepEqual(await service.slugAvailable(actor,'some-slug'),{available:false});assert.deepEqual(db.calls.at(-1).params,[Buffer.from('some-slug')]);assert.deepEqual(db.counts,{committed:1,rolled:0,released:1});
  const denied=fakePool({allowed:false});await assert.rejects(createArticleLookupService(denied.pool).slugAvailable(actor,'some-slug'),ArticleLookupForbidden);assert.equal(denied.calls.length,2);assert.deepEqual(denied.counts,{committed:0,rolled:1,released:1});
 });

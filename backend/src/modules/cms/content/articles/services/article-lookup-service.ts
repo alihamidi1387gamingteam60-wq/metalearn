@@ -3,8 +3,8 @@ import {parseDatetimeKeysetCursor} from '../../../../../support/datetime-keyset-
 
 type Actor={userId:string;sessionId:string};
 export class ArticleLookupForbidden extends Error {}
-export function isArticleSlug(value:unknown):value is string {
-  return typeof value==='string'&&value.length<=200&&/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/.test(value);
+export function isArticleSlug(value:unknown,maxLength=100):value is string {
+  return typeof value==='string'&&value.length<=maxLength&&/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/.test(value);
 }
 
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
