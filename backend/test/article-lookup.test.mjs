@@ -86,3 +86,13 @@ test('shared detail reads published or own pending revision under current permis
  calls.length=0;await service.detail(actor,'article','own-pending');access=calls.find(x=>x.sql.includes('FROM users u JOIN auth_sessions'));assert.deepEqual(access.params.slice(2),['mine','mine','mine']);query=calls.find(x=>x.sql.includes('FROM articles a JOIN article_revisions'));assert.match(query.sql,/r.id=a.working_revision_id/);assert.match(query.sql,/a.working_status='pending'/);assert.match(query.sql,/a.author_id=\? OR a.submitted_by=\?/);assert.deepEqual(query.params,['article',actor.userId,actor.userId]);
  hasRow=false;assert.equal(await service.detail(actor,'foreign','own-pending'),null);allowed=false;await assert.rejects(service.detail(actor,'article','own-pending'),ArticleLookupForbidden);
 });
+
+test('article statistics require a live authorized session and count publications only',async()=>{
+ let allowed=false;const calls=[];
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];return [allowed?[{id:actor.userId}]:[]]},async query(sql){calls.push({sql});return [[{total:7}]]}};
+ const service=createArticleLookupService({async getConnection(){return conn}});
+ await assert.rejects(service.stats(actor),ArticleLookupForbidden);allowed=true;
+ assert.deepEqual(await service.stats(actor),{total:7});
+ const auth=calls.filter(x=>x.sql.includes('FROM users u JOIN auth_sessions')).at(-1);assert.deepEqual(auth.params.slice(2),['stats','stats','stats']);assert.match(auth.sql,/articles:approve/);assert.match(auth.sql,/articles:update/);assert.match(auth.sql,/articles:delete/);
+ const count=calls.at(-1).sql;assert.match(count,/published_revision_id IS NOT NULL/);assert.match(count,/published_at IS NOT NULL/);
+});

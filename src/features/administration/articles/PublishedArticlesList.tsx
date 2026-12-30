@@ -10,7 +10,7 @@ import {AccountRow} from '../AccountRow';
 
 type Item={id:string;title:string;authorName:string;isOwn:boolean;isEdit?:boolean};
 type Page={items:Item[];nextCursor:string|null;totalPublished?:number;totalQueue?:number};
-export function PublishedArticlesList({section,onCount}:{section:'all'|'mine'|'queue'|'my-queue';onCount:(count:number|null)=>void}) {
+export function PublishedArticlesList({section}:{section:'all'|'mine'|'queue'|'my-queue'}) {
  const {language}=useLocale(),fa=language==='fa';
  const [search,setSearch]=useState(''),[pages,setPages]=useState<Page[]>([]),[index,setIndex]=useState(0);
  const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[status,setStatus]=useState<number|null>(null),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0);
@@ -18,10 +18,10 @@ export function PublishedArticlesList({section,onCount}:{section:'all'|'mine'|'q
  const endpoint=useCallback((cursor?:string)=>{const p=new URLSearchParams();if(query)p.set('q',query);if(cursor)p.set('after',cursor);const suffix=p.toString();return `${section==='queue'?'articles/queue':section==='my-queue'?'articles/my-queue':`articles/list/${section}`}${suffix?`?${suffix}`:''}`},[query,section]);
  useEffect(()=>{
   const requestRef=sequence;const token=++requestRef.current;
-  const load=()=>{void adminGet<Page>(endpoint()).then(data=>{if(token!==requestRef.current)return;setPages([data]);setIndex(0);setState('ready');setStatus(null);onCount(typeof data.totalPublished==='number'&&Number.isSafeInteger(data.totalPublished)&&data.totalPublished>=0?data.totalPublished:null)}).catch((error:unknown)=>{if(token!==requestRef.current)return;setState('error');setStatus(error instanceof AuthApiError?error.status:null);onCount(null)})};
+  const load=()=>{void adminGet<Page>(endpoint()).then(data=>{if(token!==requestRef.current)return;setPages([data]);setIndex(0);setState('ready');setStatus(null)}).catch((error:unknown)=>{if(token!==requestRef.current)return;setState('error');setStatus(error instanceof AuthApiError?error.status:null)})};
   const timer=search?window.setTimeout(load,500):undefined;if(timer===undefined)load();
   return()=>{if(timer!==undefined)window.clearTimeout(timer);if(requestRef.current===token)++requestRef.current};
- },[endpoint,onCount,retry,search]);
+ },[endpoint,retry,search]);
  function changeSearch(value:string){++sequence.current;setSearch(value);setState('loading');setBusy(false);setPages([]);setIndex(0)}
  async function next(){const cursor=pages[index]?.nextCursor;if(!cursor||busy)return;if(pages[index+1]){setIndex(index+1);return}const token=sequence.current;setBusy(true);try{const page=await adminGet<Page>(endpoint(cursor));if(token!==sequence.current)return;setPages(old=>[...old,page]);setIndex(old=>old+1)}catch(error){if(token===sequence.current){setState('error');setStatus(error instanceof AuthApiError?error.status:null)}}finally{if(token===sequence.current)setBusy(false)}}
  const message=status===401?(fa?'نشست شما منقضی شده است؛ دوباره وارد شوید.':'Your session has expired; please sign in again.'):status===403?(fa?'مجوز مشاهده این فهرست تأیید نشد.':'You do not have access to this list.'):(fa?'دریافت فهرست مقاله‌ها ممکن نشد؛ اتصال و سرور را بررسی کن.':'Could not load articles; check your connection and server.');

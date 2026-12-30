@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import {countWords} from '../../shared/word-count.js';
 import {ensureTagPrefix} from '../../shared/tag-normalization.js';
 import {getSchema,Mark} from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -16,7 +17,8 @@ const schema=getSchema([StarterKit,TableKit,TaskList,TaskItem.configure({nested:
  Mark.create({name:'textStyle',addAttributes(){return {color:{default:null}}}}),Mark.create({name:'highlight',addAttributes(){return {color:{default:null}}}})]);
 const tag=Joi.string().max(80).custom((input:string,helpers)=>{const text=ensureTagPrefix(input.normalize('NFKC').trim().replace(/\s/gu,'_'));return !text||!text.slice(1).trim()||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
 const legacyTag=Joi.string().max(80).custom((input:string,helpers)=>{const text=input.normalize('NFKC').trim().replace(/\s/gu,'_');return !text||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
-const metadata=Joi.object({title:Joi.string().trim().min(1).max(200).required(),description:Joi.string().trim().min(1).max(2000).required(),
+const withinWords=(max:number)=>(value:string,helpers:Joi.CustomHelpers)=>countWords(value)<=max?value:helpers.error('any.invalid');
+const metadata=Joi.object({title:Joi.string().trim().min(1).max(2000).custom(withinWords(100)).required(),description:Joi.string().trim().min(1).max(10000).custom(withinWords(500)).required(),
  slug:Joi.string().custom((value,helpers)=>isArticleSlug(value)?value:helpers.error('any.invalid')).required(),
  tags:Joi.array().items(tag).min(1).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
  related:Joi.array().items(Joi.string().pattern(uuid)).max(4).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
@@ -57,8 +59,8 @@ function attributes(type:string,raw:unknown,isMark:boolean,imageCount:number,see
 /** Validate shape, resource limits, safe attributes, then the ProseMirror content grammar. */
 export function validateArticleCreate(input:unknown,imageCount:number,draft=false,legacyTags=false):ArticleCreateData {
  if(!Number.isInteger(imageCount)||imageCount<0||imageCount>20)throw new InvalidArticleInput();
- const fields=draft?metadata.keys({title:Joi.string().trim().max(200).allow('').required(),description:Joi.string().trim().max(2000).allow('').required(),slug:Joi.string().allow('').custom((value,helpers)=>!value||isArticleSlug(value)?value:helpers.error('any.invalid')).required(),confirmation:Joi.string().valid('draft').required(),tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):metadata;
- const validationSchema=legacyTags?fields.keys({tags:Joi.array().items(legacyTag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):fields;
+ const fields=draft?metadata.keys({title:Joi.string().trim().max(2000).allow('').custom(withinWords(100)).required(),description:Joi.string().trim().max(10000).allow('').custom(withinWords(500)).required(),slug:Joi.string().allow('').custom((value,helpers)=>!value||isArticleSlug(value)?value:helpers.error('any.invalid')).required(),confirmation:Joi.string().valid('draft').required(),tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):metadata;
+ const validationSchema=legacyTags?fields.keys({title:Joi.string().trim().min(1).max(2000).required(),description:Joi.string().trim().min(1).max(10000).required(),tags:Joi.array().items(legacyTag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):fields;
  const checked=validationSchema.validate(input,{abortEarly:true,convert:true});if(checked.error)throw new InvalidArticleInput();
  const data=checked.value as ArticleCreateData,seen=new Set<number>();let count=0,textSize=0,meaningful=false;
  function visit(value:unknown,depth:number):void {

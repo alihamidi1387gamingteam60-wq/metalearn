@@ -1,0 +1,1 @@
+ALTER TABLE `article_revisions` MODIFY COLUMN `title` varchar(2000);

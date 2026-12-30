@@ -23,11 +23,11 @@ test('published article list reads data, searches, paginates and links to shared
  const input=async(value)=>act(async()=>{const el=document.querySelector('#article-search');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
  try{
   await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{section:'all',onCount}));await new Promise(r=>setTimeout(r,5))});
-  assert.equal(calls[0],'articles/list/all');assert.match(document.body.textContent,/First/);assert.equal(document.querySelector('article a').getAttribute('href'),'/admin/articles/detail/a?from=all');assert.equal(counts.at(-1),2);
+  assert.equal(calls[0],'articles/list/all');assert.match(document.body.textContent,/First/);assert.equal(document.querySelector('article a').getAttribute('href'),'/admin/articles/detail/a?from=all');
   await click([...document.querySelectorAll('button')].find(b=>b.textContent==='Next'));assert.match(document.body.textContent,/Second/);assert.match(calls.at(-1),/after=cursor/);
   await click([...document.querySelectorAll('button')].find(b=>b.textContent==='Previous'));assert.match(document.body.textContent,/First/);
   await input('none');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.equal(calls.at(-1),'articles/list/all?q=none');assert.match(document.body.textContent,/No articles found/);
-  fail=true;await input('error');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.match(document.body.textContent,/do not have access/);assert.equal(counts.at(-1),null);
+  fail=true;await input('error');await act(async()=>{await new Promise(r=>setTimeout(r,550))});assert.match(document.body.textContent,/do not have access/);
   fail=false;await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'mine',section:'mine',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/list/mine');assert.equal(document.querySelector('#article-search'),null);
   await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'my-queue',section:'my-queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/my-queue');assert.match(document.body.textContent,/Awaiting review/);
   await act(async()=>{root.render(React.createElement(mod.exports.PublishedArticlesList,{key:'queue',section:'queue',onCount}));await new Promise(r=>setTimeout(r,5))});assert.equal(calls.at(-1),'articles/queue');assert.match(document.body.textContent,/Awaiting review/);assert.doesNotMatch(document.body.textContent,/Only submissions you can review/);

@@ -50,7 +50,7 @@ export const articleMedia = mysqlTable('article_media', {
 /** JSON structure and snapshot immutability must be enforced by future transactional services. */
 export const articleRevisions = mysqlTable('article_revisions', {
   id: id('id').primaryKey(), articleId: id('article_id').notNull().references((): AnyMySqlColumn => articles.id),
-  title: varchar('title', { length: 200 }), description: longtext('description'),
+  title: varchar('title', { length: 2000 }), description: longtext('description'),
   contentJson: longtext('content_json'), contentVersion: int('content_version', { unsigned: true }).notNull().default(1),
   tagsJson: longtext('tags_json'), coverMediaId: id('cover_media_id'), coverAlt: varchar('cover_alt', { length: 500 }),
   createdBy: id('created_by').notNull().references(() => users.id), createdAt: timestamp('created_at')

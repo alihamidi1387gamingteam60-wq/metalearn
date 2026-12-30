@@ -6,6 +6,10 @@ import {ArticleLookupForbidden,isArticleSlug,type ArticleLookupService} from '..
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function createArticleLookupRoutes(auth:Authorization,service:ArticleLookupService) {
   const router=Router();
+  router.get('/stats',auth.requireAuthenticated(),async(req,res,next)=>{
+    if(Object.keys(req.query).length)return res.sendStatus(400);const p=principalFrom(res);res.set('Cache-Control','private, no-store');
+    try{return res.json({data:await service.stats({userId:p.user.id,sessionId:p.sessionId})})}catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
+  });
   router.get('/drafts',auth.requireAuthenticated(),async(req,res,next)=>{
     const after=req.query.after;if(Object.keys(req.query).some(key=>key!=='after')||(after!==undefined&&(typeof after!=='string'||!parseDatetimeKeysetCursor(after))))return res.sendStatus(400);
     const p=principalFrom(res);res.set('Cache-Control','private, no-store');try{return res.json({data:await service.drafts({userId:p.user.id,sessionId:p.sessionId},typeof after==='string'?after:null)})}catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}

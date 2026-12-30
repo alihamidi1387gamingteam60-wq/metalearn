@@ -10,7 +10,7 @@ export function isArticleSlug(value:unknown):value is string {
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
-  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'mine'|'all'|'queue'='create'):Promise<T> {
+  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'mine'|'all'|'queue'|'stats'='create'):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -21,13 +21,16 @@ export function createArticleLookupService(pool:Pool) {
           WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
           AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
             OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-              AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('mine','create','all') AND g.permission='articles:update') OR (?='all' AND g.permission IN ('articles:edit-others','articles:delete')) OR (?='queue' AND g.permission='articles:approve'))) )) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope]);
+              AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('mine','create','all','stats') AND g.permission='articles:update') OR (? IN ('all','stats') AND g.permission IN ('articles:edit-others','articles:delete')) OR (? IN ('queue','stats') AND g.permission='articles:approve'))) )) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
         const value=await read(conn);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}
     }finally{conn.release()}
   }
   return {
+    stats(actor:Actor) {
+      return authorized(actor,async conn=>{const [rows]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM articles WHERE published_revision_id IS NOT NULL AND published_at IS NOT NULL');const total=Number(rows[0].total);if(!Number.isSafeInteger(total)||total<0)throw new Error('Invalid article statistics');return {total}},'stats');
+    },
     list(actor:Actor,view:'mine'|'all',query:string,after:string|null) {
       if(view!=='mine'&&view!=='all')throw new TypeError('Invalid view');
       const cursor=after?parseDatetimeKeysetCursor(after):null;

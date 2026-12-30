@@ -5,6 +5,7 @@ import {useLocale} from '@/hooks/use-locale';
 import dynamic from 'next/dynamic';
 import {adminGet} from '../admin-api';
 import {ensureTagPrefix} from '../tag-utils';
+import {countWords} from '../word-count';
 import {RelatedArticlePicker,type RelatedArticle} from './RelatedArticlePicker';
 import {ArticleSubmitDialog} from './ArticleSubmitDialog';
 import {ArticleLeaveDialog} from './ArticleLeaveDialog';
@@ -18,7 +19,7 @@ import './article-create.css';
 const ArticleEditor=dynamic(()=>import('./ArticleEditor'),{ssr:false,loading:()=> <p role="status">در حال بارگذاری ویرایشگر…</p>});
 
 const COVER_LIMIT=10*1024*1024;
-const TITLE_LIMIT=200, DESCRIPTION_LIMIT=2000, TAG_LIMIT=30, TAG_LENGTH=80, SLUG_LIMIT=200;
+const TITLE_LIMIT=2000, DESCRIPTION_LIMIT=10000, TITLE_WORD_LIMIT=100, DESCRIPTION_WORD_LIMIT=500, TAG_LIMIT=30, TAG_LENGTH=80, SLUG_LIMIT=200;
 const SLUG_PATTERN=/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
 const normalizeExistingTags=(tags:string[])=>{const seen=new Set<string>();return tags.map(tag=>ensureTagPrefix(tag.normalize('NFKC').trim().replace(/\s/gu,'_'))).filter(tag=>{const key=tag.toLowerCase();if(seen.has(key))return false;seen.add(key);return true})};
 
@@ -64,8 +65,9 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
     setTags(old=>[...old,tag]);setTagInput('');setTagError('');
   }
   function tagKeyDown(event:KeyboardEvent<HTMLInputElement>) {if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();addTag()}}
+  const titleWords=countWords(title),descriptionWords=countWords(description),invalidWords=titleWords>TITLE_WORD_LIMIT||descriptionWords>DESCRIPTION_WORD_LIMIT;
   const invalidExistingTags=tags.some(tag=>tag.length>TAG_LENGTH||!tag.slice(1).trim());
-  const canSubmit=bodyReady&&tags.length>0&&!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy;
+  const canSubmit=!invalidWords&&bodyReady&&tags.length>0&&!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy;
   function requestConfirmation(){if(!canSubmit)return;try{const value=snapshot.current?.();if(!value||!hasArticleContent(value.content)){reportError(fa?'متن یا تصویر مقاله را وارد کن.':'Add article text or an image.');return}setConfirm(true)}catch{reportError(fa?'تصویر متن در دسترس نیست؛ آن را دوباره انتخاب کن.':'An image is unavailable; select it again.')}}
   async function submit(){
    if(!canSubmit||!cover||submitLock.current)return;let value:ArticleEditorSnapshot;
@@ -77,7 +79,7 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
   }
   async function saveDraft(){
    if(submitLock.current||busy||submission!=='idle')return false;
-   if(coverError||tagError||invalidExistingTags||tagInput.trim()||(slug&&!SLUG_PATTERN.test(slug))){reportError(fa?'برای ذخیره پیش‌نویس خطاهای فرم را اصلاح و تگ ناتمام را اضافه یا پاک کن.':'Fix form errors and add or clear the unfinished tag before saving.');return false;}
+   if(invalidWords||coverError||tagError||invalidExistingTags||tagInput.trim()||(slug&&!SLUG_PATTERN.test(slug))){reportError(fa?'برای ذخیره پیش‌نویس خطاهای فرم را اصلاح و تگ ناتمام را اضافه یا پاک کن.':'Fix form errors and add or clear the unfinished tag before saving.');return false;}
    const savedEpoch=editEpoch.current;
    let value:ArticleEditorSnapshot;try{if(!snapshot.current)throw Error('EDITOR');value=snapshot.current()}catch{reportError(fa?'ویرایشگر یا تصاویر آماده نیستند.':'The editor or images are not ready.');return false}
    submitLock.current=true;setBusy(true);setDraftSaved(false);
@@ -101,8 +103,8 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
       <p id="article-cover-error" className="podcast-input-error" role="alert">{coverError}</p>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'اطلاعات اصلی':'Article details'}</h3><p>{fa?'عنوان و توضیحات اصلی مقاله را وارد کن.':'Enter the article title and description.'}</p></div>
-      <label className="podcast-field"><span>{fa?'عنوان اصلی':'Title'}</span><input type="text" maxLength={TITLE_LIMIT} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان مقاله را بنویس':'Enter the article title'} aria-describedby="article-title-hint"/><small id="article-title-hint" className="podcast-upload-hint">{fa?'حداکثر ۲۰۰ نویسه':'Maximum 200 characters'} · {title.length} / {TITLE_LIMIT}</small></label>
-      <label className="podcast-field"><span>{fa?'توضیحات اصلی':'Description'}</span><textarea maxLength={DESCRIPTION_LIMIT} value={description} onChange={event=>setDescription(event.target.value)} rows={5} placeholder={fa?'توضیحی کوتاه درباره مقاله بنویس':'Write a short description of the article'} aria-describedby="article-description-hint"/><small id="article-description-hint" className="podcast-upload-hint">{fa?'حداکثر ۲۰۰۰ نویسه':'Maximum 2000 characters'} · {description.length} / {DESCRIPTION_LIMIT}</small></label>
+      <label className="podcast-field"><span>{fa?'عنوان اصلی':'Title'}</span><input type="text" maxLength={TITLE_LIMIT} value={title} onChange={event=>setTitle(event.target.value)} placeholder={fa?'عنوان مقاله را بنویس':'Enter the article title'} aria-invalid={titleWords>TITLE_WORD_LIMIT} aria-describedby="article-title-hint"/><small id="article-title-hint" className="podcast-upload-hint">{fa?'حداکثر ۱۰۰ کلمه و ۲۰۰۰ نویسه':'Maximum 100 words and 2000 characters'} · {titleWords} / {TITLE_WORD_LIMIT}</small></label>
+      <label className="podcast-field"><span>{fa?'توضیحات اصلی':'Description'}</span><textarea maxLength={DESCRIPTION_LIMIT} value={description} onChange={event=>setDescription(event.target.value)} rows={5} aria-invalid={descriptionWords>DESCRIPTION_WORD_LIMIT} placeholder={fa?'توضیحی کوتاه درباره مقاله بنویس':'Write a short description of the article'} aria-describedby="article-description-hint"/><small id="article-description-hint" className="podcast-upload-hint">{fa?'حداکثر ۵۰۰ کلمه و ۱۰۰۰۰ نویسه':'Maximum 500 words and 10000 characters'} · {descriptionWords} / {DESCRIPTION_WORD_LIMIT}</small></label>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'تگ‌های مرتبط را بنویس؛ # خودکار اضافه می‌شود. حداکثر ۳۰ تگ، هرکدام ۸۰ نویسه.':'Add up to 30 tags, each up to 80 characters.'}</p></div>
       <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={TAG_LENGTH} onChange={event=>{setTagInput(event.target.value.replace(/\s/gu,'_'));setTagError('')}} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً برنامه_نویسی':'For example programming'} aria-label={fa?'تگ جدید مقاله':'New article tag'} aria-invalid={!!tagError} aria-describedby="article-tag-error"/><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
@@ -121,7 +123,7 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
       {related.length>0&&<div className="podcast-related-selected">{related.map(item=><span className="podcast-tag" key={item.id}><bdi>{item.title}</bdi><button type="button" aria-label={fa?`حذف ${item.title}`:`Remove ${item.title}`} onClick={()=>{markDirty();setRelated(old=>old.filter(entry=>entry.id!==item.id))}}>×</button></span>)}</div>}
     </section>
     <ArticleEditor onSnapshotReady={registerSnapshot} onContentChange={onContentChange} onEdit={markDirty} initialContent={initialDraft?.content} initialFiles={initialDraft?.files} />
-    <div className="podcast-form-footer"><button type="button" disabled={busy||submission!=='idle'||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button><p>{fa?'کاور، عنوان، توضیح، حداقل یک تگ، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, at least one tag, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
+    <div className="podcast-form-footer"><button type="button" disabled={busy||submission!=='idle'||invalidWords||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button><p>{fa?'کاور، عنوان، توضیح، حداقل یک تگ، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, at least one tag, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
     {destination&&<ArticleLeaveDialog fa={fa} busy={busy} onStay={()=>setDestination(null)} onDiscard={leave} onSave={()=>void saveAndLeave()}/>}
     {confirm&&<ArticleSubmitDialog owner={owner} fa={fa} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()}/>}
     {pickerOpen&&<RelatedArticlePicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{markDirty();setRelated(items);setPickerOpen(false)}} />}
