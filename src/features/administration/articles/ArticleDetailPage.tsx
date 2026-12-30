@@ -26,7 +26,7 @@ export function ArticleDetailPage({id}:{id:string}) {
  }
  const media=`/api/v1/${published?'articles':'admin/articles'}/media`;
  return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail article-detail" dir={fa?'rtl':'ltr'}>
-  <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات مقاله':'Article details'}</span><Link className="admin-detail-back" href={back}>{fa?'بازگشت به مقاله‌ها':'Back to articles'}</Link></div>
+  <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات مقاله':'Article details'}</span><Link className="admin-detail-back" href={back}>{queue?(fa?'بازگشت به لیست انتظار':'Back to review queue'):(source==='mine'||ownPending)?(fa?'بازگشت به مقاله‌های من':'Back to my articles'):(fa?'بازگشت به مقاله‌ها':'Back to articles')}</Link></div>
   {loading?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:error&&!data?<p role="alert">{error} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></p>:data&&<>
    <div className="podcast-detail__hero">{data.coverId&&
     // eslint-disable-next-line @next/next/no-img-element
