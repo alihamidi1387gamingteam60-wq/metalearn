@@ -38,7 +38,7 @@ test('published list enforces list scopes, excludes draft fields and uses escape
  const calls=[];let role='admin',grants=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){
   calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];
-  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&((['mine','create','all'].includes(scope)&&grants.includes('articles:update'))||(scope==='all'&&(grants.includes('articles:edit-others')||grants.includes('articles:delete')))||(scope==='queue'&&grants.includes('articles:approve'))));
+  const scope=params[2];assert.match(sql,/access_grant\.permission IN/);const hasAccess=grants.some(p=>['articles:update','articles:approve','articles:edit-others','articles:delete'].includes(p));const allowed=role==='owner'||(role==='admin'&&hasAccess&&((['mine','edit'].includes(scope))||(['create','all'].includes(scope)&&grants.includes('articles:update'))||(scope==='all'&&(grants.includes('articles:edit-others')||grants.includes('articles:delete')))||(scope==='queue'&&grants.includes('articles:approve'))));
   return [allowed?[{id:actor.userId}]:[]];
  },async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:9}]];
   return [Array.from({length:8},(_,i)=>({id:`00000000-0000-4000-8000-00000000000${i}`,authorId:actor.userId,authorName:'Writer',title:'Published',revisionId:'published-revision',workingRevisionId:'working-revision',sortPublished:'2026-12-20 09:20:00.000000',contentJson:'SECRET'}))];
@@ -48,7 +48,7 @@ test('published list enforces list scopes, excludes draft fields and uses escape
  await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);grants=['articles:update'];let page=await service.list(actor,'mine','',null);assert.equal(page.items.length,7);assert.equal(page.totalPublished,9);assert.equal(page.items[0].isOwn,true);assert.equal('contentJson' in page.items[0],false);assert.equal(page.items[0].revisionId,'published-revision');assert.equal(page.items[0].workingRevisionId,'working-revision');
  const mineQuery=calls.find(call=>call.sql.includes('DATE_FORMAT(a.published_at'));assert.match(mineQuery.sql,/a\.author_id=\?/);assert.match(mineQuery.sql,/a\.published_revision_id IS NOT NULL/);assert.equal(mineQuery.params[0],actor.userId);
  role='user';await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
- role='admin';grants=['articles:delete'];assert.equal((await service.list(actor,'all','',null)).items.length,7);await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
+ role='admin';grants=['articles:delete'];assert.equal((await service.list(actor,'all','',null)).items.length,7);assert.equal((await service.list(actor,'mine','',null)).items.length,7);
  grants=['articles:edit-others'];page=await service.list(actor,'all','%_!',page.nextCursor);assert.ok(page.nextCursor);const query=calls.filter(call=>call.sql.includes('DATE_FORMAT(a.published_at')).at(-1);assert.doesNotMatch(query.sql,/a\.author_id=\?/);assert.equal(query.params[0],'%!%!_!!%');assert.match(query.sql,/published_at < \?/);
  assert.throws(()=>service.list(actor,'all','','bad'),TypeError);
 });

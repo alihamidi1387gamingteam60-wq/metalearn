@@ -18,7 +18,7 @@ async function authorize(conn:PoolConnection,actor:Actor) {
   FROM users u JOIN auth_sessions s ON s.user_id=u.id
   WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
   AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
-   OR EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')) FOR UPDATE`,[actor.userId,actor.sessionId]);
+   OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AND EXISTS(SELECT 1 FROM admin_permission_grants access_grant WHERE access_grant.user_id=u.id AND access_grant.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete')))) FOR UPDATE`,[actor.userId,actor.sessionId]);
  if(allowed.length!==1)throw new ArticleDeleteError('FORBIDDEN');
  return {owner:Number(allowed[0].isOwner)===1,canDeleteOthers:Number(allowed[0].canDeleteOthers)===1};
 }

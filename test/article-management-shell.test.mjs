@@ -48,7 +48,7 @@ test('article tabs match podcast-style permissions',()=>{
  for(const name of ['AdminContentEmpty','AdminContentHeader','AdminContentTabs','AdminContentSearch']) mocks[`../${name}`]=compile(`src/features/administration/${name}.tsx`,mocks);
  const {ArticlesPage}=compile('src/features/administration/articles/ArticlesPage.tsx',mocks);
  const render=permissions=>renderToStaticMarkup(React.createElement(ArticlesPage,{section:'mine',staffPermissions:permissions}));
- let html=render([]);assert.match(html,/href="\/admin\/articles\/mine"/);assert.doesNotMatch(html,/href="\/admin\/articles\/queue"/);assert.doesNotMatch(html,/href="\/admin\/articles\/upload"/);
+ let html=render([]);assert.doesNotMatch(html,/href="\/admin\/articles/);assert.doesNotMatch(html,/href="\/admin\/articles\/queue"/);assert.doesNotMatch(html,/href="\/admin\/articles\/upload"/);
  html=render(['articles:approve']);assert.match(html,/href="\/admin\/articles\/queue"/);assert.doesNotMatch(html,/href="\/admin\/articles\/upload"/);
  html=render(['articles:update']);assert.match(html,/href="\/admin\/articles\/upload"/);assert.match(html,/href="\/admin\/articles"/);assert.doesNotMatch(html,/href="\/admin\/articles\/queue"/);
  html=render(['articles:edit-others']);assert.match(html,/href="\/admin\/articles"/);assert.doesNotMatch(html,/href="\/admin\/articles\/upload"/);
@@ -60,11 +60,16 @@ test('article server gate checks each section independently',async()=>{
  const {default:Page}=compile('src/app/admin/[[...section]]/page.tsx',mocks);
  globalThis.fetch=async url=>String(url).endsWith('/api/v1/access/catalog')?{status:403}:{ok:true,status:200,json:async()=>({data:{roles:['admin'],adminPermissions:permissions}})};
  try {
-  for(const [grants,expected] of [[[],[false,true,false,false]],[['articles:approve'],[false,true,false,true]],[['articles:update'],[true,true,true,false]],[['articles:edit-others'],[true,true,false,false]],[['articles:delete'],[true,true,false,false]],[['articles:read'],[false,true,false,false]],[['comments:articles:moderate'],[false,true,false,false]]]){
+  for(const [grants,expected] of [[[],[false,false,false,false]],[['articles:approve'],[false,true,false,true]],[['articles:update'],[true,true,true,false]],[['articles:edit-others'],[true,true,false,false]],[['articles:delete'],[true,true,false,false]],[['articles:read'],[false,false,false,false]],[['comments:articles:moderate'],[false,false,false,false]]]){
    permissions=grants;
    for(const [index,section] of [['articles'],['articles','mine'],['articles','upload'],['articles','queue']].entries()){
     const result=await Page({params:Promise.resolve({section}),searchParams:Promise.resolve({})});
     assert.equal(result.type,expected[index]?mocks['@/features/administration/AdminWorkspace'].AdminWorkspace:mocks['@/features/administration/AdminGate'].AdminGate);
+   }
+   for(const [section,search] of [[['articles','detail','11111111-1111-4111-8111-111111111111'],{}],[['articles','edit','11111111-1111-4111-8111-111111111111'],{}],[['articles','detail','11111111-1111-4111-8111-111111111111'],{from:'my-queue'}],[['articles','detail','11111111-1111-4111-8111-111111111111'],{from:'queue'}]]) {
+    const result=await Page({params:Promise.resolve({section}),searchParams:Promise.resolve(search)});
+    const permitted=grants.some(x=>['articles:update','articles:approve','articles:edit-others','articles:delete'].includes(x)) && (search.from!=='queue'||grants.includes('articles:approve'));
+    assert.equal(result.type,permitted?mocks['@/features/administration/AdminWorkspace'].AdminWorkspace:mocks['@/features/administration/AdminGate'].AdminGate);
    }
   }
  } finally {globalThis.fetch=oldFetch}

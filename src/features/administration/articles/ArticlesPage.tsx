@@ -22,7 +22,8 @@ const tabs: {id:ArticleSection; fa:string; en:string; href:string}[] = [
 /** Article management sections share the administration shell. */
 export function ArticlesPage({section,staffPermissions,initialMineView='published'}:{section:ArticleSection;staffPermissions?:string[];initialMineView?:'published'|'pending'}) {
   const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
-  const visible=tabs.filter(t=>t.id==='mine'?true:(t.id==='all'?(has('articles:update')||has('articles:edit-others')||has('articles:delete')):has(t.id==='queue'?'articles:approve':'articles:update')));
+  const hasArticleAccess=['articles:update','articles:approve','articles:edit-others','articles:delete'].some(has);
+  const visible=tabs.filter(t=>t.id==='mine'?hasArticleAccess:(t.id==='all'?(has('articles:update')||has('articles:edit-others')||has('articles:delete')):has(t.id==='queue'?'articles:approve':'articles:update')));
   const {language}=useLocale(), fa=language==='fa';
   const [count,setCount]=useState<number|null>(null),[countRevision,setCountRevision]=useState(0);
   useEffect(()=>{let active=true;void adminGet<{total:number}>('articles/stats').then(data=>{if(active)setCount(Number.isSafeInteger(data.total)&&data.total>=0?data.total:null)}).catch(()=>{if(active)setCount(null)});return()=>{active=false}},[countRevision]);

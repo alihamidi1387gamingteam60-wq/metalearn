@@ -21,6 +21,7 @@ export function createArticleMediaService(pool:Pool,directory=DEFAULT_ARTICLE_IM
       ((a.author_id=u.id OR a.submitted_by=u.id) AND
         (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
          OR (EXISTS(SELECT 1 FROM user_role_assignments x WHERE x.user_id=u.id AND x.role_id='admin')
+          AND EXISTS(SELECT 1 FROM admin_permission_grants access_grant WHERE access_grant.user_id=u.id AND access_grant.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete'))
           AND (a.author_id=u.id OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:edit-others')))))
       OR (a.working_status='pending' AND a.author_id<>u.id AND (a.submitted_by IS NULL OR a.submitted_by<>u.id)
         AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)

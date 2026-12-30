@@ -18,7 +18,7 @@ export function createArticleCreateService(pool:Pool,rateKey:Buffer,directory=DE
      WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
      AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
      OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-     AND (EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('articles:update','articles:edit-others','articles:approve')) OR EXISTS(SELECT 1 FROM articles a WHERE a.author_id=u.id))))`,[actor.userId,actor.sessionId]);
+     AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('articles:update','articles:edit-others','articles:approve','articles:delete'))))`,[actor.userId,actor.sessionId]);
    if(rows.length!==1)return 'forbidden' as const;
    return await consumeRateLimit({pool,key:rateKey,scope:'article-create-user',identifier:actor.userId,max:120,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
   },
@@ -43,7 +43,7 @@ export function createArticleCreateService(pool:Pool,rateKey:Buffer,directory=DE
        EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:edit-others') AS canEditOthers,
        EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:approve') AS canReview
        FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
-       AND (EXISTS(SELECT 1 FROM platform_owner p WHERE p.singleton=1 AND p.user_id=u.id) OR EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')) FOR UPDATE`,[actor.userId,actor.sessionId]);
+       AND (EXISTS(SELECT 1 FROM platform_owner p WHERE p.singleton=1 AND p.user_id=u.id) OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AND EXISTS(SELECT 1 FROM admin_permission_grants access_grant WHERE access_grant.user_id=u.id AND access_grant.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete')))) FOR UPDATE`,[actor.userId,actor.sessionId]);
       if(actors.length!==1)throw new ArticleCreateError('FORBIDDEN');const owner=Number(actors[0].isOwner)===1,canCreate=Number(actors[0].canCreate)===1,canEditOthers=Number(actors[0].canEditOthers)===1;
       if(!edit&&!review&&!options.id&&!owner&&!canCreate)throw new ArticleCreateError('FORBIDDEN');
       if(!draft&&data.confirmation!==((owner||review)?'تایید نهایی':'ارسال برای بررسی'))throw new ArticleCreateError('CONFIRMATION');
