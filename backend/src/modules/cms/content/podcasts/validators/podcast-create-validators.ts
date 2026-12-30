@@ -1,5 +1,4 @@
 import Joi from 'joi';
-import {countWords} from '../../shared/word-count.js';
 import {ensureTagPrefix} from '../../shared/tag-normalization.js';
 
 const uuid=Joi.string().pattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
@@ -12,7 +11,7 @@ const tag=Joi.string().trim().max(80).custom((value:string,helpers)=>{
 /** These fields come from the request; media identifiers must never come from the client. */
 export const createPodcastSchema=Joi.object({
   title:Joi.string().trim().min(1).max(100).required(),
-  description:Joi.string().trim().min(1).max(10000).custom((value:string,helpers)=>countWords(value)<=1000?value:helpers.error('any.invalid')).required(),
+  description:Joi.string().trim().min(1).max(1000).required(),
   tags:Joi.array().items(tag).min(1).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
   related:Joi.array().items(uuid).max(4).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
   confirmation:Joi.string().valid('تایید نهایی','ارسال برای بررسی').required()

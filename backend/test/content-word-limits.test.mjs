@@ -11,9 +11,11 @@ test('article title and description enforce word boundaries for submissions and 
  assert.throws(()=>validateArticleCreate({...article,title:words(101),confirmation:'draft'},0,true));
  assert.doesNotThrow(()=>validateArticleCreate({...article,title:'کلمه\u200cها\n word'},0));
 });
-test('podcast description enforces 1000 words and a technical character cap',()=>{
- const podcast={title:'test',description:words(1000),tags:['#tag'],related:[],confirmation:'تایید نهایی'};
+test('podcast description permits up to 1000 characters regardless of words',()=>{
+ const podcast={title:'test',description:'الف',tags:['#tag'],related:[],confirmation:'تایید نهایی'};
  assert.equal(createPodcastSchema.validate(podcast).error,undefined);
- assert.ok(createPodcastSchema.validate({...podcast,description:words(1001)}).error);
- assert.ok(createPodcastSchema.validate({...podcast,description:'a'.repeat(10001)}).error);
+ assert.equal(createPodcastSchema.validate({...podcast,description:'پ'.repeat(1000)}).error,undefined);
+ assert.equal(createPodcastSchema.validate({...podcast,description:'😀'.repeat(500)}).error,undefined);
+ assert.ok(createPodcastSchema.validate({...podcast,description:'پ'.repeat(1001)}).error);
+ assert.ok(createPodcastSchema.validate({...podcast,description:'😀'.repeat(501)}).error);
 });

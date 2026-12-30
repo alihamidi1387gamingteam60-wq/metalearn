@@ -7,7 +7,6 @@ import {uploadPodcast,editPodcast,stagePodcastAudio,discardPodcastAudio,EditRate
 import {PodcastSubmitDialog} from './PodcastSubmitDialog';
 import {editErrorMessage} from './podcast-edit-errors';
 import {RelatedPodcastPicker, type RelatedPodcast} from './RelatedPodcastPicker';
-import {countWords} from '../word-count';
 import {ensureTagPrefix} from '../tag-utils';
 
 const AUDIO_LIMIT=100*1024*1024;
@@ -78,8 +77,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
   }
   function removeTag(tag:string){setTags(previous=>previous.filter(item=>item!==tag));}
   const changed=!edit||!!audio||!!cover||title.trim()!==edit.title||description.trim()!==edit.description||JSON.stringify(tags)!==JSON.stringify(edit.tags)||JSON.stringify(related.map(x=>x.id))!==JSON.stringify(edit.related.map(x=>x.id));
-  const descriptionWords=countWords(description);
-  const valid=descriptionWords<=1000&&changed&&!audioError&&!coverError&&(!audio||!!staged)&&!staging&&(!!edit||!!audio&&!!staged&&!!cover)&&!!title.trim()&&title.length<=TITLE_LIMIT&&!!description.trim()&&tags.length>0&&!tagInput.trim();
+  const valid=description.length<=1000&&changed&&!audioError&&!coverError&&(!audio||!!staged)&&!staging&&(!!edit||!!audio&&!!staged&&!!cover)&&!!title.trim()&&title.length<=TITLE_LIMIT&&!!description.trim()&&tags.length>0&&!tagInput.trim();
   async function submit() {
     if(!valid||uploadLock.current||(!edit&&(!staged||!cover)))return;
     uploadLock.current=true;setConfirm(false);setBusy(true);setSubmitError('');
@@ -118,7 +116,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
     </div>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'اطلاعات پادکست':'Podcast details'}</h3><p>{fa?'عنوان و توضیحاتی بنویس که به شنونده در شناخت پادکست کمک کند.':'Add a title and description for listeners.'}</p></div>
       <label className="podcast-field"><span>{fa?'عنوان پادکست':'Podcast title'}</span><input type="text" required maxLength={TITLE_LIMIT} value={title} aria-invalid={title.length>TITLE_LIMIT} aria-describedby="podcast-title-limit" onChange={event=>{const next=event.target.value;if(next.length<=TITLE_LIMIT||next.length<title.length)setTitle(next)}} placeholder={fa?'عنوان پادکست را بنویس':'Enter a title'} /><small id="podcast-title-limit" className={title.length>TITLE_LIMIT?'podcast-input-error':'podcast-title-hint'}>{title.length>TITLE_LIMIT?(fa?'عنوان قبلی بیشتر از ۱۰۰ نویسه است؛ برای ثبت ویرایش آن را کوتاه کن.':'The existing title exceeds 100 characters; shorten it before saving.'):(fa?'حداکثر ۱۰۰ نویسه':'Maximum 100 characters')}</small></label>
-      <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={10000} rows={5} aria-invalid={descriptionWords>1000} aria-describedby="podcast-description-limit" placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /><small id="podcast-description-limit" className={descriptionWords>1000?'podcast-input-error':'podcast-title-hint'}>{fa?'حداکثر ۱۰۰۰ کلمه و ۱۰۰۰۰ نویسه':'Maximum 1000 words and 10000 characters'} · {descriptionWords} / 1000</small></label>
+      <label className="podcast-field"><span>{fa?'توضیحات':'Description'}</span><textarea required value={description} onChange={event=>setDescription(event.target.value)} maxLength={1000} rows={5} aria-invalid={description.length>1000} aria-describedby="podcast-description-limit" placeholder={fa?'درباره موضوع، محتوای پادکست و آنچه شنونده می‌شنود بنویس…':'Describe the topic and what listeners can expect…'} /><small id="podcast-description-limit" className={description.length>1000?'podcast-input-error':'podcast-title-hint'}>{fa?'حداکثر ۱۰۰۰ نویسه':'Maximum 1000 characters'} · <bdi dir="ltr">{new Intl.NumberFormat(fa?'fa-IR':'en-US').format(description.length)} / {fa?'۱٬۰۰۰':'1,000'}</bdi></small></label>
     </section>
     <section className="podcast-form-section"><div className="podcast-form-heading"><h3>{fa?'تگ‌ها':'Tags'}</h3><p>{fa?'# به ابتدای تگ اضافه می‌شود؛ فاصلهٔ بین کلمات به _ تبدیل می‌شود.':'A # is added automatically; spaces between words become underscores.'}</p></div>
       <div className="podcast-tag-entry"><input type="text" value={tagInput} maxLength={81} onChange={event=>{setTagInput((event.nativeEvent as InputEvent).isComposing?event.target.value:normalizeTag(event.target.value));setTagError('')}} onCompositionEnd={event=>setTagInput(normalizeTag(event.currentTarget.value))} onKeyDown={tagKeyDown} placeholder={fa?'مثلاً #برنامه_نویسی':'For example #technology'} aria-label={fa?'تگ جدید':'New tag'} aria-invalid={!!tagError} aria-describedby="podcast-tag-error" /><button type="button" onClick={addTag}>{fa?'افزودن':'Add'}</button></div>
