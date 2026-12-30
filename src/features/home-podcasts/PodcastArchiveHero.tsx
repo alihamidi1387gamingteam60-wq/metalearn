@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {DashboardIcon} from '@/features/dashboard/dashboard-icons';
+import {PodcastGlassIcon} from './PodcastGlassIcon';
 
 type Stats={total:number;hours:number|null};
 export function PodcastArchiveHero({fa}:{fa:boolean}){
@@ -25,6 +26,6 @@ export function PodcastArchiveHero({fa}:{fa:boolean}){
    {state==='ready'&&stats?.hours===null&&<span className="podcast-hero__status">{fa?'مدت برخی پادکست‌ها هنوز آماده نیست.':'Some podcast durations are not available yet.'}</span>}
    {state==='error'&&<span className="podcast-hero__status" role="status">{fa?'دریافت آمار ممکن نشد.':'Statistics unavailable.'} <button type="button" onClick={()=>setAttempt(n=>n+1)}>{fa?'تلاش دوباره':'Try again'}</button></span>}
   </div>
-  <div className="podcast-hero__art" aria-hidden="true"><span className="podcast-hero__orbit"/><span className="podcast-hero__orbit podcast-hero__orbit--outer"/><span className="podcast-hero__orb"><DashboardIcon name="podcast"/></span><span className="podcast-hero__spark podcast-hero__spark--one">✳</span><span className="podcast-hero__spark podcast-hero__spark--two">✦</span></div>
+  <div className="podcast-hero__art" aria-hidden="true"><span className="podcast-hero__orbit"/><span className="podcast-hero__orbit podcast-hero__orbit--outer"/><PodcastGlassIcon/><span className="podcast-hero__spark podcast-hero__spark--one">✳</span><span className="podcast-hero__spark podcast-hero__spark--two">✦</span></div>
  </section>;
 }
