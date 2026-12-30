@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -35,6 +36,6 @@ export function CommentDetailPage({id,fromPending=false,fromMine=false}:{id:stri
  {item.parentId&&<div className="comment-detail__parent"><h2>{fa?'در پاسخ به دیدگاه':'In reply to'}{item.parent&&<> <span aria-hidden="true">–</span> <bdi>{item.parent.authorName}</bdi></>}</h2>{item.parent?<p dir="auto">{item.parent.body}</p>:<p>{fa?'دیدگاه والد در دسترس نیست.':'The parent comment is unavailable.'}</p>}</div>}
  {item.status==='pending'&&<div className="admin-review-actions comment-detail__review"><button type="button" className="users-action users-action--edit" onClick={()=>setMode('approve')}>{fa?'تأیید و انتشار':'Approve and publish'}</button><button type="button" className="users-action" onClick={()=>setMode('reply')}>{fa?'پاسخ':'Reply'}</button><button type="button" className="users-action users-action--delete" onClick={()=>setMode('reject')}>{fa?'رد و حذف':'Reject and delete'}</button></div>}</section>
  {mode==='reply'&&<CommentReplyDialog item={item} fa={fa} onCancel={()=>setMode(null)} onCompleted={()=>{setMode(null);void load()}}/>}
- {(mode==='approve'||mode==='reject')&&<CommentReviewDialog item={item} fa={fa} decision={mode} onCancel={()=>setMode(null)} onCompleted={(decision,succeeded)=>{setMode(null);if(decision==='reject'&&succeeded){router.push(backHref);router.refresh()}else void load()}}/>}</>}
+ {(mode==='approve'||mode==='reject')&&<CommentReviewDialog item={item} fa={fa} decision={mode} onCancel={()=>setMode(null)} onCompleted={(decision,succeeded)=>{setMode(null);if(decision==='reject'&&succeeded){guardedPush(router,backHref);router.refresh()}else void load()}}/>}</>}
  </div>;
 }

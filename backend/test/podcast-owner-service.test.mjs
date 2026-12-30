@@ -10,6 +10,8 @@ function fixture({allowed=true,admin=false,activeAdmin=true,grants=[],authorId='
     if(sql.startsWith('SELECT id,parent_id AS parentId'))return [[]];
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
+    if(sql.startsWith('SELECT permission FROM admin_permission_grants'))return [grants.filter(g=>['podcasts:edit-others','podcasts:delete'].includes(g)).map(permission=>({permission}))];
+    if(sql.includes('AS canDeleteOthers'))return [[{id:args[0],isOwner:allowed?1:0,isAdmin:!allowed&&activeAdmin?1:0,canDeleteOthers:admin?1:0}]];
     if(sql.includes('g.permission=?'))return [grants.includes(args[0])?[{id:'admin'}]:[]];
     if(sql.includes("JOIN user_role_assignments r")&&!sql.includes('admin_permission_grants'))return [activeAdmin?[{id:'admin'}]:[]];
     if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
@@ -50,9 +52,10 @@ test('admin deletion revalidates permission, publication and author inside the t
   const dir=await mkdtemp(join(tmpdir(),'admin-podcast-delete-'));
   try {
     const adminActor={userId:'admin',sessionId:'session'};
-    for(const options of [{allowed:false,admin:false},{allowed:false,admin:true,authorId:'admin'},{allowed:false,admin:true,status:'pending'}]) {
+    for(const options of [{allowed:false,admin:false},{allowed:false,admin:true,status:'pending'}]) {
       const f=fixture(options);await assert.rejects(createPodcastOwnerService(f.pool,dir).remove(adminActor,'id','Title'),{code:'FORBIDDEN'});assert.ok(!f.events.some(q=>q.startsWith('DELETE')));
     }
+    const own=fixture({allowed:false,admin:false,authorId:'admin'});assert.deepEqual(await createPodcastOwnerService(own.pool,dir).remove(adminActor,'id','Title'),{cleanupComplete:true});
     const f=fixture({allowed:false,admin:true});
     assert.deepEqual(await createPodcastOwnerService(f.pool,dir).remove(adminActor,'id','Title'),{cleanupComplete:true});
     assert.ok(f.events.some(q=>q.includes("g.permission='podcasts:delete'")));
@@ -63,7 +66,9 @@ test('admin details recheck separate permissions and never expose other private 
  const adminActor={userId:'admin',sessionId:'session'};
  const access=(opts)=>createPodcastOwnerService(fixture({allowed:false,...opts}).pool);
  const publicDetail=await access({grants:['podcasts:update']}).detail(adminActor,'id');assert.equal(publicDetail.title,'Title');assert.equal(publicDetail.feedback,null);
- await assert.rejects(access({grants:['podcasts:approve']}).detail(adminActor,'id'),{code:'FORBIDDEN'});
+ assert.equal(await access({grants:['podcasts:approve']}).detail(adminActor,'id'),null);
+ assert.equal((await access({grants:[],authorId:'admin'}).detail(adminActor,'id')).title,'Title');
+ assert.equal((await access({grants:['podcasts:delete']}).detail(adminActor,'id')).title,'Title');
  assert.equal(await access({grants:['podcasts:update'],status:'pending'}).detail(adminActor,'id'),null);
  assert.equal((await access({grants:['podcasts:approve'],status:'pending'}).detail(adminActor,'id',true)).title,'Title');
  assert.equal((await access({grants:['podcasts:approve'],status:'pending'}).media(adminActor,'id',true)).audioKey,audio);

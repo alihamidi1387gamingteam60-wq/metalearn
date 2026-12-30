@@ -3,6 +3,7 @@
 import {useCallback,useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {adminGet} from '../admin-api';
 import {ensureTagPrefix} from '../tag-utils';
 import {RelatedArticlePicker,type RelatedArticle} from './RelatedArticlePicker';
@@ -10,7 +11,7 @@ import {ArticleSubmitDialog} from './ArticleSubmitDialog';
 import {ArticleLeaveDialog} from './ArticleLeaveDialog';
 import {ArticleSubmitError,submitArticle} from './article-create-api';
 import {hasArticleContent,type ArticleEditorSnapshot} from './article-editor-snapshot';
-import {showToast} from '@/components/ui/toast/toast';
+import {queueArticleDraftSavedNotice,showToast} from '@/components/ui/toast/toast';
 import type {JSONContent} from '@tiptap/core';
 import '../podcasts/podcasts.css';
 import './article-create.css';
@@ -22,31 +23,49 @@ const TITLE_LIMIT=100, DESCRIPTION_LIMIT=500, TAG_LIMIT=30, TAG_LENGTH=80, SLUG_
 const SLUG_PATTERN=/^[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
 const normalizeExistingTags=(tags:string[])=>{const seen=new Set<string>();return tags.map(tag=>ensureTagPrefix(tag.normalize('NFKC').trim().replace(/\s/gu,'_'))).filter(tag=>{const key=tag.toLowerCase();if(seen.has(key))return false;seen.add(key);return true})};
 
-export type ArticleInitialDraft={id:string;revisionId:string;status:string;feedback:string|null;title:string;description:string;slug:string;tags:string[];content:JSONContent;cover:File|null;coverUrl:string|null;files:ReadonlyMap<string,File>;related:RelatedArticle[]};
-export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;initialDraft?:ArticleInitialDraft}) {
-  const [generation,setGeneration]=useState(0);
-  return <ArticleCreateFormFields key={generation} owner={owner} initialDraft={generation===0?initialDraft:undefined} onSubmitted={()=>setGeneration(value=>value+1)} />;
+export type ArticleInitialDraft={id:string;revisionId:string;publishedRevisionId?:string|null;workingRevisionId?:string|null;status:string;feedback:string|null;title:string;description:string;slug:string;tags:string[];content:JSONContent;cover:File|null;coverUrl:string|null;files:ReadonlyMap<string,File>;related:RelatedArticle[]};
+export function ArticleCreateForm({owner=false,initialDraft,onBack,review=false,onComplete}:{owner?:boolean;initialDraft?:ArticleInitialDraft;onBack?:()=>void;review?:boolean;onComplete?:()=>void}) {
+  const [generation,setGeneration]=useState(0),[editDone,setEditDone]=useState(false);
+  const {language}=useLocale();
+  if(editDone)return <p role="status">{onBack?<button type="button" onClick={onBack}>{language==='fa'?'بازگشت به پیش‌نویس‌ها':'Back to drafts'}</button>:<Link href="/admin/articles/mine">{language==='fa'?'بازگشت به مقاله‌های من':'Back to my articles'}</Link>}</p>;
+  return <ArticleCreateFormFields key={generation} owner={owner} review={review} initialDraft={generation===0?initialDraft:undefined} onBack={onBack} onSubmitted={()=>review&&onComplete?onComplete():initialDraft?.publishedRevisionId||onBack?setEditDone(true):setGeneration(value=>value+1)} />;
 }
 
-function ArticleCreateFormFields({owner,initialDraft,onSubmitted}:{owner:boolean;initialDraft?:ArticleInitialDraft;onSubmitted:()=>void}) {
+function ArticleCreateFormFields({owner,initialDraft,onSubmitted,onBack,review}:{owner:boolean;review:boolean;initialDraft?:ArticleInitialDraft;onSubmitted:()=>void;onBack?:()=>void}) {
   const {language}=useLocale(),fa=language==='fa';
   const [cover,setCover]=useState<File|null>(initialDraft?.cover??null),[coverError,setCoverError]=useState(''),[preview,setPreview]=useState<string|null>(initialDraft?.coverUrl??null);
   const [title,setTitle]=useState(initialDraft?.title??''),[description,setDescription]=useState(initialDraft?.description??''),[slug,setSlug]=useState(initialDraft?.slug??'');
   const [tagInput,setTagInput]=useState(''),[tags,setTags]=useState<string[]>(()=>normalizeExistingTags(initialDraft?.tags??[])),[tagError,setTagError]=useState('');
   const snapshot=useRef<(()=>ArticleEditorSnapshot)|null>(null),submitLock=useRef(false),editEpoch=useRef(0),allowLeave=useRef(false);
   const [dirty,setDirty]=useState(false),[destination,setDestination]=useState<string|null>(null);
+  const pendingNavigation=useRef<(()=>void)|null>(null);
   const markDirty=useCallback(()=>{editEpoch.current++;setDirty(true)},[]);
   const registerSnapshot=useCallback((read:(()=>ArticleEditorSnapshot)|null)=>{snapshot.current=read},[]);
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[submission,setSubmission]=useState<'idle'|'published'|'pending'|'uncertain'>('idle');
   function reportError(message:string){if(message)showToast(message,'error')}
+  const [pickerOpen,setPickerOpen]=useState(false),[related,setRelated]=useState<RelatedArticle[]>(initialDraft?.related??[]);
+  const [editRef,setEditRef]=useState(initialDraft?.publishedRevisionId?{id:initialDraft.id,publishedRevisionId:initialDraft.publishedRevisionId,workingRevisionId:initialDraft.workingRevisionId??null}:null);
+  const [draftRef,setDraftRef]=useState<{id:string;revisionId:string;savedSlug:string}|null>(initialDraft?{id:initialDraft.id,revisionId:initialDraft.revisionId,savedSlug:initialDraft.slug}:null);
+  const revisionOptions=()=>review&&initialDraft?{reviewId:initialDraft.id,reviewRevisionId:initialDraft.revisionId}:editRef?{editId:editRef.id,publishedRevisionId:editRef.publishedRevisionId,workingRevisionId:editRef.workingRevisionId}:draftRef?{draftId:draftRef.id,revisionId:draftRef.revisionId}:{};
+  const baseline=useRef<{title:string;description:string;slug:string;tags:string[];related:string[];cover:File|null;content:string;images:File[]}|null>(null);
+  const currentValues=(value:ArticleEditorSnapshot)=>({title,description,slug,tags:[...tags],related:related.map(item=>item.id),cover,content:JSON.stringify(value.content),images:value.images});
+  function hasRealChanges(){
+    if(!editRef||!baseline.current||!snapshot.current)return dirty;
+    try{const now=currentValues(snapshot.current()),before=baseline.current;return now.title!==before.title||now.description!==before.description||now.slug!==before.slug||now.cover!==before.cover||now.content!==before.content||JSON.stringify(now.tags)!==JSON.stringify(before.tags)||JSON.stringify(now.related)!==JSON.stringify(before.related)||now.images.length!==before.images.length||now.images.some((file,index)=>file!==before.images[index])}catch{return true}
+  }
+  useEffect(()=>{
+    if(!editRef||baseline.current||!snapshot.current)return;
+    try{baseline.current=currentValues(snapshot.current())}catch{/* editor is not ready yet */}
+  });
   useEffect(()=>{
     if(!dirty||submission==='published'||submission==='pending')return;
-    const unload=(event:BeforeUnloadEvent)=>{if(!allowLeave.current){event.preventDefault();event.returnValue=''}};
-    const click=(event:MouseEvent)=>{if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const element=event.target instanceof window.Element?event.target.closest('a[href]'):null;if(!(element instanceof window.HTMLAnchorElement)||element.hasAttribute('download')||(element.target&&element.target!=='_self'))return;const target=new URL(element.href,window.location.href),current=new URL(window.location.href);if(!['http:','https:'].includes(target.protocol)||(target.origin===current.origin&&target.pathname===current.pathname&&target.search===current.search))return;event.preventDefault();event.stopImmediatePropagation();setDestination(target.href)};
-    window.addEventListener('beforeunload',unload);document.addEventListener('click',click,true);return()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',click,true)};
-  },[dirty,submission]);
-  const [pickerOpen,setPickerOpen]=useState(false),[related,setRelated]=useState<RelatedArticle[]>(initialDraft?.related??[]);
-  const [draftRef,setDraftRef]=useState<{id:string;revisionId:string;savedSlug:string}|null>(initialDraft?{id:initialDraft.id,revisionId:initialDraft.revisionId,savedSlug:initialDraft.slug}:null);
+    const unload=(event:BeforeUnloadEvent)=>{if(!allowLeave.current&&hasRealChanges()){event.preventDefault();event.returnValue=''}};
+    const click=(event:MouseEvent)=>{if(!hasRealChanges()||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;const element=event.target instanceof window.Element?event.target.closest('a[href]'):null;if(!(element instanceof window.HTMLAnchorElement)||element.hasAttribute('download')||(element.target&&element.target!=='_self'))return;const target=new URL(element.href,window.location.href),current=new URL(window.location.href);if(!['http:','https:'].includes(target.protocol)||(target.origin===current.origin&&target.pathname===current.pathname&&target.search===current.search))return;event.preventDefault();event.stopImmediatePropagation();pendingNavigation.current=null;setDestination(target.href)};
+    const currentUrl=window.location.href,currentState=window.history.state;
+    const back=(event:PopStateEvent)=>{if(allowLeave.current||!hasRealChanges()||window.location.href===currentUrl)return;const target=window.location.href;event.stopImmediatePropagation();window.history.pushState(currentState,'',currentUrl);pendingNavigation.current=null;setDestination(target)};
+    const navigate=(event:Event)=>{const value=(event as CustomEvent<{href:string;proceed:()=>void}>).detail;if(allowLeave.current||!hasRealChanges()||!value||typeof value.href!=='string'||typeof value.proceed!=='function')return;event.preventDefault();pendingNavigation.current=value.proceed;setDestination(value.href)};
+    window.addEventListener('metalearn:before-navigation',navigate);window.addEventListener('beforeunload',unload);window.addEventListener('popstate',back,true);document.addEventListener('click',click,true);return()=>{window.removeEventListener('metalearn:before-navigation',navigate);window.removeEventListener('beforeunload',unload);window.removeEventListener('popstate',back,true);document.removeEventListener('click',click,true)};
+  });
   const [draftSaved,setDraftSaved]=useState(false),[bodyReady,setBodyReady]=useState(false);
   const onContentChange=useCallback((value:boolean)=>setBodyReady(value),[]);
   const [slugResult,setSlugResult]=useState<{slug:string;status:'available'|'taken'|'error'}|null>(null);
@@ -71,14 +90,14 @@ function ArticleCreateFormFields({owner,initialDraft,onSubmitted}:{owner:boolean
   function tagKeyDown(event:KeyboardEvent<HTMLInputElement>) {if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();addTag()}}
   const invalidLengths=title.length>TITLE_LIMIT||description.length>DESCRIPTION_LIMIT||slug.length>SLUG_LIMIT;
   const invalidExistingTags=tags.some(tag=>tag.length>TAG_LENGTH||!tag.slice(1).trim());
-  const canSubmit=!invalidLengths&&bodyReady&&tags.length>0&&!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy;
-  function requestConfirmation(){if(!canSubmit)return;try{const value=snapshot.current?.();if(!value||!hasArticleContent(value.content)){reportError(fa?'متن یا تصویر مقاله را وارد کن.':'Add article text or an image.');return}setConfirm(true)}catch{reportError(fa?'تصویر متن در دسترس نیست؛ آن را دوباره انتخاب کن.':'An image is unavailable; select it again.')}}
+  const canSubmit=!invalidLengths&&bodyReady&&tags.length>0&&!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy&&(!editRef||dirty||!!editRef.workingRevisionId);
+  function requestConfirmation(){if(!canSubmit)return;if(editRef&&!editRef.workingRevisionId&&!hasRealChanges()){reportError(fa?'تغییری در مقاله وجود ندارد.':'There are no changes.');return}try{const value=snapshot.current?.();if(!value||!hasArticleContent(value.content)){reportError(fa?'متن یا تصویر مقاله را وارد کن.':'Add article text or an image.');return}setConfirm(true)}catch{reportError(fa?'تصویر متن در دسترس نیست؛ آن را دوباره انتخاب کن.':'An image is unavailable; select it again.')}}
   async function submit(){
    if(!canSubmit||!cover||submitLock.current)return;let value:ArticleEditorSnapshot;
    try{const read=snapshot.current;if(!read)throw Error('EDITOR');value=read();if(!hasArticleContent(value.content))throw Error('EMPTY')}catch{setConfirm(false);reportError(fa?'متن یا تصاویر مقاله آماده نیستند.':'The article content is not ready.');return}
    submitLock.current=true;setConfirm(false);setBusy(true);
-   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی',content:value.content,cover,images:value.images,...(draftRef?{draftId:draftRef.id,revisionId:draftRef.revisionId}:{})});if(result.status==='draft')throw Error('INVALID_RESULT');setSubmission(result.status);showToast(result.status==='published'?{fa:'مقاله منتشر شد.',en:'Article published.'}:{fa:'مقاله برای بررسی ارسال شد.',en:'Article submitted for review.'},'success');onSubmitted()}
-   catch(error){const code=error instanceof ArticleSubmitError?error.code:'OUTCOME_UNCERTAIN';if(code==='OUTCOME_UNCERTAIN')setSubmission('uncertain');reportError(code==='SLUG_TAKEN'?(fa?'این اسلاگ هم‌زمان استفاده شده؛ اسلاگ دیگری انتخاب کن.':'This slug was taken; choose another one.'):code==='RELATED_UNAVAILABLE'?(fa?'یکی از مقاله‌های مرتبط دیگر منتشرشده نیست.':'A related article is no longer published.'):code==='OUTCOME_UNCERTAIN'?(fa?'نتیجه ثبت نامشخص است؛ پیش از تلاش دوباره فهرست مقاله‌ها و صف خودت را بررسی کن.':'The result is uncertain; check your lists before retrying.'):code==='FORBIDDEN'?(fa?'نشست یا مجوز ثبت معتبر نیست.':'Your session or permission is invalid.'):(fa?'ثبت مقاله انجام نشد؛ اطلاعات و اتصال را بررسی کن.':'The article was not submitted; check your input and connection.'))}
+   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:owner||review?'تایید نهایی':'ارسال برای بررسی',content:value.content,cover,images:value.images,...revisionOptions()});if(result.status==='draft')throw Error('INVALID_RESULT');allowLeave.current=true;setSubmission(result.status);showToast(result.status==='published'?{fa:'مقاله منتشر شد.',en:'Article published.'}:{fa:'مقاله برای بررسی ارسال شد.',en:'Article submitted for review.'},'success');onSubmitted()}
+   catch(error){const code=error instanceof ArticleSubmitError?error.code:'OUTCOME_UNCERTAIN';if(code==='OUTCOME_UNCERTAIN')setSubmission('uncertain');reportError(code==='NO_CHANGES'?(fa?'تغییری نسبت به نسخه منتشرشده وجود ندارد.':'There are no changes compared with the published version.'):code==='SLUG_TAKEN'?(fa?'این اسلاگ هم‌زمان استفاده شده؛ اسلاگ دیگری انتخاب کن.':'This slug was taken; choose another one.'):code==='RELATED_UNAVAILABLE'?(fa?'یکی از مقاله‌های مرتبط دیگر منتشرشده نیست.':'A related article is no longer published.'):code==='OUTCOME_UNCERTAIN'?(fa?'نتیجه ثبت نامشخص است؛ پیش از تلاش دوباره فهرست مقاله‌ها و صف خودت را بررسی کن.':'The result is uncertain; check your lists before retrying.'):code==='FORBIDDEN'?(fa?'نشست یا مجوز ثبت معتبر نیست.':'Your session or permission is invalid.'):(fa?'ثبت مقاله انجام نشد؛ اطلاعات و اتصال را بررسی کن.':'The article was not submitted; check your input and connection.'))}
    finally{submitLock.current=false;setBusy(false)}
   }
   async function saveDraft(){
@@ -87,12 +106,13 @@ function ArticleCreateFormFields({owner,initialDraft,onSubmitted}:{owner:boolean
    const savedEpoch=editEpoch.current;
    let value:ArticleEditorSnapshot;try{if(!snapshot.current)throw Error('EDITOR');value=snapshot.current()}catch{reportError(fa?'ویرایشگر یا تصاویر آماده نیستند.':'The editor or images are not ready.');return false}
    submitLock.current=true;setBusy(true);setDraftSaved(false);
-   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:'draft',content:value.content,cover,images:value.images,...(draftRef?{draftId:draftRef.id,revisionId:draftRef.revisionId}:{})},true);if(result.status!=='draft')throw Error('INVALID_RESULT');setDraftRef({id:result.id,revisionId:result.revisionId,savedSlug:slug});setDraftSaved(true);showToast({fa:'پیش‌نویس ذخیره شد.',en:'Draft saved.'},'success');if(editEpoch.current!==savedEpoch){reportError(fa?'پس از شروع ذخیره تغییرات تازه‌ای ایجاد شد؛ پیش از خروج دوباره ذخیره کن.':'The form changed while saving. Save again before leaving.');return false}setDirty(false);return true}
-   catch(error){const code=error instanceof ArticleSubmitError?error.code:'OUTCOME_UNCERTAIN';if(code==='OUTCOME_UNCERTAIN')setSubmission('uncertain');reportError(code==='SLUG_TAKEN'?(fa?'این اسلاگ قبلاً استفاده شده است.':'This slug is already in use.'):code==='CONFLICT'?(fa?'پیش‌نویس تغییر کرده است؛ دوباره آن را باز کن.':'The draft has changed; reopen it.'):code==='OUTCOME_UNCERTAIN'?(fa?'نتیجه ذخیره نامشخص است؛ پیش‌نویس‌ها را بررسی کن.':'Save result is uncertain; check your drafts.'):(fa?'ذخیرهٔ پیش‌نویس انجام نشد.':'Could not save draft.'));return false}
+   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:'draft',content:value.content,cover,images:value.images,...revisionOptions()},true);if(result.status!=='draft')throw Error('INVALID_RESULT');if(editRef)baseline.current=currentValues(value);setDraftRef({id:result.id,revisionId:result.revisionId,savedSlug:slug});if(editRef)setEditRef({...editRef,workingRevisionId:result.revisionId});setDraftSaved(true);showToast({fa:'پیش‌نویس ذخیره شد.',en:'Draft saved.'},'success');if(editEpoch.current!==savedEpoch){reportError(fa?'پس از شروع ذخیره تغییرات تازه‌ای ایجاد شد؛ پیش از خروج دوباره ذخیره کن.':'The form changed while saving. Save again before leaving.');return false}setDirty(false);return true}
+   catch(error){const code=error instanceof ArticleSubmitError?error.code:'OUTCOME_UNCERTAIN';if(code==='OUTCOME_UNCERTAIN')setSubmission('uncertain');reportError(code==='NO_CHANGES'?(fa?'تغییری نسبت به نسخه منتشرشده وجود ندارد.':'There are no changes compared with the published version.'):code==='SLUG_TAKEN'?(fa?'این اسلاگ قبلاً استفاده شده است.':'This slug is already in use.'):code==='CONFLICT'?(fa?'پیش‌نویس تغییر کرده است؛ دوباره آن را باز کن.':'The draft has changed; reopen it.'):code==='OUTCOME_UNCERTAIN'?(fa?'نتیجه ذخیره نامشخص است؛ پیش‌نویس‌ها را بررسی کن.':'Save result is uncertain; check your drafts.'):(fa?'ذخیرهٔ پیش‌نویس انجام نشد.':'Could not save draft.'));return false}
    finally{submitLock.current=false;setBusy(false)}
   }
-  function leave(){if(!destination)return;allowLeave.current=true;window.location.assign(destination)}
-  async function saveAndLeave(){if(await saveDraft())leave()}
+  function leave(){if(!destination)return;allowLeave.current=true;const proceed=pendingNavigation.current;pendingNavigation.current=null;if(proceed)proceed();else if(destination==='internal'&&onBack)onBack();else window.location.assign(destination)}
+  function requestBack(){if(!onBack)return;if(dirty&&hasRealChanges()){pendingNavigation.current=null;setDestination('internal')}else onBack()}
+  async function saveAndLeave(){if(await saveDraft()){if(destination&&destination!=='internal'){queueArticleDraftSavedNotice(destination);pendingNavigation.current=null}leave()}}
   const invalidSlug=slug.length>0&&(slug.length>SLUG_LIMIT||!SLUG_PATTERN.test(slug));
   const slugTaken=!!slug&&!invalidSlug&&slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug;
   return <form className="podcast-upload-form article-create" onChange={markDirty} onSubmit={event=>event.preventDefault()}>
@@ -128,9 +148,9 @@ function ArticleCreateFormFields({owner,initialDraft,onSubmitted}:{owner:boolean
       {related.length>0&&<div className="podcast-related-selected">{related.map(item=><span className="podcast-tag" key={item.id}><bdi>{item.title}</bdi><button type="button" aria-label={fa?`حذف ${item.title}`:`Remove ${item.title}`} onClick={()=>{markDirty();setRelated(old=>old.filter(entry=>entry.id!==item.id))}}>×</button></span>)}</div>}
     </section>
     <ArticleEditor onSnapshotReady={registerSnapshot} onContentChange={onContentChange} onEdit={markDirty} initialContent={initialDraft?.content} initialFiles={initialDraft?.files} />
-    <div className="podcast-form-footer"><button type="button" disabled={busy||submission!=='idle'||invalidLengths||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button><p>{fa?'کاور، عنوان، توضیح، حداقل یک تگ، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, at least one tag, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
-    {destination&&<ArticleLeaveDialog fa={fa} busy={busy} onStay={()=>setDestination(null)} onDiscard={leave} onSave={()=>void saveAndLeave()}/>}
-    {confirm&&<ArticleSubmitDialog owner={owner} fa={fa} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()}/>}
-    {pickerOpen&&<RelatedArticlePicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{markDirty();setRelated(items);setPickerOpen(false)}} />}
+    <div className="podcast-form-footer">{onBack?<button type="button" disabled={busy} onClick={requestBack}>{fa?'انصراف':'Cancel'}</button>:editRef&&<Link className="users-action" href="/admin/articles/mine">{fa?'انصراف':'Cancel'}</Link>}{!review&&<button type="button" disabled={busy||submission!=='idle'||invalidLengths||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button>}<p>{fa?'کاور، عنوان، توضیح، حداقل یک تگ، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, at least one tag, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner||review?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
+    {destination&&<ArticleLeaveDialog canSave={!review} fa={fa} busy={busy} onStay={()=>setDestination(null)} onDiscard={leave} onSave={()=>void saveAndLeave()}/>}
+    {confirm&&<ArticleSubmitDialog owner={owner||review} editing={!!editRef||review} fa={fa} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()}/>}
+    {pickerOpen&&<RelatedArticlePicker excludeId={editRef?.id} selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{markDirty();setRelated(items);setPickerOpen(false)}} />}
   </form>;
 }

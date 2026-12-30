@@ -26,16 +26,20 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
           AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='podcasts:approve')))`,[actor.userId,actor.sessionId,id]);
       return rows[0]??null;
     },
+    async canDiscardTemporary(actor:Actor) {
+      const [rows]=await pool.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)`,[actor.userId,actor.sessionId]);
+      return rows.length===1;
+    },
     async authorized(actor:Actor) {
       const [rows]=await pool.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id
         WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
         AND (EXISTS(SELECT 1 FROM platform_owner p WHERE p.singleton=1 AND p.user_id=u.id)
           OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-          AND (EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('podcasts:update','podcasts:edit-others')) OR EXISTS(SELECT 1 FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.author_id=u.id))))`,[actor.userId,actor.sessionId]);
+          AND (EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('podcasts:update','podcasts:edit-others','podcasts:approve')) OR EXISTS(SELECT 1 FROM podcasts p JOIN podcast_publications pub ON pub.podcast_id=p.id WHERE p.author_id=u.id))))`,[actor.userId,actor.sessionId]);
       return rows.length===1;
     },
-    async allowEdit(actor:Actor,id:string) {
-      const detail=await editor.preflight(actor,id);
+    async allowEdit(actor:Actor,id:string,review=false) {
+      const detail=await editor.preflight(actor,id,review);
       if(detail.hasPending)throw new PodcastEditError('CONFLICT');
       // Separate edit attempts from the much more expensive audio staging budget.
       const limit=await consumeRateLimitDetailed({pool,key:rateKey,scope:'podcast-edit-user',identifier:actor.userId,max:30,windowMs:10*60*1000,now:new Date()});
@@ -48,7 +52,7 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
       return await consumeRateLimit({pool,key:rateKey,scope,identifier:actor.userId,max:12,windowMs:3600000,now:new Date()})?'ok' as const:'limited' as const;
     },
     /** Internal entry point: paths must come from private, server-owned upload intake. */
-    async submitEdit(actor:Actor,id:string,expectedRevision:string,rawInput:unknown,audioPath:string|null,coverPath:string|null) {
+    async submitEdit(actor:Actor,id:string,expectedRevision:string,rawInput:unknown,audioPath:string|null,coverPath:string|null,review=false) {
       const input=createPodcastSchema.validate(rawInput);if(input.error)throw new PodcastEditError('INVALID');
       let audio:(Awaited<ReturnType<typeof storage.stageAudio>>&{audioDurationMs:number})|undefined,coverKey:string|undefined;
       try {
@@ -59,7 +63,7 @@ export function createPodcastUploadService(pool:Pool,rateKey:Buffer,directory=DE
         if(coverKey)await storage.discardCover(coverKey).catch(()=>{});
         throw error;
       }
-      try{return await editor.submit(actor,id,expectedRevision,input.value,{audio,coverKey})}
+      try{return await editor.submit(actor,id,expectedRevision,input.value,{audio,coverKey},review)}
       catch(error) {
         // Only documented domain errors guarantee rollback. An uncertain or unknown
         // commit must keep the newly staged files for manual reconciliation.

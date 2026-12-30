@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
@@ -28,7 +29,7 @@ export function AuthModal({ children, ariaLabel }: AuthModalProps) {
     if (consumeModalOpenedInApp() || window.history.length > 1) {
       router.back();
     } else {
-      router.push('/');
+      guardedPush(router,'/');
     }
   }, [consumeModalOpenedInApp, router]);
 

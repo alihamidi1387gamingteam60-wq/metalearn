@@ -1,5 +1,5 @@
 import type {JSONContent} from '@tiptap/core';
-export type ArticleCreateRequest={title:string;description:string;slug:string;tags:string[];related:string[];confirmation:string;content:JSONContent;cover:File|null;images:File[];draftId?:string;revisionId?:string};
+export type ArticleCreateRequest={title:string;description:string;slug:string;tags:string[];related:string[];confirmation:string;content:JSONContent;cover:File|null;images:File[];draftId?:string;revisionId?:string;editId?:string;publishedRevisionId?:string;workingRevisionId?:string|null;reviewId?:string;reviewRevisionId?:string};
 export class ArticleSubmitError extends Error {constructor(public code:string){super(code)}}
 /** Final writes are never replayed automatically; an interrupted response may have committed. */
 export async function submitArticle(input:ArticleCreateRequest,draft=false):Promise<{id:string;revisionId:string;status:'published'|'pending'|'draft'}> {

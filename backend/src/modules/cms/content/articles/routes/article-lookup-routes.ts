@@ -18,6 +18,10 @@ export function createArticleLookupRoutes(auth:Authorization,service:ArticleLook
     const id=req.params.id;if(typeof id!=='string'||!uuid.test(id)||Object.keys(req.query).length)return res.sendStatus(400);const p=principalFrom(res);res.set('Cache-Control','private, no-store');
     try{const data=await service.draft({userId:p.user.id,sessionId:p.sessionId},id);return data?res.json({data}):res.sendStatus(404)}catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
+  router.get('/edit/:id',auth.requireAuthenticated(),async(req,res,next)=>{
+    const id=req.params.id;if(typeof id!=='string'||!uuid.test(id)||Object.keys(req.query).length)return res.sendStatus(400);const p=principalFrom(res);res.set('Cache-Control','private, no-store');
+    try{const data=await service.edit({userId:p.user.id,sessionId:p.sessionId},id);return data?res.json({data}):res.sendStatus(404)}catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
+  });
   router.get('/detail/:view/:id',auth.requireAuthenticated(),async(req,res,next)=>{
     const {view,id}=req.params;if((view!=='published'&&view!=='own-pending')||typeof id!=='string'||!uuid.test(id)||Object.keys(req.query).length)return res.sendStatus(400);
     const p=principalFrom(res);res.set('Cache-Control','private, no-store');try{const data=await service.detail({userId:p.user.id,sessionId:p.sessionId},id,view);return data?res.json({data}):res.sendStatus(404)}catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}

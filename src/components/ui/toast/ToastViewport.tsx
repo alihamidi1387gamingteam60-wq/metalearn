@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { isToastText, type ToastMessage } from './toast';
+import { consumeArticleDraftSavedNotice, isToastText, showToast, type ToastMessage } from './toast';
 import { Toast } from './ToastItem';
 import './toast.css';
 
@@ -21,6 +21,7 @@ export function ToastViewport() {
       active.set(id, setTimeout(() => { active.delete(id); setMessages(previous => previous.filter(item => item.id !== id)); }, 8000));
     };
     window.addEventListener('metalearn:toast', receive);
+    if (consumeArticleDraftSavedNotice()) showToast({fa:'پیش‌نویس ذخیره شد.',en:'Draft saved.'}, 'success');
     return () => { window.removeEventListener('metalearn:toast', receive); active.forEach(clearTimeout); active.clear(); };
   }, []);
   function dismiss(id: number) {

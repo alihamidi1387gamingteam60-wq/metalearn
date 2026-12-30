@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 
 import { useCallback, useRef } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
@@ -24,7 +25,7 @@ export function AuthBackButton({ onClick }: AuthBackButtonProps) {
     if (window.history.length > 1) {
       router.back();
     } else {
-      router.push('/');
+      guardedPush(router,'/');
     }
   }, [onClick, router]);
 

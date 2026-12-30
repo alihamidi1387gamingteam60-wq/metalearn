@@ -8,7 +8,7 @@ export type PodcastActor = {
   role: 'owner' | 'admin';
   permissions: ReadonlySet<string>;
 };
-export type PodcastTarget = { authorId: string; state: 'draft' | 'pending' | 'changes_requested' | 'published' };
+export type PodcastTarget = { authorId: string; submitterId?:string|null; state: 'draft' | 'pending' | 'changes_requested' | 'published' };
 
 // These catalog capabilities are not enforcement until called by an authorized service.
 export const PODCAST_GRANTS = {
@@ -24,26 +24,26 @@ export function canCreatePodcast(actor: PodcastActor): boolean {
   return granted(actor, PODCAST_GRANTS.create);
 }
 export function canViewOwnPodcasts(actor: PodcastActor): boolean {
-  return granted(actor, PODCAST_GRANTS.create);
+  return actor.role === 'owner' || actor.role === 'admin';
 }
 export function canViewAllPublishedPodcasts(actor: PodcastActor): boolean {
-  return granted(actor, PODCAST_GRANTS.all);
+  return granted(actor, PODCAST_GRANTS.all) || granted(actor, PODCAST_GRANTS.delete) || granted(actor, 'podcasts:edit-others');
 }
 export function canViewReviewQueue(actor: PodcastActor): boolean {
   return granted(actor, PODCAST_GRANTS.review);
 }
 export function canEditPodcast(actor: PodcastActor, target: PodcastTarget): boolean {
-  return actor.userId === target.authorId && granted(actor, PODCAST_GRANTS.create) && target.state !== 'pending';
+  return target.state !== 'pending' && (actor.role === 'owner' || (actor.role === 'admin' && (actor.userId === target.authorId || actor.permissions.has('podcasts:edit-others'))));
 }
 /** A reviewer may not see or operate on their own submission in the review flow. */
 export function canReviewPodcast(actor: PodcastActor, target: PodcastTarget): boolean {
-  return target.state === 'pending' && actor.userId !== target.authorId && granted(actor, PODCAST_GRANTS.review);
+  return target.state === 'pending' && actor.userId !== target.authorId && actor.userId !== target.submitterId && granted(actor, PODCAST_GRANTS.review);
 }
 /** Owner can publish their own content without a review; other authors cannot. */
 export function canPublishOwnPodcast(actor: PodcastActor, target: PodcastTarget): boolean {
   return actor.role === 'owner' && actor.userId === target.authorId && target.state !== 'pending';
 }
-/** Admins, even when granted deletion, cannot delete their own podcast. */
+/** Active admins can delete their own publication; others require a separate grant. */
 export function canDeletePodcast(actor: PodcastActor, target: PodcastTarget): boolean {
-  return target.state === 'published' && (actor.role === 'owner' || (actor.role === 'admin' && actor.userId !== target.authorId && granted(actor, PODCAST_GRANTS.delete)));
+  return target.state === 'published' && (actor.role === 'owner' || (actor.role === 'admin' && (actor.userId === target.authorId || actor.permissions.has(PODCAST_GRANTS.delete))));
 }

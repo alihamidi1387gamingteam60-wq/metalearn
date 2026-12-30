@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -44,7 +45,7 @@ export function AccountMenu() {
       if (!await requestSignOut()) return;
       setOpen(false);
       showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
-      if ((pathname.startsWith('/dashboard') || pathname.startsWith('/admin'))) router.push('/');
+      if ((pathname.startsWith('/dashboard') || pathname.startsWith('/admin'))) guardedPush(router,'/');
     } catch {
       showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' },
         'error',

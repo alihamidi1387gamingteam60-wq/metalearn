@@ -17,5 +17,6 @@ test('article uploads enforce CSRF and accept bounded multipart drafts and submi
   let res=await fetch(`${base}/api/v1/admin/articles/draft`,{method:'POST',headers,body:form()});assert.equal(res.status,201);assert.equal(calls[0][2],null);assert.equal(calls[0][4].draft,true);
   res=await fetch(`${base}/api/v1/admin/articles/submit`,{method:'POST',headers,body:form()});assert.equal(res.status,400);
   res=await fetch(`${base}/api/v1/admin/articles/submit`,{method:'POST',headers,body:form(true)});assert.equal(res.status,201);assert.deepEqual(calls[1][2],Buffer.from('png'));
+  const reviewed=form(true);reviewed.set('metadata',JSON.stringify({title:'Reviewed',confirmation:'تایید نهایی',reviewId:'article-id',reviewRevisionId:'revision-id'}));res=await fetch(`${base}/api/v1/admin/articles/submit`,{method:'POST',headers,body:reviewed});assert.equal(res.status,201);assert.deepEqual(calls[2][4].review,{id:'article-id',revisionId:'revision-id'});assert.equal(calls[2][1].reviewId,undefined);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });

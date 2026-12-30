@@ -5,6 +5,7 @@ import {createTargetedNotification} from '../../../../notifications/services/tar
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {createArticleImageStorage,DEFAULT_ARTICLE_IMAGE_DIR} from './article-image-storage.js';
 import {validateArticleCreate,InvalidArticleInput} from '../validators/article-create-validator.js';
+import {parseArticleRevisionContent} from './article-revision-content.js';
 type Actor={userId:string;sessionId:string};
 export class ArticleReviewError extends Error {constructor(public readonly code:'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'INVALID'|'MEDIA_UNAVAILABLE'|'OUTCOME_UNCERTAIN'){super(code)}}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,7 +30,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
  const storage=createArticleImageStorage(directory);
  async function inspect(conn:PoolConnection,row:RowDataPacket) {
   if(typeof row.contentJson!=='string'||row.contentJson.length>1024*1024||typeof row.tagsJson!=='string'||row.tagsJson.length>20000||typeof row.coverId!=='string'||!uuid.test(row.coverId))throw new ArticleReviewError('INVALID');
-  let content:unknown,tags:unknown;try{content=JSON.parse(row.contentJson);tags=JSON.parse(row.tagsJson)}catch{throw new ArticleReviewError('INVALID')}
+  let content:unknown,tags:unknown,proposedSlug:string|null;try{const parsed=parseArticleRevisionContent(row.contentJson);content=parsed.content;proposedSlug=parsed.proposedSlug;tags=JSON.parse(row.tagsJson)}catch{throw new ArticleReviewError('INVALID')}
   const ids:string[]=[],seen=new Map<string,number>();
   function copy(node:unknown,depth:number):unknown {
    if(!node||typeof node!=='object'||Array.isArray(node)||depth>24)throw new ArticleReviewError('INVALID');
@@ -43,27 +44,28 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
    LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
    LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id LEFT JOIN users u ON u.id=a.author_id
    WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,row.id]);
-  try{validateArticleCreate({title:row.title,description:row.description,slug:row.slug,tags,related:related.map(x=>String(x.id)),confirmation:'ارسال برای بررسی',content:validated},ids.length,false,true)}catch(error){if(error instanceof InvalidArticleInput)throw new ArticleReviewError('INVALID');throw error}
+  try{validateArticleCreate({title:row.title,description:row.description,slug:proposedSlug??row.slug,tags,related:related.map(x=>String(x.id)),confirmation:'ارسال برای بررسی',content:validated},ids.length,false,true)}catch(error){if(error instanceof InvalidArticleInput)throw new ArticleReviewError('INVALID');throw error}
   const [media]=await conn.execute<RowDataPacket[]>(`SELECT m.id,m.storage_key AS storageKey FROM article_media m
    WHERE m.article_id=? AND (m.id=? OR EXISTS(SELECT 1 FROM article_revision_media rm WHERE rm.revision_id=? AND rm.article_id=? AND rm.media_id=m.id))`,[row.id,row.coverId,row.revisionId,row.id]);
   const byId=new Map(media.map(item=>[String(item.id).toLowerCase(),String(item.storageKey)]));
   if(!byId.has(String(row.coverId).toLowerCase())||ids.some(id=>!byId.has(id))||media.length!==ids.length+1)throw new ArticleReviewError('MEDIA_UNAVAILABLE');
   for(const key of byId.values())if(!await storage.read(key))throw new ArticleReviewError('MEDIA_UNAVAILABLE');
-  return {content,tags,related:related.map(item=>({id:String(item.id),title:typeof item.title==='string'?item.title:null,authorName:typeof item.authorName==='string'?item.authorName:null}))};
+  return {content,tags,proposedSlug,related:related.map(item=>({id:String(item.id),title:typeof item.title==='string'?item.title:null,authorName:typeof item.authorName==='string'?item.authorName:null}))};
  }
  return {
   async detail(actor:Actor,id:string) {
-   const conn=await pool.getConnection();try{await conn.beginTransaction();try{const row=await target(conn,actor,id),body=await inspect(conn,row);await conn.commit();return {id:String(row.id),revisionId:String(row.revisionId),title:String(row.title),description:String(row.description),slug:String(row.slug),authorName:String(row.authorName),coverId:String(row.coverId),...body}}catch(error){await conn.rollback();throw error}}finally{conn.release()}
+   const conn=await pool.getConnection();try{await conn.beginTransaction();try{const row=await target(conn,actor,id),body=await inspect(conn,row);await conn.commit();return {id:String(row.id),revisionId:String(row.revisionId),title:String(row.title),description:String(row.description),slug:String(body.proposedSlug??row.slug),authorName:String(row.authorName),coverId:String(row.coverId),content:body.content,tags:body.tags,related:body.related}}catch(error){await conn.rollback();throw error}}finally{conn.release()}
   },
   async decide(actor:Actor,id:string,expected:string,action:'approve'|'reject',reason:string) {
    const conn=await pool.getConnection();let committing=false,journal:string|undefined;let removedKeys:string[]=[];
    try{await conn.beginTransaction();try{
     const row=await target(conn,actor,id);if(String(row.revisionId)!==expected)throw new ArticleReviewError('CONFLICT');
     if(action==='approve'){
-     await inspect(conn,row);
+     const inspected=await inspect(conn,row);
      const [related]=await conn.execute<RowDataPacket[]>('SELECT related_article_id AS id FROM article_related WHERE revision_id=? AND article_id=? ORDER BY related_article_id',[row.revisionId,row.id]);
      for(const item of related){const [published]=await conn.execute<RowDataPacket[]>('SELECT id FROM articles WHERE id=? AND published_revision_id IS NOT NULL AND published_at IS NOT NULL FOR UPDATE',[item.id]);if(published.length!==1)throw new ArticleReviewError('CONFLICT')}
-     await conn.execute('UPDATE articles SET published_revision_id=?,published_by=?,published_at=COALESCE(published_at,UTC_TIMESTAMP(3)),working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,updated_at=UTC_TIMESTAMP(3) WHERE id=?',[row.revisionId,actor.userId,id]);
+     if(inspected.proposedSlug!==null)await conn.execute('UPDATE articles SET slug=?,slug_key=?,published_revision_id=?,published_by=?,published_at=COALESCE(published_at,UTC_TIMESTAMP(3)),working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,updated_at=UTC_TIMESTAMP(3) WHERE id=?',[inspected.proposedSlug,Buffer.from(inspected.proposedSlug,'utf8'),row.revisionId,actor.userId,id]);
+     else await conn.execute('UPDATE articles SET published_revision_id=?,published_by=?,published_at=COALESCE(published_at,UTC_TIMESTAMP(3)),working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,updated_at=UTC_TIMESTAMP(3) WHERE id=?',[row.revisionId,actor.userId,id]);
     }else{
      const feedback=reason.trim();if(!feedback||feedback.length>2000)throw new ArticleReviewError('INVALID');
      const [sender]=await conn.execute<RowDataPacket[]>('SELECT display_name AS name FROM users WHERE id=? FOR UPDATE',[actor.userId]);if(sender.length!==1)throw new ArticleReviewError('FORBIDDEN');
@@ -91,7 +93,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
      if(!published)await conn.execute('DELETE FROM articles WHERE id=?',[id]);
     }
     committing=true;await conn.commit();
-   }catch(error){if(committing)throw new ArticleReviewError('OUTCOME_UNCERTAIN');try{await conn.rollback()}catch{throw new ArticleReviewError('OUTCOME_UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});throw error}}finally{conn.release()}
+   }catch(error){if(committing)throw new ArticleReviewError('OUTCOME_UNCERTAIN');try{await conn.rollback()}catch{throw new ArticleReviewError('OUTCOME_UNCERTAIN')}if(journal)await unlink(journal).catch(()=>{});if((error as {code?:string}).code==='ER_DUP_ENTRY'&&(error as {message?:string}).message?.includes('articles_slug_key_unique'))throw new ArticleReviewError('CONFLICT');throw error}}finally{conn.release()}
    if(action==='approve')return {status:'published' as const};
    let cleanupComplete=true;
    for(const key of removedKeys)try{const [refs]=await pool.execute<RowDataPacket[]>('SELECT id FROM article_media WHERE storage_key=? LIMIT 1',[key]);if(!refs.length)await storage.discard(key)}catch{cleanupComplete=false}

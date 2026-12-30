@@ -28,7 +28,7 @@ export interface AccessManagement {
 interface Row extends RowDataPacket { id: string; display_name: string; account_status: string; version: string; appointed_at: string; permission_count: number; cursor_created:string; }
 interface Grant extends RowDataPacket { permission: string; }
 // Retired grants are ignored when reading existing data; they never grant new access.
-const retiredPermissions=new Set(['podcasts:read','podcasts:all:read','comments:podcasts:review']);
+const retiredPermissions=new Set(['articles:read','podcasts:read','podcasts:all:read','comments:podcasts:review']);
 function currentPermissions(rows:Grant[]):AdminPermission[]|null {
   return normalizeAdminPermissions(rows.map(row=>row.permission).filter(permission=>!retiredPermissions.has(permission)));
 }
@@ -205,7 +205,10 @@ export function createAccessManagement(pool: Pool): AccessManagement {
         if (!permissions.length && !confirmRemoval) throw new AccessError('CONFIRM_REQUIRED');
         if (permissions.length === old.length && permissions.every(p => old.includes(p))) return { userId: target, displayName: user.display_name, version, permissions };
         const nextVersion = randomUUID();
-        await conn.execute('DELETE FROM admin_permission_grants WHERE user_id=?', [target]);
+        // Keep legacy grants untouched while updating an existing administrator; they are
+        // ignored by current authorization and removed only when the role is revoked.
+        if(permissions.length)await conn.execute(`DELETE FROM admin_permission_grants WHERE user_id=? AND permission NOT IN (${[...retiredPermissions].map(()=>'?').join(',')})`,[target,...retiredPermissions]);
+        else await conn.execute('DELETE FROM admin_permission_grants WHERE user_id=?', [target]);
         if (!permissions.length) {
           await conn.execute('DELETE FROM admin_access WHERE user_id=?', [target]);
           await conn.execute("DELETE FROM user_role_assignments WHERE user_id=? AND role_id='admin'", [target]);

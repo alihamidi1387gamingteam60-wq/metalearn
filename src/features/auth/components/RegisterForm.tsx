@@ -1,4 +1,5 @@
 'use client';
+import {guardedReplace} from '@/lib/navigation/guarded-navigation';
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -79,7 +80,7 @@ export function RegisterForm() {
   function handlePhoneVerified() {
     consumeModalOpenedInApp();
     showToast({ fa: 'ثبت‌نام با موفقیت تکمیل شد.', en: 'Registration completed successfully.' }, 'success');
-    router.replace('/');
+    guardedReplace(router,'/');
   }
 
   if (step === 'otp') {

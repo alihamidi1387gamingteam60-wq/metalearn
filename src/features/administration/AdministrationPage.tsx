@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthApiError } from '@/features/auth/auth-api';
@@ -37,7 +38,7 @@ export function AdministrationPage({ tab, staff = false }: { tab:'admins'|'candi
   useEffect(()=>{void Promise.resolve().then(load)},[load]);
   async function appoint(candidate:Candidate) {
     if(busy)return;setBusy(true);setMessage('');
-    try { await accessWrite('admins','POST',{userId:candidate.userId}); showToast({fa:'کاربر با موفقیت به ادمین منصوب شد.',en:'User appointed as an administrator successfully.'},'success'); router.push('/admin/admins'); }
+    try { await accessWrite('admins','POST',{userId:candidate.userId}); showToast({fa:'کاربر با موفقیت به ادمین منصوب شد.',en:'User appointed as an administrator successfully.'},'success'); guardedPush(router,'/admin/admins'); }
     catch(error) {setMessage(adminChangeError(error,fa));} finally {setBusy(false)}
   }
   async function prepareRemoval(id:string) {

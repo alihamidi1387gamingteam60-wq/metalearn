@@ -1,4 +1,5 @@
 'use client';
+import {guardedReplace} from '@/lib/navigation/guarded-navigation';
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -61,7 +62,7 @@ export function ProfileContactAdd({ type, existingValue = '' }: { type: 'email' 
     {identifier ? <button className="auth-submit" type="submit" disabled={busy || !password}>{language === 'fa' ? 'تأیید هویت' : 'Verify identity'}</button> : null}
     <button className="auth-secondary" type="button" disabled={busy} onClick={async () => {
       setBusy(true);
-      try { if (await requestSignOut()) router.replace('/login'); }
+      try { if (await requestSignOut()) guardedReplace(router,'/login'); }
       catch { showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Could not sign out. Please try again.' }, 'error'); }
       finally { setBusy(false); }
     }}>{language === 'fa' ? 'خروج و ورود دوباره با روش دیگر' : 'Sign out and sign in another way'}</button>

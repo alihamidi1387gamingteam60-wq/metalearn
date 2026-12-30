@@ -12,12 +12,15 @@ export class ArticleDeleteError extends Error {
 async function authorize(conn:PoolConnection,actor:Actor) {
  const [owner]=await conn.execute<RowDataPacket[]>('SELECT user_id FROM platform_owner WHERE singleton=1 FOR UPDATE');
  if(owner.length!==1)throw new ArticleDeleteError('FORBIDDEN');
- const [allowed]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id
+ const [allowed]=await conn.execute<RowDataPacket[]>(`SELECT u.id,
+  EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id) AS isOwner,
+  EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:delete') AS canDeleteOthers
+  FROM users u JOIN auth_sessions s ON s.user_id=u.id
   WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
   AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
-   OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-   AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission IN ('articles:update','articles:delete')))) FOR UPDATE`,[actor.userId,actor.sessionId]);
+   OR EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')) FOR UPDATE`,[actor.userId,actor.sessionId]);
  if(allowed.length!==1)throw new ArticleDeleteError('FORBIDDEN');
+ return {owner:Number(allowed[0].isOwner)===1,canDeleteOthers:Number(allowed[0].canDeleteOthers)===1};
 }
 /** As with podcast deletion, record media before commit and clean it after a confirmed commit. */
 export function createArticleDeleteService(pool:Pool,directory=DEFAULT_ARTICLE_IMAGE_DIR) {
@@ -26,12 +29,12 @@ export function createArticleDeleteService(pool:Pool,directory=DEFAULT_ARTICLE_I
   async remove(actor:Actor,id:string,revisionId:string,workingRevisionId:string|null,title:string) {
    const conn=await pool.getConnection();let committing=false,journal:string|undefined,keys:string[]=[];
    try{await conn.beginTransaction();try{
-    await authorize(conn,actor);
-    const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.published_revision_id AS revisionId,a.working_revision_id AS workingRevisionId,r.title
+    const permission=await authorize(conn,actor);
+    const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.author_id AS authorId,a.published_revision_id AS revisionId,a.working_revision_id AS workingRevisionId,r.title
      FROM articles a JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id
-     WHERE a.id=? AND a.author_id=? AND a.published_at IS NOT NULL FOR UPDATE`,[id,actor.userId]);
+     WHERE a.id=? AND a.published_at IS NOT NULL FOR UPDATE`,[id]);
     if(rows.length!==1)throw new ArticleDeleteError('NOT_FOUND');
-    const row=rows[0];if(row.revisionId!==revisionId||(row.workingRevisionId??null)!==workingRevisionId||row.title!==title)throw new ArticleDeleteError('CONFLICT');
+    const row=rows[0];if(!permission.owner&&!permission.canDeleteOthers&&String(row.authorId).toLowerCase()!==actor.userId.toLowerCase())throw new ArticleDeleteError('FORBIDDEN');if(row.revisionId!==revisionId||(row.workingRevisionId??null)!==workingRevisionId||row.title!==title)throw new ArticleDeleteError('CONFLICT');
     const [media]=await conn.execute<RowDataPacket[]>('SELECT storage_key AS storageKey FROM article_media WHERE article_id=? FOR UPDATE',[id]);
     keys=media.map(item=>String(item.storageKey));if(!keys.every(key=>uuid.test(key)))throw new Error('Invalid article media key');
     await conn.execute('UPDATE articles SET working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,published_revision_id=NULL,published_at=NULL,published_by=NULL WHERE id=?',[id]);

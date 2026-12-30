@@ -24,17 +24,20 @@ async function requireActiveAdmin(conn:PoolConnection,actor:Actor) {
   if(rows.length!==1)throw new OwnerPodcastError('FORBIDDEN');
 }
 async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:boolean) {
-  let owner:boolean,canReview=working;
+  let owner:boolean,canReview=working,canSeeOthers=true;
   try {owner=await requireDetailAccess(conn,actor,working)}
   catch(error) {
-    if(!working||!(error instanceof OwnerPodcastError)||error.code!=='FORBIDDEN')throw error;
-    // This fallback is scoped to author or submitter below, never another user's work.
-    await requireActiveAdmin(conn,actor);owner=false;canReview=false;
+    if(!(error instanceof OwnerPodcastError)||error.code!=='FORBIDDEN')throw error;
+    await requireActiveAdmin(conn,actor);owner=false;canReview=false;canSeeOthers=false;
+    if(!working) {
+      const [grants]=await conn.execute<RowDataPacket[]>(`SELECT permission FROM admin_permission_grants WHERE user_id=? AND permission IN ('podcasts:edit-others','podcasts:delete') FOR UPDATE`,[actor.userId]);
+      canSeeOthers=grants.length>0;
+    }
   }
   const item=await ownerPodcast(conn,id,true,working);
   if(!item)return null;
   if(!owner) {
-    if(!working&&item.status!=='published')return null;
+    if(!working&&(item.status!=='published'||(!canSeeOthers&&item.authorId!==actor.userId)))return null;
     if(working) {
       if(item.status!=='pending')return null;
       if(item.authorId!==actor.userId&&item.submitterId!==actor.userId&&!canReview)return null;
@@ -48,11 +51,14 @@ async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:bo
 async function requireDeleteAccess(conn:PoolConnection,actor:Actor) {
   const [owners]=await conn.execute<RowDataPacket[]>('SELECT user_id AS id FROM platform_owner WHERE singleton=1 FOR UPDATE');
   if(owners.length!==1)throw new OwnerPodcastError('FORBIDDEN');
-  const [owner]=await conn.execute<RowDataPacket[]>(`SELECT p.user_id FROM platform_owner p JOIN users u ON u.id=p.user_id JOIN auth_sessions s ON s.user_id=u.id WHERE p.singleton=1 AND p.user_id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
-  if(owner.length===1)return true;
-  const [admins]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' JOIN admin_permission_grants g ON g.user_id=u.id AND g.permission='podcasts:delete' WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
-  if(admins.length!==1)throw new OwnerPodcastError('FORBIDDEN');
-  return false;
+  const [accounts]=await conn.execute<RowDataPacket[]>(`SELECT u.id,
+    EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id) AS isOwner,
+    EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin') AS isAdmin,
+    EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='podcasts:delete') AS canDeleteOthers
+    FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
+  const account=accounts[0];
+  if(!account||(!Number(account.isOwner)&&!Number(account.isAdmin)))throw new OwnerPodcastError('FORBIDDEN');
+  return {owner:Number(account.isOwner)===1,canDeleteOthers:Number(account.canDeleteOthers)===1};
 }
 
 export async function cleanupPodcastMedia(pool:Pool,directory:string,media:Awaited<ReturnType<typeof deletePodcastRows>>,journal:string|undefined) {
@@ -150,7 +156,7 @@ export function createPodcastOwnerService(pool:Pool,directory=DEFAULT_PODCAST_ME
     async remove(actor:Actor,id:string,confirmTitle:string) {
       const conn=await pool.getConnection();let committing=false;
       let media:Awaited<ReturnType<typeof deletePodcastRows>>;let journal:string|undefined;
-      try {await conn.beginTransaction();try{const owner=await requireDeleteAccess(conn,actor);const item=await ownerPodcast(conn,id,true);if(!item)throw new OwnerPodcastError('NOT_FOUND');if(!owner && (item.authorId===actor.userId || item.status!=='published'))throw new OwnerPodcastError('FORBIDDEN');if(item.title!==confirmTitle){const working=await ownerPodcast(conn,id,true,true);if(!working||working.title!==confirmTitle)throw new OwnerPodcastError('CONFIRMATION')}media=await deletePodcastRows(conn,id);
+      try {await conn.beginTransaction();try{const access=await requireDeleteAccess(conn,actor);const item=await ownerPodcast(conn,id,true);if(!item)throw new OwnerPodcastError('NOT_FOUND');if(!access.owner && (item.status!=='published' || (item.authorId!==actor.userId && !access.canDeleteOthers)))throw new OwnerPodcastError('FORBIDDEN');if(item.title!==confirmTitle){const working=await ownerPodcast(conn,id,true,true);if(!working||working.title!==confirmTitle)throw new OwnerPodcastError('CONFIRMATION')}media=await deletePodcastRows(conn,id);
         // Preserve keys before committing: a crash or uncertain commit must remain recoverable.
         const journalDir=join(directory,'deletion-journal');await mkdir(journalDir,{recursive:true,mode:0o700});journal=join(journalDir,`${randomUUID()}.json`);
         const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({podcastId:id,media}));await handle.sync()}finally{await handle.close()}

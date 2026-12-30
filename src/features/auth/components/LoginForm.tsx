@@ -1,4 +1,5 @@
 'use client';
+import {guardedReplace} from '@/lib/navigation/guarded-navigation';
 
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -63,7 +64,7 @@ export function LoginForm() {
       const user = await currentUser().catch(() => null);
       setAuthenticatedUser(user ?? result.data.user);
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
-      setPhonePassword(''); consumeModalOpenedInApp(); router.replace('/');
+      setPhonePassword(''); consumeModalOpenedInApp(); guardedReplace(router,'/');
     } catch (error) {
       showToast(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
       setPhonePasswordError(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401
@@ -101,7 +102,7 @@ export function LoginForm() {
       const user = await currentUser().catch(() => null);
       setAuthenticatedUser(user ?? result.data.user);
       showToast({ fa: 'با موفقیت وارد شدید.', en: 'Signed in successfully.' }, 'success');
-      setPassword(''); consumeModalOpenedInApp(); router.replace('/');
+      setPassword(''); consumeModalOpenedInApp(); guardedReplace(router,'/');
     } catch (error) {
       showToast(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : { fa: 'ورود انجام نشد؛ اطلاعات را بررسی کنید.', en: 'Sign-in failed. Check your details.' }, 'error');
       setPasswordError(error instanceof AuthApiError && error.status === 429 ? { fa: 'تعداد درخواست‌های ورود زیاد است؛ بعداً دوباره تلاش کنید.', en: 'Too many sign-in requests. Please try again later.' } : error instanceof AuthApiError && error.code === 'ACCOUNT_SUSPENDED' ? suspendedMessage : error instanceof AuthApiError && error.status === 401

@@ -1,4 +1,5 @@
 'use client';
+import {guardedReplace} from '@/lib/navigation/guarded-navigation';
 import { useState, type FormEvent } from 'react';
 import { showToast } from '@/components/ui/toast/toast';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ export function GoogleCompleteForm() {
     event.preventDefault();
     if (!accepted || busy) return;
     setBusy(true); setError(null);
-    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast({ fa: 'ثبت‌نام تکمیل شد.', en: 'Registration completed.' }, 'success'); router.replace('/'); router.refresh(); }
+    try { await authPost('google/complete', { termsAccepted: accepted }); try { const user = await currentUser(); if (user) setAuthenticatedUser(user); } catch { /* The issued session can be hydrated later. */ } showToast({ fa: 'ثبت‌نام تکمیل شد.', en: 'Registration completed.' }, 'success'); guardedReplace(router,'/'); router.refresh(); }
     catch (failure) {
       const suspended = failure instanceof AuthApiError && failure.code === 'ACCOUNT_SUSPENDED';
       const message = suspended

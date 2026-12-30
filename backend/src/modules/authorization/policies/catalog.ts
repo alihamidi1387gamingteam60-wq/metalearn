@@ -1,7 +1,7 @@
 /** Catalog entries are capabilities, not endpoints. Future domain services must enforce
  * their own object, privacy and workflow policies before using any granted capability. */
 export const ADMIN_PERMISSIONS = [
-  'users:read', 'teachers:read', 'courses:read', 'articles:read',
+  'users:read', 'teachers:read', 'courses:read',
   'website:read', 'media:read', 'tickets:read', 'roadmaps:read', 'reports:read',
   'admins:read', 'access-audit:read',
   'users:contacts:read', 'orders:read', 'payments:read', 'wallets:read',

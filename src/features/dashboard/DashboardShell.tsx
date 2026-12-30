@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -37,7 +38,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     try {
       if (!await requestSignOut()) return;
       showToast({ fa: 'از حساب خارج شدید.', en: 'Signed out.' }, 'success');
-      router.push('/');
+      guardedPush(router,'/');
     } catch {
       showToast({ fa: 'خروج انجام نشد؛ دوباره تلاش کنید.', en: 'Sign-out failed. Please try again.' }, 'error');
     } finally {

@@ -20,10 +20,10 @@ test('management combines podcast production and global view; review remains sep
   }
 });
 test('only author edits; no review of own pending content; only owner or another authorized admin deletes',()=>{
-  for(const state of ['draft','changes_requested','published']){assert.ok(canEditPodcast(author,target(state)));assert.equal(canEditPodcast(moderator,target(state)),false);assert.equal(canEditPodcast(owner,target(state)),false)}
+  for(const state of ['draft','changes_requested','published']){assert.ok(canEditPodcast(author,target(state)));assert.equal(canEditPodcast(moderator,target(state)),false);assert.equal(canEditPodcast(owner,target(state)),true)}
   assert.equal(canEditPodcast(author,target('pending')),false);assert.equal(canReviewPodcast(author,target('pending')),false);assert.ok(canReviewPodcast(moderator,target('pending')));assert.ok(canReviewPodcast(owner,target('pending')));assert.equal(canReviewPodcast(moderator,target('draft')),false);
   assert.ok(canPublishOwnPodcast(owner,target('draft','owner')));assert.equal(canReviewPodcast(owner,target('pending','owner')),false);assert.equal(canPublishOwnPodcast(author,target('draft')),false);
-  assert.equal(canDeletePodcast(author,target('published')),false);assert.ok(canDeletePodcast(moderator,target('published')));assert.ok(canDeletePodcast(owner,target('published')));assert.equal(canDeletePodcast(limited,target('published')),false);
+  assert.equal(canDeletePodcast(author,target('published')),true);assert.ok(canDeletePodcast(moderator,target('published')));assert.ok(canDeletePodcast(owner,target('published')));assert.equal(canDeletePodcast(limited,target('published')),false);
   for(const state of ['draft','pending','changes_requested']) for(const actor of [owner,author,moderator,limited]) assert.equal(canDeletePodcast(actor,target(state)),false);
 });
 test('review and deletion validators require exact confirmation or a reason and reject foreign fields',()=>{
@@ -34,6 +34,6 @@ test('review and deletion validators require exact confirmation or a reason and 
 
 test('management and delete grants are separately assignable and disabled by default',()=>{
   for(const grant of [PODCAST_GRANTS.all,PODCAST_GRANTS.delete]) { assert.ok(ADMIN_PERMISSIONS.includes(grant)); assert.ok(!DEFAULT_ADMIN_PERMISSIONS.includes(grant)); assert.deepEqual(normalizeAdminPermissions([grant]),[grant]); }
-  const deleteOnly={...limited,permissions:new Set([PODCAST_GRANTS.delete])};assert.ok(canDeletePodcast(deleteOnly,target('published')));assert.equal(canViewAllPublishedPodcasts(deleteOnly),false);assert.equal(canReviewPodcast(deleteOnly,target('pending')),false);
+  const deleteOnly={...limited,permissions:new Set([PODCAST_GRANTS.delete])};assert.ok(canDeletePodcast(deleteOnly,target('published')));assert.equal(canViewAllPublishedPodcasts(deleteOnly),true);assert.equal(canReviewPodcast(deleteOnly,target('pending')),false);
   const viewOnly={...limited,permissions:new Set([PODCAST_GRANTS.all])};assert.ok(canViewAllPublishedPodcasts(viewOnly));assert.equal(canDeletePodcast(viewOnly,target('published')),false);
 });

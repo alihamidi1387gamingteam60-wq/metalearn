@@ -30,12 +30,16 @@ export function createArticleCreateRoutes(auth:Authorization,service:ArticleCrea
    if((!draft&&!files?.cover?.[0])||!req.body||typeof req.body!=='object'||Object.keys(req.body).length!==1||typeof req.body.metadata!=='string')return res.status(400).json({error:{code:'INVALID_UPLOAD'}});
    let metadata:unknown;try{metadata=JSON.parse(req.body.metadata)}catch{return res.status(400).json({error:{code:'INVALID'}})}
    if(!metadata||typeof metadata!=='object'||Array.isArray(metadata))return res.status(400).json({error:{code:'INVALID'}});
-   const {draftId,revisionId,...content}=metadata as Record<string,unknown>;
+   const {draftId,revisionId,editId,publishedRevisionId,workingRevisionId,reviewId,reviewRevisionId,...content}=metadata as Record<string,unknown>;
+   const hasEdit=editId!==undefined||publishedRevisionId!==undefined||workingRevisionId!==undefined;
+   if(hasEdit&&(typeof editId!=='string'||typeof publishedRevisionId!=='string'||!(workingRevisionId===null||typeof workingRevisionId==='string')))return res.status(400).json({error:{code:'INVALID'}});
+   const hasReview=reviewId!==undefined||reviewRevisionId!==undefined;
+   if(hasReview&&(typeof reviewId!=='string'||typeof reviewRevisionId!=='string'))return res.status(400).json({error:{code:'INVALID'}});
    if((draftId!==undefined&&typeof draftId!=='string')||(revisionId!==undefined&&typeof revisionId!=='string'))return res.status(400).json({error:{code:'INVALID'}});
-   const result=await service.submit(actor,content,files?.cover?.[0]?.buffer??null,(files?.images??[]).map(file=>file.buffer),{draft,id:draftId,revisionId});
+   const result=await service.submit(actor,content,files?.cover?.[0]?.buffer??null,(files?.images??[]).map(file=>file.buffer),{draft,id:draftId,revisionId,...(hasEdit?{edit:{id:editId as string,publishedRevisionId:publishedRevisionId as string,workingRevisionId:workingRevisionId as string|null}}:{}),...(hasReview?{review:{id:reviewId as string,revisionId:reviewRevisionId as string}}:{})});
    return res.status(201).json({data:result});
   }catch(error){
-   if(error instanceof ArticleCreateError)return res.status(error.code==='FORBIDDEN'?403:error.code==='SLUG_TAKEN'||error.code==='RELATED_UNAVAILABLE'||error.code==='CONFLICT'?409:400).json({error:{code:error.code}});
+   if(error instanceof ArticleCreateError)return res.status(error.code==='FORBIDDEN'?403:error.code==='SLUG_TAKEN'||error.code==='RELATED_UNAVAILABLE'||error.code==='CONFLICT'||error.code==='NO_CHANGES'?409:400).json({error:{code:error.code}});
    if(error instanceof ArticleCreateUncertain)return res.status(503).json({error:{code:'OUTCOME_UNCERTAIN'}});
    return next(error);
   }finally{active--}

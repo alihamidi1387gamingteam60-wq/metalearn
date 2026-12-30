@@ -8,7 +8,7 @@ const actor = { userId: owner, sessionId };
 function fakeDatabase() {
   let state = { ownerActive: true, status: 'active', roles: ['user', 'teacher'], version: null, grants: [], audit: [], notifications: [], recipients: [] }, failAudit = false, failNotification = false;
   return {
-    get state() { return structuredClone(state); }, setOwnerActive(v) { state.ownerActive = v; }, setFailAudit(v) { failAudit = v; }, setFailNotification(v) { failNotification = v; },
+    get state() { return structuredClone(state); }, setOwnerActive(v) { state.ownerActive = v; }, addLegacyGrant(v) { state.grants.push(v); }, setFailAudit(v) { failAudit = v; }, setFailNotification(v) { failNotification = v; },
     async getConnection() {
       let draft;
       return {
@@ -24,7 +24,7 @@ function fakeDatabase() {
           if (sql.startsWith('INSERT INTO user_role_assignments')) { draft.roles.push('admin'); return [{}]; }
           if (sql.startsWith('INSERT INTO admin_access')) { draft.version = args[1]; return [{}]; }
           if (sql.startsWith('INSERT INTO admin_permission_grants')) { draft.grants.push(args[1]); return [{}]; }
-          if (sql.startsWith('DELETE FROM admin_permission_grants')) { draft.grants = []; return [{}]; }
+          if (sql.startsWith('DELETE FROM admin_permission_grants')) { draft.grants = sql.includes('permission NOT IN') ? draft.grants.filter(permission=>args.slice(1).includes(permission)) : []; return [{}]; }
           if (sql.startsWith('DELETE FROM admin_access')) { draft.version = null; return [{}]; }
           if (sql.startsWith('DELETE FROM user_role_assignments')) { draft.roles = draft.roles.filter(r => r !== 'admin'); return [{}]; }
           if (sql.startsWith('UPDATE admin_access')) { draft.version = args[0]; return [{}]; }
@@ -57,6 +57,16 @@ test('appointment and versioned updates require confirmation before last-grant r
   assert.notEqual(reassigned.version, initial.version);
   await assert.rejects(() => access.update(actor, target, initial.version, [], true, null), { code: 'CONFLICT' });
   await assert.rejects(() => access.update(actor, target, reassigned.version, ['unknown:permission'], false, null), { code: 'BAD_REQUEST' });
+});
+
+test('legacy article read grant is ignored but preserved during ordinary updates', async () => {
+  const db=fakeDatabase(),access=createAccessManagement(db),initial=await access.appoint(actor,target,null);
+  db.addLegacyGrant('articles:read');
+  const updated=await access.update(actor,target,initial.version,['articles:update'],false,null);
+  assert.deepEqual(updated.permissions,['articles:update']);
+  assert.deepEqual(db.state.grants,['articles:read','articles:update']);
+  await access.update(actor,target,updated.version,[],true,null);
+  assert.deepEqual(db.state.grants,[]);
 });
 
 test('transaction rechecks owner and rolls back when audit write fails', async () => {
@@ -128,7 +138,7 @@ test('staff roster and audit transaction recheck grants, active session and priv
 
 test('retired podcast grants do not grant new access or block an existing admin', async()=>{
   const {createAccessManagement}=await import('../dist/modules/authorization/services/access-management.js');
-  const pool={async execute(){return [[{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'comments:podcasts:review'},{permission:'podcasts:update'}]]}};
+  const pool={async execute(){return [[{permission:'articles:read'},{permission:'podcasts:read'},{permission:'podcasts:all:read'},{permission:'comments:podcasts:review'},{permission:'podcasts:update'}]]}};
   assert.deepEqual(await createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}),['podcasts:update']);
   pool.execute=async()=>[[{permission:'unexpected:permission'}]];
   await assert.rejects(createAccessManagement(pool).effective({userId:'admin',sessionId:'session'}));

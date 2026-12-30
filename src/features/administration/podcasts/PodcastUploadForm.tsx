@@ -1,4 +1,5 @@
 'use client';
+import {guardedPush} from '@/lib/navigation/guarded-navigation';
 import {useEffect,useRef,useState, type ChangeEvent, type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import {useRouter} from 'next/navigation';
@@ -17,7 +18,7 @@ const normalizeTag=(value:string)=>value.normalize('NFKC').trimStart().replace(/
 const sizeText=(bytes:number,fa:boolean)=>`${new Intl.NumberFormat(fa?'fa-IR':'en-US',{maximumFractionDigits:1}).format(bytes/1024/1024)} ${fa?'مگابایت':'MB'}`;
 
 export type PodcastEditInitial={id:string;revisionId:string;title:string;description:string;tags:string[];related:RelatedPodcast[]};
-export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubmitted:()=>void;edit?:PodcastEditInitial}) {
+export function PodcastUploadForm({owner,onSubmitted,edit,review=false}:{owner:boolean;onSubmitted:()=>void;edit?:PodcastEditInitial;review?:boolean}) {
   const {language}=useLocale(),fa=language==='fa';const router=useRouter();
   const [fileRevision,setFileRevision]=useState(0);
   const progressRef=useRef<HTMLDivElement>(null),audioInput=useRef<HTMLInputElement>(null),coverInput=useRef<HTMLInputElement>(null),uploadLock=useRef(false);
@@ -27,7 +28,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
   const [audio,setAudio]=useState<File|null>(null),[cover,setCover]=useState<File|null>(null);
   const [staged,setStaged]=useState<string|null>(null),[staging,setStaging]=useState(false);
   const stagedRef=useRef<string|null>(null),stageController=useRef<AbortController|null>(null),stageSequence=useRef(0);
-  useEffect(()=>{function abandon(){++stageSequence.current;stageController.current?.abort();if(stagedRef.current){void discardPodcastAudio(stagedRef.current);stagedRef.current=null}}function pagehide(){abandon()}function pageshow(event:PageTransitionEvent){if(event.persisted){setAudio(null);setStaged(null);setStaging(false);setOutcome('idle');setProgress(null);setFileRevision(v=>v+1)}}window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);return()=>{window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);abandon()}},[]);
+  useEffect(()=>{function abandon(){++stageSequence.current;stageController.current?.abort();if(stagedRef.current){void discardPodcastAudio(stagedRef.current).catch(()=>{});stagedRef.current=null}}function pagehide(){abandon()}function pageshow(event:PageTransitionEvent){if(event.persisted){setAudio(null);setStaged(null);setStaging(false);setOutcome('idle');setProgress(null);setFileRevision(v=>v+1)}}window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);return()=>{window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow);abandon()}},[]);
   const [coverPreview,setCoverPreview]=useState<string|null>(null);
   const previewRef=useRef<string|null>(null);
   useEffect(()=>()=>{if(previewRef.current)URL.revokeObjectURL(previewRef.current)},[]);
@@ -41,7 +42,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
     const file=event.target.files?.[0]??null;
     const setFile=kind==='audio'?setAudio:setCover, setError=kind==='audio'?setAudioError:setCoverError;
     if(kind==='cover')clearCoverPreview();
-    else {++stageSequence.current;stageController.current?.abort();stageController.current=null;if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null);setStaging(false)}
+    else {++stageSequence.current;stageController.current?.abort();stageController.current=null;if(stagedRef.current)void discardPodcastAudio(stagedRef.current).catch(()=>{});stagedRef.current=null;setStaged(null);setStaging(false)}
     setFile(null);setError('');if(kind==='audio'){setOutcome('idle');setProgress(null);setUploaded(false)}
     if(!file)return;
     const valid=kind==='audio'?['mp3','m4a']:['jpg','jpeg','png','webp'];
@@ -53,11 +54,11 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
       setError(kind==='audio'?(fa?'حجم فایل صوتی باید بیشتر از صفر و حداکثر ۱۰۰ مگابایت باشد.':'Audio must be non-empty and at most 100 MiB.'):(fa?'حجم تصویر باید بیشتر از صفر و حداکثر ۱۰ مگابایت باشد.':'Cover must be non-empty and at most 10 MiB.'));
       event.target.value='';return;
     }
-    setFile(file);if(kind==='audio'){const controller=new AbortController(),sequence=stageSequence.current;stageController.current=controller;setStaging(true);setProgress(0);setUploaded(false);void stagePodcastAudio(file,controller.signal,value=>{if(sequence===stageSequence.current)setProgress(value)},()=>{if(sequence===stageSequence.current)setUploaded(true)}).then(id=>{if(sequence!==stageSequence.current){void discardPodcastAudio(id);return}stagedRef.current=id;setStaged(id);setOutcome('success')}).catch((error:unknown)=>{if(sequence===stageSequence.current){if(audioInput.current)audioInput.current.value='';const code=error instanceof Error?error.message:'';setAudioError(code==='INVALID_AUDIO'?(fa?'فرمت یا محتوای فایل صوتی قابل پشتیبانی نیست، فایل خراب است یا بررسی آن ممکن نشد. یک فایل MP3 یا M4A معتبر انتخاب کن؛ تغییر پسوند به‌تنهایی کافی نیست.':'The audio format or content is unsupported, corrupt, or could not be checked. Choose a valid MP3 or M4A; renaming the extension is not enough.'):code==='AUDIO_TOO_LARGE'?(fa?'حجم فایل صوتی نباید بیشتر از ۱۰۰ مگابایت باشد.':'Audio must not exceed 100 MiB.'):code==='ACCESS_DENIED'?(fa?'اجازه آپلود نداری یا نشستت منقضی شده است.':'You do not have upload access or your session has expired.'):code==='RATE_LIMITED'?(fa?'تعداد درخواست‌های آپلود زیاد است؛ بعداً دوباره تلاش کن.':'Too many upload attempts; try again later.'):code==='BUSY'?(fa?'ظرفیت آپلود موقتاً پر است؛ کمی بعد دوباره تلاش کن و فایل را انتخاب کن.':'Upload capacity is temporarily full; try again later and select the file again.'):(fa?'آپلود صوت انجام نشد؛ اتصال را بررسی کن و دوباره فایل را انتخاب کن.':'Audio upload failed; check your connection and select the file again.'));setOutcome('error')}}).finally(()=>{if(sequence===stageSequence.current)setStaging(false)})}if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
+    setFile(file);if(kind==='audio'){const controller=new AbortController(),sequence=stageSequence.current;stageController.current=controller;setStaging(true);setProgress(0);setUploaded(false);void stagePodcastAudio(file,controller.signal,value=>{if(sequence===stageSequence.current)setProgress(value)},()=>{if(sequence===stageSequence.current)setUploaded(true)}).then(id=>{if(sequence!==stageSequence.current){void discardPodcastAudio(id).catch(()=>{});return}stagedRef.current=id;setStaged(id);setOutcome('success')}).catch((error:unknown)=>{if(sequence===stageSequence.current){if(audioInput.current)audioInput.current.value='';const code=error instanceof Error?error.message:'';setAudioError(code==='INVALID_AUDIO'?(fa?'فرمت یا محتوای فایل صوتی قابل پشتیبانی نیست، فایل خراب است یا بررسی آن ممکن نشد. یک فایل MP3 یا M4A معتبر انتخاب کن؛ تغییر پسوند به‌تنهایی کافی نیست.':'The audio format or content is unsupported, corrupt, or could not be checked. Choose a valid MP3 or M4A; renaming the extension is not enough.'):code==='AUDIO_TOO_LARGE'?(fa?'حجم فایل صوتی نباید بیشتر از ۱۰۰ مگابایت باشد.':'Audio must not exceed 100 MiB.'):code==='ACCESS_DENIED'?(fa?'اجازه آپلود نداری یا نشستت منقضی شده است.':'You do not have upload access or your session has expired.'):code==='RATE_LIMITED'?(fa?'تعداد درخواست‌های آپلود زیاد است؛ بعداً دوباره تلاش کن.':'Too many upload attempts; try again later.'):code==='BUSY'?(fa?'ظرفیت آپلود موقتاً پر است؛ کمی بعد دوباره تلاش کن و فایل را انتخاب کن.':'Upload capacity is temporarily full; try again later and select the file again.'):(fa?'آپلود صوت انجام نشد؛ اتصال را بررسی کن و دوباره فایل را انتخاب کن.':'Audio upload failed; check your connection and select the file again.'));setOutcome('error')}}).finally(()=>{if(sequence===stageSequence.current)setStaging(false)})}if(kind==='cover'){const url=URL.createObjectURL(file);previewRef.current=url;setCoverPreview(url)}
   }
   function removeSelectedAudio() {
     ++stageSequence.current;stageController.current?.abort();stageController.current=null;
-    if(stagedRef.current)void discardPodcastAudio(stagedRef.current);
+    if(stagedRef.current)void discardPodcastAudio(stagedRef.current).catch(()=>setAudioError(fa?'پاک‌سازی فایل موقت تأیید نشد؛ فایل پس از انقضا پاک می‌شود.':'Temporary file cleanup could not be confirmed; it will expire.'));
     stagedRef.current=null;setStaged(null);setStaging(false);setAudio(null);setAudioError('');
     setOutcome('idle');setProgress(null);setUploaded(false);if(audioInput.current)audioInput.current.value='';
   }
@@ -84,12 +85,12 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
     if(typeof window.requestAnimationFrame==='function')window.requestAnimationFrame(()=>progressRef.current?.scrollIntoView?.({block:'center'}));
     try {
       const common={title:title.trim(),description:description.trim(),tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی'};
-      const result=edit?await editPodcast({...common,id:edit.id,revisionId:edit.revisionId,stagedAudio:staged,cover}):await uploadPodcast({...common,stagedAudio:staged!,cover:cover!});stagedRef.current=null;setStaged(null);
+      const result=edit?await editPodcast({...common,id:edit.id,revisionId:edit.revisionId,stagedAudio:staged,cover,review}):await uploadPodcast({...common,stagedAudio:staged!,cover:cover!});stagedRef.current=null;setStaged(null);
       if('cleanupComplete' in result&&!result.cleanupComplete){setCommitted(true);setSubmitError(fa?'ویرایش منتشر شد ولی پاک‌سازی بعضی فایل‌های قبلی کامل نشد؛ journal حذف را بررسی کن.':'Edit published, but old media cleanup was incomplete; inspect the deletion journal.');setOutcome('success');return;}
-      if(edit){showToast(result.status==='published'?{fa:'ویرایش منتشر شد.',en:'Edit published.'}:{fa:'ویرایش برای بررسی ارسال شد.',en:'Edit submitted for review.'},'success');router.push('/admin/podcasts/mine');router.refresh();return;}
+      if(edit){showToast(result.status==='published'?{fa:'ویرایش منتشر شد.',en:'Edit published.'}:{fa:'ویرایش برای بررسی ارسال شد.',en:'Edit submitted for review.'},'success');guardedPush(router,review?'/admin/podcasts/queue':'/admin/podcasts/mine');router.refresh();return;}
       setOutcome('success');showToast(result.status==='published'?{fa:'پادکست منتشر شد.',en:'Podcast published.'}:{fa:'پادکست برای بررسی ارسال شد.',en:'Podcast submitted for review.'},'success');
-      if(owner)router.push('/admin/podcasts/mine');else {setAudio(null);setCover(null);clearCoverPreview();setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
-    } catch (error) {if(!(error instanceof EditRateLimitError)){if(audioInput.current)audioInput.current.value='';if(stagedRef.current)void discardPodcastAudio(stagedRef.current);stagedRef.current=null;setStaged(null)}setOutcome('error');setSubmitError(error instanceof EditRateLimitError||edit?editErrorMessage(error,fa):(fa?'ثبت ناموفق بود یا پاسخ سرور دریافت نشد. ابتدا فهرست پادکست‌ها را بررسی کن؛ سپس برای تلاش دوباره فایل صوتی را انتخاب کن.':'Submission failed or the response was lost. Check the podcast list, then select the audio again before retrying.'));}
+      if(owner)guardedPush(router,'/admin/podcasts/mine');else {setAudio(null);setCover(null);clearCoverPreview();setFileRevision(v=>v+1);setTitle('');setDescription('');setTags([]);setRelated([]);onSubmitted();}
+    } catch (error) {if(!(error instanceof EditRateLimitError)){if(audioInput.current)audioInput.current.value='';if(stagedRef.current)void discardPodcastAudio(stagedRef.current).catch(()=>{});stagedRef.current=null;setStaged(null)}setOutcome('error');setSubmitError(error instanceof EditRateLimitError||edit?editErrorMessage(error,fa):(fa?'ثبت ناموفق بود یا پاسخ سرور دریافت نشد. ابتدا فهرست پادکست‌ها را بررسی کن؛ سپس برای تلاش دوباره فایل صوتی را انتخاب کن.':'Submission failed or the response was lost. Check the podcast list, then select the audio again before retrying.'));}
     finally {uploadLock.current=false;setBusy(false)}
   }
   return <div className="podcast-upload-form">
@@ -107,7 +108,7 @@ export function PodcastUploadForm({owner,onSubmitted,edit}:{owner:boolean;onSubm
         <div className="podcast-upload-box__heading"><span className="podcast-upload-icon podcast-upload-cover-preview" aria-hidden="true">{(cover&&coverPreview)||edit?
           // Blob URLs are local previews, not optimizable network images.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={coverPreview??`/api/v1/podcasts/${encodeURIComponent(edit!.id)}/cover`} alt="" />:'▧'}</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{edit?(fa?'برای حفظ کاور فعلی، تصویر جدید انتخاب نکن.':'Leave empty to keep the current cover.'):(fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.')}</p></div></div>
+          <img src={coverPreview??(review?`/api/v1/admin/podcasts/detail/${encodeURIComponent(edit!.id)}/media/cover?working=1`:`/api/v1/podcasts/${encodeURIComponent(edit!.id)}/cover`)} alt="" />:'▧'}</span><div><h3 id="podcast-cover-label">{fa?'کاور پادکست':'Podcast cover'}</h3><p>{edit?(fa?'برای حفظ کاور فعلی، تصویر جدید انتخاب نکن.':'Leave empty to keep the current cover.'):(fa?'یک تصویر برای کاور انتخاب کن.':'Choose an image for your cover.')}</p></div></div>
         <label className="podcast-file-picker"><input ref={coverInput} key={`cover-${fileRevision}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>selectFile(event,'cover')} aria-describedby="podcast-cover-hint podcast-cover-error" /><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
         <p id="podcast-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت':'Maximum 10 MiB'}</p>
         {cover&&<p className="podcast-file-name" dir="auto"><bdi>{cover.name}</bdi> <small>· {sizeText(cover.size,fa)}</small> <button type="button" className="podcast-file-remove" onClick={removeSelectedCover}>{fa?'حذف تصویر کاور':'Remove cover image'}</button></p>}

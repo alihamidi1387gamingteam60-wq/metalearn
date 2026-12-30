@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import {createArticleCreateService,ArticleCreateError,ArticleCreateUncertain} from '../dist/modules/cms/content/articles/services/article-create-service.js';
 const actor={userId:'11111111-1111-4111-8111-111111111111',sessionId:'22222222-2222-4222-8222-222222222222'};
 const data=(owner=true)=>({title:'Title',description:'Description',slug:'article-test',tags:['tag'],related:[],confirmation:owner?'تایید نهایی':'ارسال برای بررسی',content:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Body'}]},{type:'image',attrs:{src:'upload:0',alt:'photo'}}]}});
-function fake({owner=true,deny=false,failCommit=false,relatedMissing=false}={}){const calls=[];let rolled=0;const conn={async beginTransaction(){},async commit(){if(failCommit)throw Error('connection lost')},async rollback(){rolled++},release(){},async execute(sql,args=[]){calls.push({sql,args});if(sql.includes('FROM platform_owner WHERE'))return [[{user_id:'owner'}]];if(sql.includes('FROM users u JOIN auth_sessions'))return [deny?[]:[{id:actor.userId,isOwner:owner?1:0}]];if(sql.startsWith('SELECT id FROM articles'))return [relatedMissing?[]:[{id:'target'}]];return [{affectedRows:1}]}};return {pool:{getConnection:async()=>conn},calls,get rolled(){return rolled}}}
+function fake({owner=true,deny=false,failCommit=false,relatedMissing=false}={}){const calls=[];let rolled=0;const conn={async beginTransaction(){},async commit(){if(failCommit)throw Error('connection lost')},async rollback(){rolled++},release(){},async execute(sql,args=[]){calls.push({sql,args});if(sql.includes('FROM platform_owner WHERE'))return [[{user_id:'owner'}]];if(sql.includes('FROM users u JOIN auth_sessions'))return [deny?[]:[{id:actor.userId,isOwner:owner?1:0,canCreate:1,canEditOthers:0}]];if(sql.startsWith('SELECT id FROM articles'))return [relatedMissing?[]:[{id:'target'}]];return [{affectedRows:1}]}};return {pool:{getConnection:async()=>conn},calls,get rolled(){return rolled}}}
 test('article writer publishes owner, queues admin, isolates media and retains uncertain commits',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'article-create-'));const file=await sharp({create:{width:4,height:4,channels:3,background:'#ab23ff'}}).png().toBuffer();
  try{
@@ -21,7 +21,7 @@ test('drafts allow incomplete fields, use optimistic revision checks, and keep o
  const dir=await mkdtemp(join(tmpdir(),'article-draft-'));let current=null;const calls=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args=[]){calls.push({sql,args});
   if(sql.startsWith('SELECT user_id FROM platform_owner'))return [[{user_id:'owner'}]];
-  if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:actor.userId,isOwner:0}]];
+  if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:actor.userId,isOwner:0,canCreate:1,canEditOthers:0}]];
   if(sql.startsWith('SELECT author_id AS authorId'))return [current?[current]:[]];if(sql.startsWith('SELECT m.id,m.storage_key'))return [[]];return [{affectedRows:1}]
  }};
  try{const service=createArticleCreateService({getConnection:async()=>conn},Buffer.alloc(32),dir),draft={title:'',description:'',slug:'',tags:[],related:[],confirmation:'draft',content:{type:'doc',content:[{type:'heading',attrs:{level:1}}]}};
@@ -38,7 +38,7 @@ test('saving a loaded draft reuses its byte-identical media without weakening re
  const {createArticleImageStorage}=await import('../dist/modules/cms/content/articles/services/article-image-storage.js');const dir=await mkdtemp(join(tmpdir(),'article-reuse-'));const image=await sharp({create:{width:4,height:4,channels:3,background:'#22ccff'}}).png().toBuffer();let current=null,prior=[];const calls=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args=[]){calls.push({sql,args});
   if(sql.startsWith('SELECT user_id FROM platform_owner'))return [[{user_id:'owner'}]];
-  if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:actor.userId,isOwner:0}]];
+  if(sql.includes('FROM users u JOIN auth_sessions'))return [[{id:actor.userId,isOwner:0,canCreate:1,canEditOthers:0}]];
   if(sql.startsWith('SELECT author_id AS authorId'))return [current?[current]:[]];
   if(sql.startsWith('SELECT m.id,m.storage_key'))return [prior];return [{affectedRows:1}]
  }};

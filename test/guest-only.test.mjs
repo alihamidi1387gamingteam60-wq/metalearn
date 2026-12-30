@@ -16,7 +16,7 @@ test('guest guard redirects only authenticated sessions and handles loading and 
   for(const name of names) globalThis[name]=dom.window[name]; globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   let status={isSignedIn:false,sessionStatus:'loading',retrySession(){retries++}}, retries=0; const replacements=[], router={replace(path){replacements.push(path)}};
   const record={exports:{}};
-  const require = name => name==='next/navigation'?{useRouter:()=>router}:name==='next/link'?{default:({href,children,...props})=>React.createElement('a',{href,...props},children)}:name==='@/features/auth/auth-ui-context'?{useAuthUI:()=>status}:name==='@/hooks/use-locale'?{useLocale:()=>({language:'fa'})}:nativeRequire(name);
+  const require = name => name==='@/lib/navigation/guarded-navigation'?{guardedReplace:(r,h)=>r.replace(h)}:name==='next/navigation'?{useRouter:()=>router}:name==='next/link'?{default:({href,children,...props})=>React.createElement('a',{href,...props},children)}:name==='@/features/auth/auth-ui-context'?{useAuthUI:()=>status}:name==='@/hooks/use-locale'?{useLocale:()=>({language:'fa'})}:nativeRequire(name);
   new Function('require','module','exports',js)(require,record,record.exports);
   const {GuestOnly}=record.exports, root=createRoot(document.getElementById('root'));
   const render=()=>React.createElement(GuestOnly,null,React.createElement('form',{'data-guest-form':''}));

@@ -20,7 +20,7 @@ test('server gate grants independent read-only staff pages and still blocks appo
   function AdminWorkspace(){} function AdminGate(){}
   const adminPageModule=compile('src/app/admin/[[...section]]/page.tsx',{
     'next/headers':{cookies:async()=>({get:()=>undefined})},
-    'next/navigation':{notFound:()=>{throw Error('not found')}},
+    '@/lib/navigation/guarded-navigation':{guardedPush:(r,h)=>r.push(h),guardedReplace:(r,h)=>r.replace(h)},'next/navigation':{notFound:()=>{throw Error('not found')}},
     '@/features/administration/AdminWorkspace':{AdminWorkspace},
     '@/features/administration/AdminGate':{AdminGate}
   });
@@ -48,7 +48,7 @@ test('staff administrator list uses restricted endpoint, links to read-only deta
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
   const calls=[];const get=async path=>{calls.push(path);return {data:{items:[{userId:'44444444-4444-4444-8444-444444444444',displayName:'Other Admin'}],nextCursor:null}}};
   const mock={
-    'next/navigation':{useRouter:()=>({push(){}})},
+    '@/lib/navigation/guarded-navigation':{guardedPush:(r,h)=>r.push(h),guardedReplace:(r,h)=>r.replace(h)},'next/navigation':{useRouter:()=>({push(){}})},
     '@/hooks/use-locale':{useLocale:()=>({language:'en'})},
     '@/features/auth/auth-api':{AuthApiError:class extends Error{}},
     '@/components/ui/toast/toast':{showToast(){}},

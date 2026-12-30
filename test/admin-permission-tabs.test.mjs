@@ -15,7 +15,7 @@ test('permission tabs follow backend defaults and retain independent edits acros
   const saved=[];const catalog=['users:read','admins:read','access-audit:read','wallets:read','courses:approve','comments:podcasts:moderate','users:delete','podcasts:update','podcasts:delete','future:read'];
   const mocks={
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
-    'next/navigation':{useRouter:()=>({push(){}})},
+    '@/lib/navigation/guarded-navigation':{guardedPush:(r,h)=>r.push(h),guardedReplace:(r,h)=>r.replace(h)},'next/navigation':{useRouter:()=>({push(){}})},
     '@/features/auth/auth-api':{AuthApiError:class extends Error{}},
     '@/components/ui/toast/toast':{showToast(){}},
     '@/hooks/use-locale':{useLocale:()=>({language:'en'})},

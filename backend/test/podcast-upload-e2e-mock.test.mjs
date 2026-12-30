@@ -63,6 +63,12 @@ test('multipart upload to published playback and private admin submission with m
     const emptyStage=new FormData();response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:emptyStage});assert.equal(response.status,400);assert.equal((await response.json()).error.code,'INVALID_UPLOAD');
     const stageForm=new FormData();stageForm.set('audio',new Blob([audio]),'input.mp3');response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm});if(response.status===503){await new Promise(resolve=>setTimeout(resolve,50));response=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:stageForm})}assert.equal(response.status,201);const staged=(await response.json()).data.id;
     assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);
+    const another=new FormData();another.set('audio',new Blob([audio]),'input.mp3');
+    const tempResponse=await fetch(`${base}/api/v1/admin/podcasts/audio/stage`,{method:'POST',headers,body:another});assert.equal(tempResponse.status,201);const tempId=(await tempResponse.json()).data.id;
+    const privateDir=join(dir,'temporary-audio',`ready-${tempId}`);assert.ok((await readFile(join(privateDir,'audio'))).length);
+    const foreign={...headers,Cookie:headers.Cookie.replace('metalearn-access=ok','metalearn-access=other')};
+    assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${tempId}`,{method:'DELETE',headers:foreign})).status,204);assert.ok((await readFile(join(privateDir,'audio'))).length);
+    assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${tempId}`,{method:'DELETE',headers})).status,204);await assert.rejects(readFile(join(privateDir,'audio')),{code:'ENOENT'});
     const pendingForm=form('ارسال برای بررسی');pendingForm.delete('audio');pendingForm.set('stagedAudio',staged);
     owner=false;response=await fetch(`${base}/api/v1/admin/podcasts/submit`,{method:'POST',headers,body:pendingForm});
 assert.equal(response.status,201);created=(await response.json()).data;assert.equal(created.status,'pending');assert.equal((await fetch(`${base}/api/v1/podcasts/${created.id}/audio`)).status,404);assert.equal((await fetch(`${base}/api/v1/admin/podcasts/audio/stage/${staged}`,{headers})).status,404);

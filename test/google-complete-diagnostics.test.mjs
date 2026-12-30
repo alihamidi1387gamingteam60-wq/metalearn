@@ -16,7 +16,7 @@ function loadForm(failure) {
   const imports = {
     'react': React, 'react/jsx-runtime': jsxRuntime,
     'next/link': { default: ({ children, href }) => React.createElement('a', { href }, children) },
-    'next/navigation': { useRouter: () => ({ replace() {}, refresh() {} }) },
+    '@/lib/navigation/guarded-navigation':{guardedPush:(r,h)=>r.push(h),guardedReplace:(r,h)=>r.replace(h)},'next/navigation': { useRouter: () => ({ replace() {}, refresh() {} }) },
     '@/components/ui/toast/toast': { showToast() {} },
     '@/features/auth/auth-ui-context': { useAuthUI: () => ({ setAuthenticatedUser() {} }) },
     '@/hooks/use-locale': { useLocale: () => ({ language: 'fa' }) },

@@ -1,4 +1,5 @@
 'use client';
+import {guardedReplace} from '@/lib/navigation/guarded-navigation';
 
 import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -12,7 +13,7 @@ export function GuestOnly({ children }: { children: ReactNode }) {
   const { language } = useLocale();
   const router = useRouter();
   const redirect = sessionStatus === 'ready' && isSignedIn;
-  useEffect(() => { if (redirect) router.replace('/'); }, [redirect, router]);
+  useEffect(() => { if (redirect) guardedReplace(router,'/'); }, [redirect, router]);
 
   if (redirect) return null;
   if (sessionStatus === 'ready') return <>{children}</>;

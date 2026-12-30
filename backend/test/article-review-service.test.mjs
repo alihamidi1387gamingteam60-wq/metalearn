@@ -19,6 +19,7 @@ function setup(media,options={}){
   if(sql.startsWith('SELECT display_name'))return [[{name:'Reviewer'}]];
   if(sql.startsWith('SELECT revision_id FROM article_related'))return [options.inbound?[{revision_id:'other'}]:[]];
   if(sql.includes('SELECT m.id,m.storage_key')&&sql.includes('NOT EXISTS'))return [options.removedMedia??[]];
+  if(sql.startsWith('UPDATE articles SET slug=')&&options.slugConflict){const error=Error('Duplicate articles_slug_key_unique');error.code='ER_DUP_ENTRY';throw error}
   if(sql.startsWith('UPDATE articles')||sql.startsWith('DELETE ')||sql.startsWith('INSERT INTO notifications')||sql.startsWith('INSERT INTO notification_recipients')){writes.push({sql,args});return [{affectedRows:1}]}
   throw Error(`Unexpected SQL: ${sql}`);
  }};return {pool:{getConnection:async()=>conn,execute:async()=>[[]]},row,writes,get rollbacks(){return rollbacks}};
@@ -29,8 +30,11 @@ test('review requires another author and a current revision and validates media 
   const env=setup(media),service=createArticleReviewService(env.pool,dir),detail=await service.detail(actor,ids.article);assert.equal(detail.revisionId,ids.revision);assert.equal(detail.content.content[1].attrs.src,`article-media:${ids.image}`);
   await assert.rejects(service.decide(actor,ids.article,'88888888-8888-4888-8888-888888888888','approve',''),error=>error instanceof ArticleReviewError&&error.code==='CONFLICT');assert.equal(env.writes.length,0);
   assert.deepEqual(await service.decide(actor,ids.article,ids.revision,'approve',''),{status:'published'});assert.match(env.writes[0].sql,/published_revision_id/);
+  const edit=setup(media,{published:true});edit.row.contentJson=JSON.stringify({format:'article-edit',version:1,slug:'revised-slug',content:JSON.parse(edit.row.contentJson)});const editService=createArticleReviewService(edit.pool,dir);assert.equal((await editService.detail(actor,ids.article)).slug,'revised-slug');assert.deepEqual(await editService.decide(actor,ids.article,ids.revision,'approve',''),{status:'published'});assert.equal(edit.writes[0].args[0],'revised-slug');assert.deepEqual(edit.writes[0].args[1],Buffer.from('revised-slug'));
+  const conflict=setup(media,{published:true,slugConflict:true});conflict.row.contentJson=edit.row.contentJson;await assert.rejects(createArticleReviewService(conflict.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='CONFLICT');assert.equal(conflict.rollbacks,1);assert.equal(conflict.writes.length,0);
   const legacy=setup(media);legacy.row.tagsJson=JSON.stringify(['tag','#tag','#']);assert.deepEqual((await createArticleReviewService(legacy.pool,dir).detail(actor,ids.article)).tags,['tag','#tag','#']);
   const own=setup(media,{own:true});await assert.rejects(createArticleReviewService(own.pool,dir).detail(actor,ids.article),error=>error.code==='FORBIDDEN');
+  for(const action of ['approve','reject']){const self=setup(media,{own:true});await assert.rejects(createArticleReviewService(self.pool,dir).decide(actor,ids.article,ids.revision,action,action==='reject'?'Reason':''),error=>error.code==='FORBIDDEN');assert.equal(self.writes.length,0);assert.equal(self.rollbacks,1)}
   const selfSubmitted=setup(media,{submittedByReviewer:true});await assert.rejects(createArticleReviewService(selfSubmitted.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');
   const revoked=setup(media,{forbidden:true});await assert.rejects(createArticleReviewService(revoked.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');assert.equal(revoked.writes.length,0);
   const missing=setup([media[0]]);await assert.rejects(createArticleReviewService(missing.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='MEDIA_UNAVAILABLE');assert.equal(missing.writes.length,0);

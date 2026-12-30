@@ -44,3 +44,26 @@ test('edit retains existing duration unless audio is replaced',async()=>{
  let f=fixture();await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input);assert.equal(f.events.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'))[1][8],5400000);
  f=fixture();await createPodcastEditor(f.pool,undefined,async()=>true).submit(actor,podcast,revision,input,{audio:{audioKey:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',audioFormat:'mp3',audioBytes:30,audioDurationMs:7200000}});assert.equal(f.events.find(([sql])=>sql.startsWith('INSERT INTO podcast_revisions'))[1][8],7200000);
 });
+
+test('reviewer publishes a revised pending podcast only with current authorization and revision',async()=>{
+ let allowed=true,author='another',submitter='sender',status='pending',current=revision,uncertain=false,commits=0,published=null;const calls=[];const dir=await mkdtemp(join(tmpdir(),'review-podcast-'));
+ const conn={async beginTransaction(){},async commit(){commits++;if(uncertain)throw Error('lost')},async rollback(){},release(){},async execute(sql,args){calls.push([sql,args]);
+  if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+  if(sql.startsWith('SELECT u.id FROM users'))return [allowed?[{id:actor.userId}]:[]];
+  if(sql.startsWith('SELECT p.author_id AS authorId'))return [[{authorId:author,submitterId:submitter,status,revisionId:current,audioKey:audio,audioFormat:'mp3',audioBytes:12,audioDurationMs:1000,coverKey:cover}]];
+  if(sql.startsWith('SELECT revision_id AS revisionId FROM podcast_publications'))return [published?[{revisionId:published}]:[]];
+  if(sql.startsWith('SELECT audio_key AS audioKey'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
+  if(sql.startsWith('SELECT tag_id AS id')||sql.startsWith('SELECT id FROM podcast_tags'))return [[]];
+  if(sql.startsWith('INSERT INTO podcast_publications'))published=args[1];
+  if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')||sql.startsWith('DELETE'))return [{affectedRows:1}];throw Error(sql);
+ }};const svc=createPodcastEditor({getConnection:async()=>conn,execute:async()=>[[{id:'referenced'}]]},dir,async()=>true),data={...input,confirmation:'تایید نهایی'};
+ allowed=false;await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),{code:'FORBIDDEN'});allowed=true;
+ author=actor.userId;await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),{code:'FORBIDDEN'});author='another';
+ submitter=actor.userId;await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),{code:'FORBIDDEN'});submitter='sender';
+ status='draft';await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),{code:'CONFLICT'});status='pending';
+ current=podcast;await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),{code:'CONFLICT'});current=revision;
+ const start=calls.length,result=await svc.submit(actor,podcast,revision,data,{},true),writes=calls.slice(start);assert.deepEqual(result,{status:'published',cleanupComplete:true});assert.equal(commits,1);
+ assert.ok(writes.some(([sql])=>sql.startsWith('INSERT INTO podcast_publications')));assert.ok(writes.some(([sql,args])=>sql.startsWith('DELETE FROM podcast_working_copies')&&args[1]===revision));
+ assert.ok(writes.some(([sql,args])=>sql.startsWith('DELETE FROM podcast_revisions')&&args[0]===revision));
+ published=null;uncertain=true;await assert.rejects(svc.submit(actor,podcast,revision,data,{},true),e=>e.constructor.name==='PodcastCommitUncertain');assert.equal((await readdir(join(dir,'deletion-journal'))).length,1);await rm(dir,{recursive:true,force:true});
+});
