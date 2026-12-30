@@ -130,7 +130,7 @@ function ArticleCreateFormFields({owner,initialDraft,onSubmitted,onBack,review}:
         // eslint-disable-next-line @next/next/no-img-element
         <img src={preview} alt="" />:'▧'}</span><div><h3 id="article-cover-title">{fa?'کاور اصلی مقاله':'Article cover'}</h3><p>{fa?'یک تصویر برای نمایش در کارت و صفحه مقاله انتخاب کن.':'Choose an image for the article card and page.'}</p></div></div>
       <label className="podcast-file-picker"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={selectCover} aria-describedby="article-cover-hint article-cover-error"/><span>{cover?(fa?'تغییر تصویر کاور':'Change cover image'):(fa?'انتخاب تصویر کاور':'Choose cover image')}</span></label>
-      <p id="article-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت':'Maximum 10 MiB'}</p>
+      <p id="article-cover-hint" className="podcast-upload-hint">JPG, PNG, WebP · {fa?'حداکثر ۱۰ مگابایت · نسبت پیشنهادی ۱۶:۹ (۱۶۰۰×۹۰۰ پیکسل)':'Maximum 10 MiB · Recommended 16:9 (1600×900 pixels)'}</p>
       {cover&&<p className="podcast-file-name" dir="auto">{cover.name} <button type="button" className="article-create__remove" onClick={()=>{markDirty();setCover(null);clearPreview();setCoverError('')}}>{fa?'حذف تصویر':'Remove image'}</button></p>}
       <p id="article-cover-error" className="podcast-input-error" role="alert">{coverError}</p>
     </section>

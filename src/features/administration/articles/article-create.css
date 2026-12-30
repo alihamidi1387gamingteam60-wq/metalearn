@@ -1,5 +1,5 @@
-.article-create__thumbnail { overflow:hidden; }
-.article-create__thumbnail img { width:100%; height:100%; object-fit:cover; }
+.article-create__thumbnail { width:128px; max-width:38%; height:auto; aspect-ratio:16 / 9; flex:none; overflow:hidden; }
+.article-create__thumbnail img { width:100%; height:100%; object-fit:contain; }
 .article-create__remove { margin-inline-start:10px; padding:0; border:0; background:transparent; color:var(--accent); font:inherit; cursor:pointer; }
 .article-create .podcast-field small { margin:0; font-weight:400; }
 .article-create .podcast-picker__footer button:disabled { opacity:.45; cursor:not-allowed; }
