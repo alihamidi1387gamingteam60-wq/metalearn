@@ -9,7 +9,7 @@ export function PodcastGlassIcon(){
   <defs>
    <linearGradient id={id('panel')} x1="35" y1="26" x2="198" y2="218" gradientUnits="userSpaceOnUse"><stop stopColor="white" stopOpacity=".21"/><stop offset=".48" stopColor="currentColor" stopOpacity=".13"/><stop offset="1" stopColor="currentColor" stopOpacity=".03"/></linearGradient>
    <linearGradient id={id('edge')} x1="50" y1="30" x2="192" y2="220" gradientUnits="userSpaceOnUse"><stop stopColor="white" stopOpacity=".66"/><stop offset=".45" stopColor="currentColor" stopOpacity=".28"/><stop offset="1" stopColor="currentColor" stopOpacity=".5"/></linearGradient>
-   <linearGradient id={id('mic')} x1="94" y1="53" x2="151" y2="159" gradientUnits="userSpaceOnUse"><stop stopColor="#e4ffff"/><stop offset=".36" stopColor="currentColor"/><stop offset="1" stopColor="#08677e"/></linearGradient>
+   <linearGradient id={id('mic')} x1="94" y1="53" x2="151" y2="159" gradientUnits="userSpaceOnUse"><stop stopColor="#e4ffff"/><stop offset=".36" stopColor="currentColor"/><stop offset="1" stopColor="color-mix(in srgb, currentColor 70%, black)"/></linearGradient>
    <radialGradient id={id('glow')}><stop stopColor="currentColor" stopOpacity=".35"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></radialGradient>
    <filter id={id('shadow')} x="0" y="0" width="240" height="240" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="12"/></filter>
   </defs>
