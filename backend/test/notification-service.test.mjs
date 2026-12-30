@@ -13,7 +13,7 @@ test('notifications recheck live role and session, scope targeted deliveries and
   if(sql.startsWith('SELECT role_id')){assert.deepEqual(args,['staff']);return [role==='admin'||role==='teacher'?[{role_id:role}]:[]]};if(sql.startsWith('SELECT permission FROM admin_permission_grants'))return [[...(grant?[{permission:'notifications:send'}]:[]),...(deleteGrant?[{permission:'notifications:delete'}]:[])]];throw Error(sql)
  },async query(sql,args){dataReads++;lastSql=sql;lastArgs=args;const cursor=sql.includes('n.created_at < ?')?{time:args.at(-4),id:args.at(-2)}:null;return [[...entries].sort((a,b)=>b.cursorTime.localeCompare(a.cursorTime)||b.id.localeCompare(a.id)).filter(row=>!cursor||row.cursorTime<cursor.time||(row.cursorTime===cursor.time&&row.id<cursor.id)).slice(0,args.at(-1))]}};
  const service=createNotificationService({async getConnection(){return conn}});
- for(const allowed of ['admin','teacher']){role=allowed;const first=await service.list(actor,null);assert.equal(first.items.length,7);assert.equal(first.items[0].id,entries[7].id);assert.equal('message' in first.items[0],false);assert.equal('createdAt' in first.items[0],false);assert.equal(first.items[0].secret,undefined);assert.equal(first.items[0].cursorTime,undefined);assert.equal(first.canSend,false);assert.equal(first.canDelete,false);assert.match(lastSql,/n.audience='public' OR \(n.audience='targeted' AND \(n.sender_id=\? OR EXISTS/);assert.deepEqual(lastArgs,['staff','staff','staff',8]);const second=await service.list(actor,first.nextCursor);assert.deepEqual(second.items.map(x=>x.id),[entries[0].id,entries[9].id,entries[8].id]);assert.equal(second.nextCursor,null)}
+ for(const allowed of ['admin','teacher']){role=allowed;const first=await service.list(actor,null);assert.equal(first.items.length,7);assert.equal(first.items[0].id,entries[7].id);assert.equal('message' in first.items[0],false);assert.equal('createdAt' in first.items[0],false);assert.equal(first.items[0].secret,undefined);assert.equal(first.items[0].cursorTime,undefined);assert.equal(first.canSend,false);assert.equal(first.canDelete,false);assert.match(lastSql,/n.audience='public' OR \(n.audience='targeted' AND \(n.sender_id=\? OR EXISTS/);assert.deepEqual(lastArgs,role==='admin'?['staff','staff','staff','staff',8]:['staff','staff','staff',8]);if(role==='admin')assert.match(lastSql,/n.created_at >= \(SELECT a.created_at FROM user_role_assignments/);const second=await service.list(actor,first.nextCursor);assert.deepEqual(second.items.map(x=>x.id),[entries[0].id,entries[9].id,entries[8].id]);assert.equal(second.nextCursor,null)}
  role='user';let before=dataReads;await assert.rejects(service.list(actor,null),NotificationAccessError);assert.equal(dataReads,before);
  grant=true;role='admin';assert.equal((await service.list(actor,null)).canSend,true);assert.equal((await service.list(actor,null)).canDelete,false);grant=false;deleteGrant=true;const deleteOnly=await service.list(actor,null);assert.equal(deleteOnly.canDelete,true);assert.equal(deleteOnly.canSend,false);role='teacher';assert.equal((await service.list(actor,null)).canDelete,false);owner='staff';const ownerPage=await service.list(actor,null);assert.equal(ownerPage.items.length,7);assert.equal(ownerPage.canDelete,true);active=false;before=dataReads;await assert.rejects(service.list(actor,null),NotificationAccessError);assert.equal(dataReads,before);active=true;owner=null;await assert.rejects(service.list(actor,null),NotificationAccessError);await assert.rejects(service.list(actor,'wrong'));assert.ok(commits>0);assert.ok(rollbacks>0);
 });
@@ -67,8 +67,8 @@ test('detail and permanent deletion recheck independent permission and visible r
  let owner='owner',role='admin',active=true,grants=[],deleted=[],rollbacks=0;const queries=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){rollbacks++},release(){},async execute(sql,args){queries.push([sql,args]);
   if(sql.startsWith('SELECT user_id AS id'))return [[{id:owner}]];if(sql.startsWith('SELECT u.id,u.display_name'))return [active?[{id:'staff',senderName:'Staff'}]:[]];if(sql.startsWith('SELECT role_id'))return [role==='admin'||role==='teacher'?[{role_id:role}]:[]];if(sql.startsWith('SELECT permission'))return [grants.map(permission=>({permission}))];
-  if(sql.startsWith('SELECT n.id,n.audience')){assert.deepEqual(args,[id,'staff','staff']);return [[{id,audience:'public',message:'metalearn-notification:v1:{"title":"Title","body":"Private details"}',senderName:'Sender',createdAt:'2026-01-01T00:00:00.000000'}]]}
-  if(sql.startsWith('SELECT n.id FROM notifications')){if(owner!=='staff')assert.deepEqual(args.slice(1),['staff','staff']);else assert.equal(args.length,1);return [args[0]===foreign&&owner!=='staff'?[]:[{id:args[0]}]]}
+  if(sql.startsWith('SELECT n.id,n.audience')){assert.deepEqual(args,[id,'staff','staff','staff']);return [[{id,audience:'public',message:'metalearn-notification:v1:{"title":"Title","body":"Private details"}',senderName:'Sender',createdAt:'2026-01-01T00:00:00.000000'}]]}
+  if(sql.startsWith('SELECT n.id FROM notifications')){if(owner!=='staff')assert.deepEqual(args.slice(1),role==='admin'?['staff','staff','staff']:['staff','staff']);else assert.equal(args.length,1);return [args[0]===foreign&&owner!=='staff'?[]:[{id:args[0]}]]}
   if(sql.startsWith('DELETE FROM notifications')){deleted.push(args[0]);return [{affectedRows:1}]};throw Error(sql)
  }};const service=createNotificationService({async getConnection(){return conn}});
  const detail=await service.detail(actor,id);assert.equal(detail.title,'Title');assert.equal(detail.message,'Private details');assert.equal(detail.canDelete,false);assert.match(queries.find(([sql])=>sql.startsWith('SELECT n.id,n.audience'))[0],/r.user_id=\?/);
@@ -156,4 +156,29 @@ test('read HTTP endpoints require authentication, CSRF and strict input',async()
  const csrf=await fetch(`${base}/csrf`,{headers:{Origin:origin}}),token=(await csrf.json()).data.csrfToken,cookie=csrf.headers.get('set-cookie').split(';')[0],headers={Cookie:`metalearn-access=ok; ${cookie}`,Origin:origin,'X-CSRF-Token':token,'Content-Type':'application/json'};
  assert.equal((await fetch(`${base}/${id}/read`,{method:'POST',headers,body:'{"extra":1}'})).status,400);assert.equal((await fetch(`${base}/invalid/read`,{method:'POST',headers,body:'{}'})).status,400);response=await fetch(`${base}/${id}/read`,{method:'POST',headers,body:'{}'});assert.equal(response.status,200);assert.deepEqual(calls.at(-1),['read',actor,id]);
  }finally{await new Promise(r=>server.close(r))}
+});
+
+test('admin appointment cutoff is enforced consistently for list, unread, detail, read and delete',async()=>{
+ const {NotificationNotFoundError}=await import('../dist/modules/notifications/services/notification-service.js');
+ const id=n=>`${String(n).padStart(8,'0')}-1111-4111-8111-111111111111`;
+ const rows=[{id:id(1),createdAt:'2026-12-20 10:00:00.122',audience:'public',message:'before'},{id:id(2),createdAt:'2026-12-20 10:00:00.123',audience:'public',message:'at'},{id:id(3),createdAt:'2026-12-20 10:00:00.124',audience:'targeted',message:'after'}];
+ let since='2026-12-20 10:00:00.123',owner='owner',role='admin',writes=0;const checked=[];
+ const filter=(sql)=>{if(owner==='staff'){assert.doesNotMatch(sql,/SELECT a.created_at/);return rows}if(role==='admin'){assert.match(sql,/n\.created_at >= \(SELECT a\.created_at FROM user_role_assignments a WHERE a\.user_id=\? AND a\.role_id='admin'\)/);checked.push(sql);return rows.filter(row=>row.createdAt>=since)}assert.doesNotMatch(sql,/SELECT a.created_at/);return rows};
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,args){
+  if(sql.startsWith('SELECT user_id AS id'))return [[{id:owner}]];
+  if(sql.startsWith('SELECT u.id,u.display_name'))return [[{id:'staff',senderName:'Staff'}]];
+  if(sql.startsWith('SELECT role_id'))return [[{role_id:role}]];
+  if(sql.startsWith('SELECT permission'))return [[{permission:'notifications:delete'}]];
+  if(sql.startsWith('SELECT COUNT(*)'))return [[{total:filter(sql).length}]];
+  if(sql.startsWith('SELECT n.id'))return [filter(sql).filter(row=>row.id===args[0]).map(row=>({...row,senderName:'Sender'}))];
+  if(sql.startsWith('SELECT u.id,u.display_name AS displayName'))return [[]];
+  if(sql.startsWith('INSERT INTO notification_reads')||sql.startsWith('DELETE FROM notifications')){writes++;return [{affectedRows:1}]}
+  throw Error(sql)
+ },async query(sql){return [filter(sql).map(row=>({...row,senderName:'Sender',cursorTime:row.createdAt}))]}};
+ const service=createNotificationService({async getConnection(){return conn}});
+ assert.deepEqual((await service.list(actor,null)).items.map(row=>row.id),[id(2),id(3)]);assert.equal((await service.unreadCount(actor)).count,2);
+ for(const fn of [()=>service.detail(actor,id(1)),()=>service.markRead(actor,id(1)),()=>service.remove(actor,id(1),{confirmation:'حذف'})])await assert.rejects(fn,NotificationNotFoundError);
+ assert.equal(writes,0);assert.equal((await service.detail(actor,id(2))).message,'at');await service.markRead(actor,id(2));await service.remove(actor,id(2),{confirmation:'حذف'});assert.equal(writes,2);
+ since='2026-12-20 10:00:00.124';assert.deepEqual((await service.list(actor,null)).items.map(row=>row.id),[id(3)]);
+ role='teacher';assert.equal((await service.list(actor,null)).items.length,3);owner='staff';assert.equal((await service.list(actor,null)).items.length,3);assert.ok(checked.length>=8);
 });

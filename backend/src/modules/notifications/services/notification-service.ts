@@ -25,19 +25,23 @@ async function lockActor(conn:PoolConnection,actor:Actor) {
  if(owners.length!==1)throw new NotificationAccessError();
  const [sessions]=await conn.execute<RowDataPacket[]>("SELECT u.id,u.display_name AS senderName FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE",[actor.userId,actor.sessionId]);
  if(sessions.length!==1)throw new NotificationAccessError();
- if(owners[0].id===actor.userId)return {isOwner:true,canSend:true,canDelete:true,senderName:String(sessions[0].senderName)};
+ if(owners[0].id===actor.userId)return {isOwner:true,isAdmin:false,canSend:true,canDelete:true,senderName:String(sessions[0].senderName)};
  const [roles]=await conn.execute<RowDataPacket[]>("SELECT role_id FROM user_role_assignments WHERE user_id=? AND role_id IN ('admin','teacher') FOR UPDATE",[actor.userId]);
  if(!roles.length)throw new NotificationAccessError();
  let canSend=false,canDelete=false;
  if(roles.some(row=>row.role_id==='admin')){
   const [grants]=await conn.execute<RowDataPacket[]>("SELECT permission FROM admin_permission_grants WHERE user_id=? AND permission IN ('notifications:send','notifications:delete') FOR UPDATE",[actor.userId]);canSend=grants.some(row=>row.permission==='notifications:send');canDelete=grants.some(row=>row.permission==='notifications:delete');
  }
- return {isOwner:false,canSend,canDelete,senderName:String(sessions[0].senderName)};
+ return {isOwner:false,isAdmin:roles.some(row=>row.role_id==='admin'),canSend,canDelete,senderName:String(sessions[0].senderName)};
 }
 // Use one visibility policy for the list, detail and deletion. Owner access is
 // determined by the locked live owner record, never by a client-provided role.
-function visibility(isOwner:boolean,userId:string):{sql:string;args:string[]} {
- return isOwner ? {sql:'1=1',args:[]} : {sql:"(n.audience='public' OR (n.audience='targeted' AND (n.sender_id=? OR EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?))))",args:[userId,userId]};
+function visibility(isOwner:boolean,isAdmin:boolean,userId:string):{sql:string;args:string[]} {
+ if(isOwner)return {sql:'1=1',args:[]};
+ const audience="(n.audience='public' OR (n.audience='targeted' AND (n.sender_id=? OR EXISTS (SELECT 1 FROM notification_recipients r WHERE r.notification_id=n.id AND r.user_id=?))))";
+ // Compare in SQL to retain datetime(3) precision and use the current appointment on reappointment.
+ const sinceAdmin="n.created_at >= (SELECT a.created_at FROM user_role_assignments a WHERE a.user_id=? AND a.role_id='admin')";
+ return {sql:isAdmin?`(${audience} AND ${sinceAdmin})`:audience,args:isAdmin?[userId,userId,userId]:[userId,userId]};
 }
 export function createNotificationService(pool:Pool) {
  return {
@@ -45,9 +49,9 @@ export function createNotificationService(pool:Pool) {
    const cursor=after?parseDatetimeKeysetCursor(after):null;if(after&&!cursor)throw new NotificationCursorError();
    const conn=await pool.getConnection();
    try {await conn.beginTransaction();try {
-    const {isOwner,canSend,canDelete}=await lockActor(conn,actor);
-    const scope=visibility(isOwner,actor.userId);const args:(string|number)[]=[actor.userId,...scope.args];if(cursor)args.push(cursor.createdAt,cursor.createdAt,cursor.id);args.push(8);
-    // Public broadcasts apply to all currently eligible roles, including future appointments.
+    const {isOwner,isAdmin,canSend,canDelete}=await lockActor(conn,actor);
+    const scope=visibility(isOwner,isAdmin,actor.userId);const args:(string|number)[]=[actor.userId,...scope.args];if(cursor)args.push(cursor.createdAt,cursor.createdAt,cursor.id);args.push(8);
+    // Administrators see only notifications from their current appointment onward.
     const [rows]=await conn.query<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName, EXISTS (SELECT 1 FROM notification_reads nr WHERE nr.notification_id=n.id AND nr.user_id=?) AS isRead, DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt, DATE_FORMAT(n.created_at,'%Y-%m-%d %H:%i:%s.%f') AS cursorTime FROM notifications n WHERE ${scope.sql} ${cursor?'AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))':''} ORDER BY n.created_at DESC,n.id DESC LIMIT ?`,args);
     const page=rows.slice(0,7),last=page.at(-1);await conn.commit();
     return {items:page.map(({id,audience,message,senderName,isRead})=>({id,title:decodeMessage(String(audience),String(message)).title,senderName,isRead:Number(isRead)===1})),nextCursor:rows.length>7&&last?`${last.cursorTime}~${last.id}`:null,canSend,canDelete};
@@ -55,7 +59,7 @@ export function createNotificationService(pool:Pool) {
   },
   async unreadCount(actor:Actor) {
    const conn=await pool.getConnection();try{await conn.beginTransaction();try{
-    const {isOwner}=await lockActor(conn,actor);const scope=visibility(isOwner,actor.userId);
+    const {isOwner,isAdmin}=await lockActor(conn,actor);const scope=visibility(isOwner,isAdmin,actor.userId);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM notifications n WHERE ${scope.sql} AND NOT EXISTS (SELECT 1 FROM notification_reads nr WHERE nr.notification_id=n.id AND nr.user_id=?)`,[...scope.args,actor.userId]);
     await conn.commit();return {count:Number(rows[0].total)};
    }catch(error){await conn.rollback();throw error}}finally{conn.release()}
@@ -63,7 +67,7 @@ export function createNotificationService(pool:Pool) {
   async markRead(actor:Actor,id:string) {
    if(notificationParams.validate({id}).error)throw new NotificationInputError();
    const conn=await pool.getConnection();try{await conn.beginTransaction();let committing=false;try{
-    const {isOwner}=await lockActor(conn,actor);const scope=visibility(isOwner,actor.userId);
+    const {isOwner,isAdmin}=await lockActor(conn,actor);const scope=visibility(isOwner,isAdmin,actor.userId);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id FROM notifications n WHERE n.id=? AND ${scope.sql} FOR UPDATE`,[id,...scope.args]);
     if(rows.length!==1)throw new NotificationNotFoundError();
     await conn.execute('INSERT INTO notification_reads (notification_id,user_id) VALUES (?,?) ON DUPLICATE KEY UPDATE notification_id=VALUES(notification_id)',[id,actor.userId]);
@@ -73,7 +77,7 @@ export function createNotificationService(pool:Pool) {
   async detail(actor:Actor,id:string) {
    if(notificationParams.validate({id}).error)throw new NotificationInputError();
    const conn=await pool.getConnection();try{await conn.beginTransaction();try{
-    const {isOwner,canDelete}=await lockActor(conn,actor);const scope=visibility(isOwner,actor.userId);
+    const {isOwner,isAdmin,canDelete}=await lockActor(conn,actor);const scope=visibility(isOwner,isAdmin,actor.userId);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id,n.audience,n.message,n.sender_name AS senderName,DATE_FORMAT(n.created_at,'%Y-%m-%dT%H:%i:%s.%f') AS createdAt FROM notifications n WHERE n.id=? AND ${scope.sql}`,[id,...scope.args]);
     if(rows.length!==1)throw new NotificationNotFoundError();const row=rows[0];
     // Resolve current recipients only after authorizing the notification itself.
@@ -89,7 +93,7 @@ export function createNotificationService(pool:Pool) {
   async remove(actor:Actor,id:string,raw:unknown) {
    if(notificationParams.validate({id}).error||notificationDeleteBody.validate(raw,{convert:false}).error)throw new NotificationInputError();
    const conn=await pool.getConnection();try{await conn.beginTransaction();let committing=false;try{
-    const {isOwner,canDelete}=await lockActor(conn,actor);if(!canDelete)throw new NotificationAccessError();const scope=visibility(isOwner,actor.userId);
+    const {isOwner,isAdmin,canDelete}=await lockActor(conn,actor);if(!canDelete)throw new NotificationAccessError();const scope=visibility(isOwner,isAdmin,actor.userId);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT n.id FROM notifications n WHERE n.id=? AND ${scope.sql} FOR UPDATE`,[id,...scope.args]);
     if(rows.length!==1)throw new NotificationNotFoundError();
     await conn.execute('DELETE FROM notifications WHERE id=?',[id]);

@@ -752,8 +752,9 @@ body:has(.dashboard-gate) .site-header {
 }
 .dashboard-toolbar__search {
   display: flex; align-items: center; gap: 10px; width: min(100%, 370px);
-  padding: 0 13px; border-radius: 10px; background: #ffffff0e; color: #aaa;
+  padding: 0 13px; border:1px solid transparent; border-radius: 10px; background: #ffffff0e; color: #aaa;
 }
+.dashboard-toolbar__search:focus-within { border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 15%,transparent); }
 .dashboard-toolbar__search svg, .dashboard-toolbar__actions svg {
   width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
