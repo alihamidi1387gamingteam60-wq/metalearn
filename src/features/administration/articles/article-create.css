@@ -11,3 +11,13 @@
 
 .article-drafts__back { margin-bottom:16px; border:1px solid var(--line); border-radius:9px; padding:9px 16px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
 .article-drafts__back:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+/* Keep draft identity at the inline start in either locale, like the other lists. */
+.article-drafts-list .users-row { justify-content:flex-start; }
+.article-drafts-list .users-identity { margin-inline-end:auto; }
+
+.article-leave-dialog { width:min(620px,calc(100vw - 36px)); }
+.article-leave-dialog .article-leave-dialog__actions { display:flex; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; }
+.article-leave-dialog .article-leave-dialog__actions button { font:inherit; font-size:12px; line-height:1.7; cursor:pointer; }
+.article-leave-dialog .article-leave-dialog__actions .article-leave-dialog__save { border-color:var(--accent); color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent); }
+.article-leave-dialog .article-leave-dialog__actions .article-leave-dialog__discard { color:#ffaaaa; border-color:color-mix(in srgb,#e37078 50%,var(--line)); }
+@media(max-width:480px) { .article-leave-dialog .article-leave-dialog__actions button { flex:1 1 auto; } }

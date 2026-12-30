@@ -243,3 +243,6 @@
 .admin-content-empty[role=alert] button { border:1px solid color-mix(in srgb,var(--accent) 45%,transparent); border-radius:9px; padding:8px 15px; font:inherit; font-size:12px; }
 .admin-content-empty[role=alert] button:hover { background:color-mix(in srgb,var(--accent) 10%,transparent); }
 .admin-content-empty[role=alert] button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+/* Separate explanatory copy from adjacent action groups without doubling input spacing. */
+.users-confirm > p + div { margin-block-start:14px; }
+.users-confirm > p + button { margin-block-start:14px; }
