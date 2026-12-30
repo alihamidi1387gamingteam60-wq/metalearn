@@ -13,7 +13,7 @@ test('article workflow contract matches podcast self-review and edit restriction
  assert.equal(canPublishArticleEditDirectly(admin),false);assert.equal(canPublishArticleEditDirectly(owner),true);
  const pending={...target,hasPendingRevision:true,submitterId:'e'};
  assert.equal(canReviewArticle(reviewer,pending),true);assert.equal(canReviewArticle(actor('a','admin','articles:approve'),pending),false);assert.equal(canReviewArticle(actor('e','admin','articles:approve'),pending),false);assert.equal(canReviewArticle(owner,{...pending,submitterId:'owner'}),false);
- assert.equal(canDeletePublishedArticle(actor('a','admin','articles:delete'),{authorId:'a',published:true}),true);assert.equal(canDeletePublishedArticle(actor('b','admin','articles:delete'),{authorId:'a',published:true}),true);
+ assert.equal(canDeletePublishedArticle(actor('a','admin','articles:delete'),{authorId:'a',published:true}),true);assert.equal(canDeletePublishedArticle(actor('b','admin','articles:delete'),{authorId:'a',published:true}),false);assert.equal(canDeletePublishedArticle(actor('a','admin','articles:update'),{authorId:'a',published:true}),true);assert.equal(canDeletePublishedArticle(actor('owner','owner'),{authorId:'a',published:true}),false);assert.equal(canDeletePublishedArticle(actor('a','admin'),{authorId:'a',published:true}),false);
 });
 test('article comment scope and self approval mirror podcast rules',()=>{
  const own=actor('a','admin','articles:update'), moderator=actor('m','admin','comments:articles:moderate');

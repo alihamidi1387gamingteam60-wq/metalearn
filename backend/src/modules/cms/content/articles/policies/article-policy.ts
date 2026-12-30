@@ -12,7 +12,7 @@ export function canReviewArticle(actor:ArticleActor, target:ArticleTarget & {sub
   return target.hasPendingRevision && actor.userId !== target.authorId && actor.userId !== target.submitterId && (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('articles:approve')));
 }
 export function canDeletePublishedArticle(actor:ArticleActor, target:{authorId:string; published:boolean}):boolean {
-  return target.published && (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('articles:delete')));
+  return target.published && actor.userId === target.authorId && (actor.role === 'owner' || (actor.role === 'admin' && (actor.permissions.has('articles:update') || actor.permissions.has('articles:delete'))));
 }
 export function articleCommentScope(actor:ArticleActor):'all'|'own'|'none' {
   if (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('comments:articles:moderate'))) return 'all';
