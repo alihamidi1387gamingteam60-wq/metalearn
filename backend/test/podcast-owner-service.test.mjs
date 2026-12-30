@@ -5,12 +5,13 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createPodcastOwnerService} from '../dist/modules/cms/content/podcasts/services/podcast-owner-service.js';
 const audio='11111111-1111-4111-8111-111111111111',cover='22222222-2222-4222-8222-222222222222',actor={userId:'owner',sessionId:'session'};
-function fixture({allowed=true,admin=false,grants=[],authorId='author',submitterId=null,status='published',shared=false,uncertain=false}={}) {
+function fixture({allowed=true,admin=false,activeAdmin=true,grants=[],authorId='author',submitterId=null,status='published',shared=false,uncertain=false}={}) {
   const events=[];const conn={async beginTransaction(){events.push('begin')},async commit(){events.push('commit');if(uncertain)throw Error('lost')},async rollback(){events.push('rollback')},release(){events.push('release')},async execute(sql,args){events.push(sql);
     if(sql.startsWith('SELECT id,parent_id AS parentId'))return [[]];
     if(sql.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
     if(sql.startsWith('SELECT p.user_id FROM platform_owner'))return [allowed?[{user_id:'owner'}]:[]];
     if(sql.includes('g.permission=?'))return [grants.includes(args[0])?[{id:'admin'}]:[]];
+    if(sql.includes("JOIN user_role_assignments r")&&!sql.includes('admin_permission_grants'))return [activeAdmin?[{id:'admin'}]:[]];
     if(sql.includes("g.permission='podcasts:delete'"))return [admin?[{id:'admin'}]:[]];
     if(sql.startsWith('SELECT r.audio_key AS audioKey'))return [[{audioKey:audio,audioFormat:'mp3',coverKey:cover}]];
     if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications'))return [[{id:'id',revisionId:'rev',title:'Title',status,authorId,submitterId,feedback:'private review'}]];
@@ -72,10 +73,12 @@ test('admin details recheck separate permissions and never expose other private 
  assert.equal(await access({grants:['podcasts:update'],status:'draft',authorId:'admin'}).detail(adminActor,'id',true),null);
  assert.equal((await access({grants:['podcasts:update','podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true)).reviewRevisionId,null);
  const submitted=await access({grants:['podcasts:update'],status:'pending',submitterId:'admin'}).detail(adminActor,'id',true);assert.equal(submitted.comparisonRevisionId,'rev');assert.equal(submitted.reviewRevisionId,null);
- assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true),null);
+ assert.equal((await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).detail(adminActor,'id',true)).reviewRevisionId,null);
  assert.equal(await access({grants:['podcasts:approve'],status:'draft'}).detail(adminActor,'id',true),null);
- assert.equal(await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).media(adminActor,'id',true),null);
- await assert.rejects(access({grants:[]}).detail(adminActor,'id',true),{code:'FORBIDDEN'});
+ assert.equal((await access({grants:['podcasts:approve'],status:'pending',authorId:'admin'}).media(adminActor,'id',true)).audioKey,audio);
+ assert.equal(await access({grants:[],status:'pending'}).detail(adminActor,'id',true),null);
+ assert.equal((await access({grants:[],status:'pending',authorId:'admin'}).detail(adminActor,'id',true)).reviewRevisionId,null);
+ await assert.rejects(access({grants:[],activeAdmin:false}).detail(adminActor,'id',true),{code:'FORBIDDEN'});
 });
 
 test('approval rechecks grant, author, pending state and exact revision in the locked transaction',async()=>{

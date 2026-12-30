@@ -24,7 +24,7 @@ export function createPodcastListService(pool:Pool) {
             WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active'
             AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[permission,actor.userId,actor.sessionId]);
           if(!admin.length) {
-            if(view==='mine' || view==='related') {
+            if(view==='mine' || view==='working' || view==='related') {
               const [self]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin'
                 WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
               if(!self.length)throw new PodcastAccessError();

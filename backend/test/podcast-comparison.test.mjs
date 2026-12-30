@@ -11,6 +11,7 @@ test('comparison reads public and pending snapshots under review authorization w
   if(sql.startsWith('SELECT pub.revision_id AS publishedRevision'))return [published?[{publishedRevision:'old',sameAudio:0,sameCover:1}]:[]];
   if(sql.startsWith('SELECT r.audio_key AS audioKey'))return [[{audioKey:'private',audioFormat:'mp3',coverKey:'private'}]];
   if(sql.includes('FROM podcasts p LEFT JOIN podcast_publications')){const working=sql.includes('COALESCE(w.revision_id,pub.revision_id)');return [[{id,revisionId:working?revision:'old',title:working?'New':'Old',description:'Description',status:working?(pending?'pending':'published'):'published',authorId:'author',submitterId:'editor',authorName:'Author'}]]}
+  if(sql.includes("JOIN user_role_assignments r")&&!sql.includes('admin_permission_grants'))return [[]];
   if(sql.startsWith('SELECT t.name'))return [[{name:'#tag'}]];
   if(sql.startsWith('SELECT p.id,r.title'))return [[]];throw Error(sql)
  }};

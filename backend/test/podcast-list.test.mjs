@@ -99,3 +99,16 @@ test('personal submissions include only owned work or own pending submissions, n
   assert.match(sql,/p.author_id=\? OR \(w.submitted_by=\? AND w.status='pending'\)/);assert.match(sql,/ORDER BY r\.created_at DESC, p.id DESC/);assert.match(sql,/EXISTS\(SELECT 1 FROM podcast_publications/);assert.deepEqual(args,['actor','actor',8]);assert.equal(page.items[0].isEdit,true);assert.equal(page.items[0].isOwn,false);
   await listPodcastMetadata(conn,'working','actor',page.nextCursor);assert.match(sql,/r\.created_at < \?/);assert.deepEqual(args.slice(2,5),[rows[6].sortCreated,rows[6].sortCreated,rows[6].id]);
 });
+
+test('active admins can list only their own working submissions after a grant is revoked',async()=>{
+  let active=true,sql='',args=[];
+  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(q){
+    if(q.startsWith('SELECT user_id AS id'))return [[{id:'owner'}]];
+    if(q.includes('SELECT p.user_id FROM platform_owner')||q.includes('JOIN admin_permission_grants'))return [[]];
+    if(q.includes('JOIN user_role_assignments'))return [active?[{id:'actor'}]:[]];
+    throw Error(q);
+  },async query(q,a){if(q.includes('COUNT(*)'))return [[{total:0}]];sql=q;args=a;return [[]]}};
+  const service=createPodcastListService({async getConnection(){return conn}});
+  await service.list(actor,'working',null);assert.match(sql,/p.author_id=\? OR \(w.submitted_by=\? AND w.status='pending'\)/);assert.deepEqual(args,['actor','actor',8]);
+  active=false;await assert.rejects(service.list(actor,'working',null));
+});

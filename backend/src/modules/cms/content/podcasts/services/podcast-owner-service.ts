@@ -18,13 +18,18 @@ async function requireDetailAccess(conn:PoolConnection,actor:Actor,working:boole
   if(admins.length!==1)throw new OwnerPodcastError('FORBIDDEN');
   return false;
 }
+/** Own working submissions remain visible to active admins even if upload access was revoked. */
+async function requireActiveAdmin(conn:PoolConnection,actor:Actor) {
+  const [rows]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id JOIN user_role_assignments r ON r.user_id=u.id AND r.role_id='admin' WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3) FOR UPDATE`,[actor.userId,actor.sessionId]);
+  if(rows.length!==1)throw new OwnerPodcastError('FORBIDDEN');
+}
 async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:boolean) {
   let owner:boolean,canReview=working;
   try {owner=await requireDetailAccess(conn,actor,working)}
   catch(error) {
     if(!working||!(error instanceof OwnerPodcastError)||error.code!=='FORBIDDEN')throw error;
-    // An author with upload permission can see their own pending submission, not others'.
-    owner=await requireDetailAccess(conn,actor,false);canReview=false;
+    // This fallback is scoped to author or submitter below, never another user's work.
+    await requireActiveAdmin(conn,actor);owner=false;canReview=false;
   }
   const item=await ownerPodcast(conn,id,true,working);
   if(!item)return null;
@@ -34,7 +39,7 @@ async function detailTarget(conn:PoolConnection,actor:Actor,id:string,working:bo
       if(item.status!=='pending')return null;
       if(item.authorId!==actor.userId&&item.submitterId!==actor.userId&&!canReview)return null;
       if((item.authorId===actor.userId||item.submitterId===actor.userId)&&canReview) {
-        try {await requireDetailAccess(conn,actor,false)}catch(error){if(error instanceof OwnerPodcastError&&error.code==='FORBIDDEN')return null;throw error}
+        try {await requireActiveAdmin(conn,actor)}catch(error){if(error instanceof OwnerPodcastError&&error.code==='FORBIDDEN')return null;throw error}
       }
     }
   }
