@@ -3,7 +3,6 @@
 import {useCallback,useEffect,useRef,useState,type ChangeEvent,type KeyboardEvent} from 'react';
 import {useLocale} from '@/hooks/use-locale';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import {adminGet} from '../admin-api';
 import {ensureTagPrefix} from '../tag-utils';
 import {RelatedArticlePicker,type RelatedArticle} from './RelatedArticlePicker';
@@ -25,10 +24,8 @@ const normalizeExistingTags=(tags:string[])=>{const seen=new Set<string>();retur
 
 export type ArticleInitialDraft={id:string;revisionId:string;publishedRevisionId?:string|null;workingRevisionId?:string|null;status:string;feedback:string|null;title:string;description:string;slug:string;tags:string[];content:JSONContent;cover:File|null;coverUrl:string|null;files:ReadonlyMap<string,File>;related:RelatedArticle[]};
 export function ArticleCreateForm({owner=false,initialDraft,onBack,review=false,onComplete}:{owner?:boolean;initialDraft?:ArticleInitialDraft;onBack?:()=>void;review?:boolean;onComplete?:()=>void}) {
-  const [generation,setGeneration]=useState(0),[editDone,setEditDone]=useState(false);
-  const {language}=useLocale();
-  if(editDone)return <p role="status">{onBack?<button type="button" onClick={onBack}>{language==='fa'?'بازگشت به پیش‌نویس‌ها':'Back to drafts'}</button>:<Link href="/admin/articles/mine">{language==='fa'?'بازگشت به مقاله‌های من':'Back to my articles'}</Link>}</p>;
-  return <ArticleCreateFormFields key={generation} owner={owner} review={review} initialDraft={generation===0?initialDraft:undefined} onBack={onBack} onSubmitted={()=>review&&onComplete?onComplete():initialDraft?.publishedRevisionId||onBack?setEditDone(true):setGeneration(value=>value+1)} />;
+  const [generation,setGeneration]=useState(0);
+  return <ArticleCreateFormFields key={generation} owner={owner} review={review} initialDraft={generation===0?initialDraft:undefined} onBack={onBack} onSubmitted={()=>{if(onComplete)onComplete();else if(onBack)onBack();else setGeneration(value=>value+1)}} />;
 }
 
 function ArticleCreateFormFields({owner,initialDraft,onSubmitted,onBack,review}:{owner:boolean;review:boolean;initialDraft?:ArticleInitialDraft;onSubmitted:()=>void;onBack?:()=>void}) {
