@@ -18,7 +18,7 @@ const tag=Joi.string().max(80).custom((input:string,helpers)=>{const text=ensure
 const legacyTag=Joi.string().max(80).custom((input:string,helpers)=>{const text=input.normalize('NFKC').trim().replace(/\s/gu,'_');return !text||text.length>80||/[\u0000-\u001f\u007f]/u.test(text)?helpers.error('any.invalid'):text});
 const metadata=Joi.object({title:Joi.string().trim().min(1).max(200).required(),description:Joi.string().trim().min(1).max(2000).required(),
  slug:Joi.string().custom((value,helpers)=>isArticleSlug(value)?value:helpers.error('any.invalid')).required(),
- tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
+ tags:Joi.array().items(tag).min(1).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
  related:Joi.array().items(Joi.string().pattern(uuid)).max(4).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required(),
  confirmation:Joi.string().valid('تایید نهایی','ارسال برای بررسی').required(),content:Joi.object().required()}).unknown(false);
 export type ArticleCreateData={title:string;description:string;slug:string;tags:string[];related:string[];confirmation:string;content:Record<string,unknown>};
@@ -57,7 +57,7 @@ function attributes(type:string,raw:unknown,isMark:boolean,imageCount:number,see
 /** Validate shape, resource limits, safe attributes, then the ProseMirror content grammar. */
 export function validateArticleCreate(input:unknown,imageCount:number,draft=false,legacyTags=false):ArticleCreateData {
  if(!Number.isInteger(imageCount)||imageCount<0||imageCount>20)throw new InvalidArticleInput();
- const fields=draft?metadata.keys({title:Joi.string().trim().max(200).allow('').required(),description:Joi.string().trim().max(2000).allow('').required(),slug:Joi.string().allow('').custom((value,helpers)=>!value||isArticleSlug(value)?value:helpers.error('any.invalid')).required(),confirmation:Joi.string().valid('draft').required()}):metadata;
+ const fields=draft?metadata.keys({title:Joi.string().trim().max(200).allow('').required(),description:Joi.string().trim().max(2000).allow('').required(),slug:Joi.string().allow('').custom((value,helpers)=>!value||isArticleSlug(value)?value:helpers.error('any.invalid')).required(),confirmation:Joi.string().valid('draft').required(),tags:Joi.array().items(tag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):metadata;
  const validationSchema=legacyTags?fields.keys({tags:Joi.array().items(legacyTag).max(30).unique((a:string,b:string)=>a.toLowerCase()===b.toLowerCase()).required()}):fields;
  const checked=validationSchema.validate(input,{abortEarly:true,convert:true});if(checked.error)throw new InvalidArticleInput();
  const data=checked.value as ArticleCreateData,seen=new Set<number>();let count=0,textSize=0,meaningful=false;

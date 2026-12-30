@@ -22,3 +22,13 @@ test('article tags receive one leading marker and duplicates are detected after 
  input.tags=['x'.repeat(79)];assert.equal(validateArticleCreate(input,0).tags[0].length,80);
  input.tags=['x'.repeat(80)];assert.throws(()=>validateArticleCreate(input,0),InvalidArticleInput);
 });
+
+test('published articles require at least one tag while drafts and existing legacy reviews remain valid',()=>{
+ const input=base();input.tags=[];
+ assert.throws(()=>validateArticleCreate(input,0),InvalidArticleInput);
+ assert.deepEqual(validateArticleCreate({...input,confirmation:'draft'},0,true).tags,[]);
+ assert.deepEqual(validateArticleCreate(input,0,false,true).tags,[]);
+ input.tags=['###tag'];assert.deepEqual(validateArticleCreate(input,0).tags,['#tag']);
+ input.tags=['###'];assert.throws(()=>validateArticleCreate(input,0),InvalidArticleInput);
+ input.tags=['###tag','#TAG'];assert.throws(()=>validateArticleCreate(input,0),InvalidArticleInput);
+});

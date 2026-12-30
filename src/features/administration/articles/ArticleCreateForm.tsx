@@ -54,7 +54,7 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
   function tagKeyDown(event:KeyboardEvent<HTMLInputElement>) {if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();addTag()}}
   function hasContent(value:ArticleEditorSnapshot['content']):boolean {return !!(value.type==='image'||(value.text&&value.text.trim())||value.content?.some(hasContent))}
   const invalidExistingTags=tags.some(tag=>tag.length>TAG_LENGTH||!tag.slice(1).trim());
-  const canSubmit=!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy;
+  const canSubmit=tags.length>0&&!!cover&&!!title.trim()&&!!description.trim()&&SLUG_PATTERN.test(slug)&&!coverError&&!tagError&&!invalidExistingTags&&!tagInput.trim()&&!(slugResult?.slug===slug&&slugResult.status==='taken'&&slug!==draftRef?.savedSlug)&&submission==='idle'&&!busy;
   function requestConfirmation(){if(!canSubmit)return;try{const value=snapshot.current?.();if(!value||!hasContent(value.content)){setSubmitError(fa?'متن یا تصویر مقاله را وارد کن.':'Add article text or an image.');return}setSubmitError('');setConfirm(true)}catch{setSubmitError(fa?'تصویر متن در دسترس نیست؛ آن را دوباره انتخاب کن.':'An image is unavailable; select it again.')}}
   async function submit(){
    if(!canSubmit||!cover||submitLock.current)return;let value:ArticleEditorSnapshot;
@@ -110,7 +110,7 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
     </section>
     <ArticleEditor onSnapshotReady={registerSnapshot} initialContent={initialDraft?.content} initialFiles={initialDraft?.files} />
     {submitError&&<p className="podcast-input-error" role="alert">{submitError}</p>}
-    <div className="podcast-form-footer"><button type="button" disabled={busy||submission!=='idle'||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button><p>{fa?'کاور، عنوان، توضیح، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
+    <div className="podcast-form-footer"><button type="button" disabled={busy||submission!=='idle'||!!coverError||!!tagError||invalidExistingTags||!!tagInput.trim()||!!(slug&&!SLUG_PATTERN.test(slug))} onClick={()=>void saveDraft()}>{fa?'ذخیرهٔ پیش‌نویس':'Save draft'}</button><p>{fa?'کاور، عنوان، توضیح، حداقل یک تگ، اسلاگ و محتوای مقاله الزامی است.':'Cover, title, description, at least one tag, slug and article content are required.'}</p><button type="button" disabled={!canSubmit} onClick={requestConfirmation}>{busy?(fa?'در حال ثبت…':'Submitting…'):owner?(fa?'تأیید و انتشار':'Confirm and publish'):(fa?'ارسال برای بررسی':'Submit for review')}</button></div>
     {confirm&&<ArticleSubmitDialog owner={owner} fa={fa} onCancel={()=>setConfirm(false)} onConfirm={()=>void submit()}/>}
     {pickerOpen&&<RelatedArticlePicker selected={related} onCancel={()=>setPickerOpen(false)} onSave={items=>{setRelated(items);setPickerOpen(false)}} />}
   </form>;
