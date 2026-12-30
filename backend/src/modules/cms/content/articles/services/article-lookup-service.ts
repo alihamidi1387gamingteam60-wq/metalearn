@@ -21,7 +21,7 @@ export function createArticleLookupService(pool:Pool) {
           WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
           AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
             OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
-              AND (?='mine' OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('create','all') AND g.permission='articles:update') OR (?='all' AND g.permission='articles:edit-others') OR (?='queue' AND g.permission='articles:approve')))))) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope,scope]);
+              AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('mine','create','all') AND g.permission='articles:update') OR (?='all' AND g.permission IN ('articles:edit-others','articles:delete')) OR (?='queue' AND g.permission='articles:approve'))) )) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
         const value=await read(conn);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}

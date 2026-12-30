@@ -5,14 +5,14 @@ export type ArticleActor = {userId:string; role:'owner'|'admin'; permissions:Rea
 export type ArticleTarget = {authorId:string; hasPendingRevision:boolean};
 export function canRequestArticleEdit(actor:ArticleActor, target:ArticleTarget):boolean {
   if (target.hasPendingRevision) return false;
-  return actor.role === 'owner' || (actor.role === 'admin' && (actor.userId === target.authorId || actor.permissions.has('articles:edit-others')));
+  return actor.role === 'owner' || (actor.role === 'admin' && ((actor.userId === target.authorId && actor.permissions.has('articles:update')) || actor.permissions.has('articles:edit-others')));
 }
 export function canPublishArticleEditDirectly(actor:ArticleActor):boolean { return actor.role === 'owner'; }
 export function canReviewArticle(actor:ArticleActor, target:ArticleTarget & {submitterId:string}):boolean {
   return target.hasPendingRevision && actor.userId !== target.authorId && actor.userId !== target.submitterId && (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('articles:approve')));
 }
 export function canDeletePublishedArticle(actor:ArticleActor, target:{authorId:string; published:boolean}):boolean {
-  return target.published && (actor.role === 'owner' || (actor.role === 'admin' && actor.userId !== target.authorId && actor.permissions.has('articles:delete')));
+  return target.published && (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('articles:delete')));
 }
 export function articleCommentScope(actor:ArticleActor):'all'|'own'|'none' {
   if (actor.role === 'owner' || (actor.role === 'admin' && actor.permissions.has('comments:articles:moderate'))) return 'all';

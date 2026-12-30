@@ -13,7 +13,7 @@ export const ADMIN_PERMISSIONS = [
 ] as const;
 export type AdminPermission = typeof ADMIN_PERMISSIONS[number];
 export const DEFAULT_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
-  'users:read', 'teachers:read', 'courses:read', 'articles:read',
+  'users:read', 'teachers:read', 'courses:read',
   'website:read', 'media:read', 'tickets:read', 'roadmaps:read', 'reports:read'
 ];
 const known = new Set<string>(ADMIN_PERMISSIONS);

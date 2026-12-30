@@ -36,17 +36,18 @@ test('published list enforces list scopes, excludes draft fields and uses escape
  const calls=[];let role='admin',grants=[];
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){
   calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];
-  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&(scope==='mine'||(['create','all'].includes(scope)&&grants.includes('articles:update'))||(scope==='all'&&grants.includes('articles:edit-others'))||(scope==='queue'&&grants.includes('articles:approve'))));
+  const scope=params[2];const allowed=role==='owner'||(role==='admin'&&((['mine','create','all'].includes(scope)&&grants.includes('articles:update'))||(scope==='all'&&(grants.includes('articles:edit-others')||grants.includes('articles:delete')))||(scope==='queue'&&grants.includes('articles:approve'))));
   return [allowed?[{id:actor.userId}]:[]];
  },async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:9}]];
   return [Array.from({length:8},(_,i)=>({id:`00000000-0000-4000-8000-00000000000${i}`,authorId:actor.userId,authorName:'Writer',title:'Published',sortPublished:'2026-12-20 09:20:00.000000',contentJson:'SECRET'}))];
  }};
  const service=createArticleLookupService({async getConnection(){return conn}});
  await assert.rejects(service.list(actor,'all','',null),ArticleLookupForbidden);
- let page=await service.list(actor,'mine','',null);assert.equal(page.items.length,7);assert.equal(page.totalPublished,9);assert.equal(page.items[0].isOwn,true);assert.equal('contentJson' in page.items[0],false);
+ await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);grants=['articles:update'];let page=await service.list(actor,'mine','',null);assert.equal(page.items.length,7);assert.equal(page.totalPublished,9);assert.equal(page.items[0].isOwn,true);assert.equal('contentJson' in page.items[0],false);
  const mineQuery=calls.find(call=>call.sql.includes('DATE_FORMAT(a.published_at'));assert.match(mineQuery.sql,/a\.author_id=\?/);assert.match(mineQuery.sql,/a\.published_revision_id IS NOT NULL/);assert.equal(mineQuery.params[0],actor.userId);
  role='user';await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
- role='admin';grants=['articles:edit-others'];page=await service.list(actor,'all','%_!',page.nextCursor);assert.ok(page.nextCursor);const query=calls.filter(call=>call.sql.includes('DATE_FORMAT(a.published_at')).at(-1);assert.doesNotMatch(query.sql,/a\.author_id=\?/);assert.equal(query.params[0],'%!%!_!!%');assert.match(query.sql,/published_at < \?/);
+ role='admin';grants=['articles:delete'];assert.equal((await service.list(actor,'all','',null)).items.length,7);await assert.rejects(service.list(actor,'mine','',null),ArticleLookupForbidden);
+ grants=['articles:edit-others'];page=await service.list(actor,'all','%_!',page.nextCursor);assert.ok(page.nextCursor);const query=calls.filter(call=>call.sql.includes('DATE_FORMAT(a.published_at')).at(-1);assert.doesNotMatch(query.sql,/a\.author_id=\?/);assert.equal(query.params[0],'%!%!_!!%');assert.match(query.sql,/published_at < \?/);
  assert.throws(()=>service.list(actor,'all','','bad'),TypeError);
 });
 
@@ -57,7 +58,7 @@ test('review queue requires approve grant and excludes own author and submitter'
  const service=createArticleLookupService({async getConnection(){return conn}});
  await assert.rejects(service.queue(actor,null),ArticleLookupForbidden);grant=true;
  const page=await service.queue(actor,null);assert.equal(page.totalQueue,1);assert.equal(page.items[0].isEdit,true);assert.equal('contentJson' in page.items[0],false);
- const authorization=calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions'));assert.match(authorization.sql, /articles:approve/);assert.deepEqual(authorization.params.slice(2),['queue','queue','queue','queue']);
+ const authorization=calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions'));assert.match(authorization.sql, /articles:approve/);assert.deepEqual(authorization.params.slice(2),['queue','queue','queue']);
  const query=calls.find(item=>item.sql.includes('DATE_FORMAT(r.created_at'));assert.match(query.sql,/working_status='pending'/);assert.match(query.sql,/a.author_id<>\?/);assert.match(query.sql,/a.submitted_by<>\?/);assert.deepEqual(query.params.slice(0,2),[actor.userId,actor.userId]);
  assert.throws(()=>service.queue(actor,'bad'),TypeError);
 });
@@ -69,6 +70,6 @@ test('own pending list scopes to authenticated author or submitter without leaki
  const service=createArticleLookupService({async getConnection(){return conn}}),page=await service.ownQueue(actor,null);
  assert.equal(page.items.length,1);assert.equal(page.items[0].isOwn,true);assert.equal('contentJson' in page.items[0],false);
  const sql=calls.find(item=>item.sql.includes('DATE_FORMAT(r.created_at'));assert.match(sql.sql,/working_status='pending'/);assert.match(sql.sql,/a.author_id=\? OR a.submitted_by=\?/);assert.deepEqual(sql.params.slice(0,2),[actor.userId,actor.userId]);
- assert.deepEqual(calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions')).params.slice(2),['mine','mine','mine','mine']);
+ assert.deepEqual(calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions')).params.slice(2),['mine','mine','mine']);
  allowed=false;await assert.rejects(service.ownQueue(actor,null),ArticleLookupForbidden);assert.throws(()=>service.ownQueue(actor,'bad'),TypeError);
 });
