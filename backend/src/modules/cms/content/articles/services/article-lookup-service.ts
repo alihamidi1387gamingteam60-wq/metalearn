@@ -70,16 +70,16 @@ export function createArticleLookupService(pool:Pool) {
           r.id AS revisionId,r.title,r.description,r.content_json AS contentJson,r.tags_json AS tagsJson,r.cover_media_id AS coverId,
           DATE_FORMAT(a.published_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS publishedAt
           FROM articles a JOIN article_revisions r ON r.article_id=a.id AND r.id=${pending?'a.working_revision_id':'a.published_revision_id'}
-          JOIN users u ON u.id=a.author_id WHERE a.id=? AND ${pending?ownPending:"a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL AND (a.author_id=? OR EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=?) OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=? AND g.permission IN ('articles:update','articles:edit-others','articles:delete')))"}`,
+          JOIN users u ON u.id=a.author_id WHERE a.id=? AND ${pending?ownPending:"a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL AND (a.author_id=? OR EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=?) OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=? AND g.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete')))"}`,
           pending?[id,actor.userId,actor.userId]:[id,actor.userId,actor.userId,actor.userId]);
         if(rows.length!==1)return null;const row=rows[0];
         if(typeof row.contentJson!=='string'||row.contentJson.length>1024*1024||typeof row.tagsJson!=='string'||row.tagsJson.length>20000)throw new Error('Invalid article data');
         const revisionContent=parseArticleRevisionContent(row.contentJson);
-        const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,u.display_name AS authorName FROM article_related ar
+        const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,r.cover_media_id AS coverId,u.display_name AS authorName FROM article_related ar
           LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
           LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id LEFT JOIN users u ON u.id=a.author_id
           WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,id]);
-        return {id:String(row.id),revisionId:String(row.revisionId),workingRevisionId:pending?null:(row.workingRevisionId??null),title:String(row.title??''),description:String(row.description??''),slug:String(pending?(revisionContent.proposedSlug??row.slug??''):(row.slug??'')),authorName:String(row.authorName??''),coverId:row.coverId??null,publishedAt:row.publishedAt??null,tags:JSON.parse(row.tagsJson),content:revisionContent.content,related:related.map(item=>({id:String(item.id),title:item.title??null,authorName:item.authorName??null}))};
+        return {id:String(row.id),revisionId:String(row.revisionId),workingRevisionId:pending?null:(row.workingRevisionId??null),title:String(row.title??''),description:String(row.description??''),slug:String(pending?(revisionContent.proposedSlug??row.slug??''):(row.slug??'')),authorName:String(row.authorName??''),coverId:row.coverId??null,publishedAt:row.publishedAt??null,tags:JSON.parse(row.tagsJson),content:revisionContent.content,related:related.map(item=>({id:String(item.id),title:item.title??null,authorName:item.authorName??null,coverId:item.coverId??null}))};
       },view==='own-pending'?'mine':'edit');
     },
     queue(actor:Actor,after:string|null) {

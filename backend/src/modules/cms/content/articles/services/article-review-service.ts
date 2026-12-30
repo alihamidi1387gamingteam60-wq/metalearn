@@ -40,7 +40,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
    if(Array.isArray(value.content))copy.content=value.content.map(child=>copyNode(child,depth+1));return copy;
   }
   const copyNode=copy;const validated=copy(content,0);
-  const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,u.display_name AS authorName FROM article_related ar
+  const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,r.cover_media_id AS coverId,u.display_name AS authorName FROM article_related ar
    LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
    LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id LEFT JOIN users u ON u.id=a.author_id
    WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,row.id]);
@@ -50,7 +50,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
   const byId=new Map(media.map(item=>[String(item.id).toLowerCase(),String(item.storageKey)]));
   if(!byId.has(String(row.coverId).toLowerCase())||ids.some(id=>!byId.has(id))||media.length!==ids.length+1)throw new ArticleReviewError('MEDIA_UNAVAILABLE');
   for(const key of byId.values())if(!await storage.read(key))throw new ArticleReviewError('MEDIA_UNAVAILABLE');
-  return {content,tags,proposedSlug,related:related.map(item=>({id:String(item.id),title:typeof item.title==='string'?item.title:null,authorName:typeof item.authorName==='string'?item.authorName:null}))};
+  return {content,tags,proposedSlug,related:related.map(item=>({id:String(item.id),title:typeof item.title==='string'?item.title:null,authorName:typeof item.authorName==='string'?item.authorName:null,coverId:typeof item.coverId==='string'?item.coverId:null}))};
  }
  return {
   async detail(actor:Actor,id:string) {
