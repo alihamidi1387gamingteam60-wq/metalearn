@@ -9,16 +9,19 @@ import {createArticleReviewService,ArticleReviewError} from '../dist/modules/cms
 const ids={reviewer:'11111111-1111-4111-8111-111111111111',author:'22222222-2222-4222-8222-222222222222',article:'33333333-3333-4333-8333-333333333333',revision:'44444444-4444-4444-8444-444444444444',cover:'55555555-5555-4555-8555-555555555555',image:'66666666-6666-4666-8666-666666666666'};
 const actor={userId:ids.reviewer,sessionId:'77777777-7777-4777-8777-777777777777'};
 function setup(media,options={}){
- const row={id:ids.article,slug:'article',authorId:options.own?ids.reviewer:ids.author,submitterId:options.submittedByReviewer?ids.reviewer:ids.author,revisionId:ids.revision,status:'pending',title:'Title',description:'Description',authorName:'Author',coverId:ids.cover,tagsJson:'[]',contentJson:JSON.stringify({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Text'}]},{type:'image',attrs:{src:`article-media:${ids.image}`}}]})};let rollbacks=0;const writes=[];
+ const row={id:ids.article,slug:'article',authorId:options.own?ids.reviewer:ids.author,submitterId:options.submittedByReviewer?ids.reviewer:ids.author,revisionId:ids.revision,publishedId:options.published?ids.image:null,status:'pending',title:'Title',description:'Description',authorName:'Author',coverId:ids.cover,tagsJson:'[]',contentJson:JSON.stringify({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Text'}]},{type:'image',attrs:{src:`article-media:${ids.image}`}}]})};let rollbacks=0;const writes=[];
  const conn={async beginTransaction(){},async commit(){if(options.commitFails)throw Error('lost')},async rollback(){rollbacks++},release(){},async execute(sql,args){
   if(sql.startsWith('SELECT user_id FROM platform_owner'))return [[{user_id:'owner'}]];
   if(sql.includes('FROM users u JOIN auth_sessions'))return [options.forbidden?[]:[{id:ids.reviewer}]];
   if(sql.includes('FROM articles a JOIN article_revisions'))return [[row]];
   if(sql.startsWith('SELECT related_article_id')||sql.startsWith('SELECT ar.related_article_id'))return [[]];
-  if(sql.includes('SELECT m.id,m.storage_key'))return [media];
-  if(sql.startsWith('UPDATE articles')){writes.push({sql,args});return [{affectedRows:1}]}
+  if(sql.includes('SELECT m.id,m.storage_key')&&!sql.includes('NOT EXISTS'))return [media];
+  if(sql.startsWith('SELECT display_name'))return [[{name:'Reviewer'}]];
+  if(sql.startsWith('SELECT revision_id FROM article_related'))return [options.inbound?[{revision_id:'other'}]:[]];
+  if(sql.includes('SELECT m.id,m.storage_key')&&sql.includes('NOT EXISTS'))return [options.removedMedia??[]];
+  if(sql.startsWith('UPDATE articles')||sql.startsWith('DELETE ')||sql.startsWith('INSERT INTO notifications')||sql.startsWith('INSERT INTO notification_recipients')){writes.push({sql,args});return [{affectedRows:1}]}
   throw Error(`Unexpected SQL: ${sql}`);
- }};return {pool:{getConnection:async()=>conn},row,writes,get rollbacks(){return rollbacks}};
+ }};return {pool:{getConnection:async()=>conn,execute:async()=>[[]]},row,writes,get rollbacks(){return rollbacks}};
 }
 test('review requires another author and a current revision and validates media before publication',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'article-review-'));
@@ -31,7 +34,12 @@ test('review requires another author and a current revision and validates media 
   const selfSubmitted=setup(media,{submittedByReviewer:true});await assert.rejects(createArticleReviewService(selfSubmitted.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');
   const revoked=setup(media,{forbidden:true});await assert.rejects(createArticleReviewService(revoked.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='FORBIDDEN');assert.equal(revoked.writes.length,0);
   const missing=setup([media[0]]);await assert.rejects(createArticleReviewService(missing.pool,dir).decide(actor,ids.article,ids.revision,'approve',''),error=>error.code==='MEDIA_UNAVAILABLE');assert.equal(missing.writes.length,0);
-  const reject=setup(media);await createArticleReviewService(reject.pool,dir).decide(actor,ids.article,ids.revision,'reject',' Needs work ');assert.match(reject.writes[0].sql,/changes_requested/);assert.equal(reject.writes[0].args[0],'Needs work');
+  const reject=setup(media);assert.deepEqual(await createArticleReviewService(reject.pool,dir).decide(actor,ids.article,ids.revision,'reject',' Needs work '),{status:'deleted',cleanupComplete:true});assert.ok(reject.writes.some(x=>x.sql==='DELETE FROM articles WHERE id=?'));assert.ok(reject.writes.some(x=>x.sql.startsWith('INSERT INTO notifications')&&x.args.some(v=>typeof v==='string'&&v.includes('Needs work'))));
+  const published=setup(media,{published:true});await createArticleReviewService(published.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason');assert.ok(published.writes.some(x=>x.sql==='DELETE FROM article_revisions WHERE id=? AND article_id=?'));assert.ok(!published.writes.some(x=>x.sql==='DELETE FROM articles WHERE id=?'));
+  const removable=await storage.save(image);const deleteMedia=setup(media,{published:true,removedMedia:[{id:ids.image,storageKey:removable.key}]});assert.equal((await createArticleReviewService(deleteMedia.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason')).cleanupComplete,true);assert.equal(await storage.read(removable.key),null);
+  const retained=await storage.save(image);const failedCommit=setup(media,{published:true,commitFails:true,removedMedia:[{id:ids.image,storageKey:retained.key}]});await assert.rejects(createArticleReviewService(failedCommit.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason'),error=>error.code==='OUTCOME_UNCERTAIN');assert.ok(await storage.read(retained.key));
+  const cleanupFile=await storage.save(image);const cleanupFailure=setup(media,{published:true,removedMedia:[{id:ids.image,storageKey:cleanupFile.key}]});cleanupFailure.pool.execute=async()=>{throw Error('database down')};assert.equal((await createArticleReviewService(cleanupFailure.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason')).cleanupComplete,false);assert.ok(await storage.read(cleanupFile.key));
+  const inbound=setup(media,{inbound:true});await assert.rejects(createArticleReviewService(inbound.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason'),error=>error.code==='CONFLICT');assert.equal(inbound.rollbacks,1);
   const uncertain=setup(media,{commitFails:true});await assert.rejects(createArticleReviewService(uncertain.pool,dir).decide(actor,ids.article,ids.revision,'reject','Reason'),error=>error.code==='OUTCOME_UNCERTAIN');
  }finally{await rm(dir,{recursive:true,force:true})}
 });
