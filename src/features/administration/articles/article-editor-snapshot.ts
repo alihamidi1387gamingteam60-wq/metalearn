@@ -1,5 +1,6 @@
 import type {JSONContent} from '@tiptap/core';
 import type {Editor} from '@tiptap/react';
+export function hasArticleContent(value:JSONContent):boolean {return !!(value.type==='image'||(value.text&&value.text.trim())||value.content?.some(hasArticleContent))}
 export type ArticleEditorSnapshot={content:JSONContent;images:File[]};
 /** Never send blob URLs: replace referenced editor images with bounded request-local indexes. */
 export function articleEditorSnapshot(editor:Editor,files:ReadonlyMap<string,File>):ArticleEditorSnapshot {

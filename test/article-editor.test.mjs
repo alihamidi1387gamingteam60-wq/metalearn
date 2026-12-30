@@ -18,7 +18,9 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
  const {createRoot}=await import('react-dom/client');const root=createRoot(document.getElementById('root'));
  const click=async text=>{const button=[...document.querySelectorAll('button')].find(element=>element.getAttribute('aria-label')===text);assert.ok(button,text);await act(async()=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})))};
  try {
-  await act(async()=>root.render(React.createElement(mod.exports.default)));
+  const contentEvents=[];const onContentChange=value=>contentEvents.push(value);
+  await act(async()=>root.render(React.createElement(mod.exports.default,{onContentChange,onSnapshotReady:()=>{}})));
+  assert.equal(contentEvents.at(-1),false);
   const editable=document.querySelector('[contenteditable=true]');assert.ok(editable);assert.equal(editable.getAttribute('dir'),'rtl');assert.match(document.body.textContent,/تغییرات ذخیره‌نشده/);
   const frame=document.querySelector('.article-editor__frame');assert.ok(frame);assert.ok(frame.contains(editable));assert.equal(frame.querySelector('[role=toolbar]'),document.querySelector('.article-editor__toolbar'));
   const alignNames=['چپ‌چین','وسط‌چین','راست‌چین'],alignButtons=[...document.querySelectorAll('.article-editor__toolbar button')].filter(button=>alignNames.includes(button.getAttribute('aria-label')));assert.deepEqual(alignButtons.map(button=>button.getAttribute('aria-label')),alignNames);assert.equal(alignButtons[2].getAttribute('aria-pressed'),'true');assert.deepEqual(alignButtons.map(button=>button.querySelector('path').getAttribute('d')),['M4 5h16M4 10h10M4 15h16M4 20h10','M4 5h16M7 10h10M4 15h16M7 20h10','M4 5h16M10 10h10M4 15h16M10 20h10']);
@@ -28,7 +30,7 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
   for(let level=1;level<=6;level++){await act(async()=>{heading.value=String(level);heading.dispatchEvent(new Event('change',{bubbles:true}))});assert.ok(document.querySelector(`.article-editor__content h${level}`));}
   await click('پاراگراف معمولی');assert.equal(heading.value,'0');assert.ok(document.querySelector('.article-editor__content p'));
   const instance=editable.editor;assert.ok(instance);
-  await act(async()=>{instance.commands.setContent('<p>test</p>');instance.commands.setTextSelection({from:1,to:5})});
+  await act(async()=>{instance.commands.setContent('<p>test</p>');instance.commands.setTextSelection({from:1,to:5})});assert.equal(contentEvents.at(-1),true);
   await click('رنگ متن');await click('رنگ هایلایت');
   const marks=instance.getJSON().content[0].content[0].marks;assert.ok(marks.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#ef4444'));assert.ok(marks.some(mark=>mark.type==='highlight'&&mark.attrs.color==='#fef08a'));
   const serialized=instance.getJSON();const html=instance.getHTML();assert.match(html,/<mark[^>]*><span/);assert.match(html,/data-color="#fef08a"/);assert.match(html,/color: rgb\(239, 68, 68\)/);
@@ -40,7 +42,7 @@ test('Tiptap editor renders right-to-left and supports basic formatting, code an
   await click('رنگ متن #1D4ED8');assert.ok(instance.getJSON().content[0].content[0].marks.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#1d4ed8'));
   await act(async()=>{instance.commands.setContent('<p><span style="color: rgb(17, 34, 51)"><mark data-color="#fef08a">legacy</mark></span></p>')});
   const restored=instance.getJSON().content[0].content[0].marks;assert.ok(restored.some(mark=>mark.type==='textStyle'&&mark.attrs.color==='#112233'));assert.ok(restored.some(mark=>mark.type==='highlight'&&mark.attrs.color==='#fef08a'));
-  await act(async()=>instance.commands.setContent('<p></p>'));
+  await act(async()=>instance.commands.setContent('<p></p>'));assert.equal(contentEvents.at(-1),false);
 
   await click('درشت');assert.equal([...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='درشت').getAttribute('aria-pressed'),'true');
   await click('فهرست');assert.ok(document.querySelector('.article-editor__content ul'));

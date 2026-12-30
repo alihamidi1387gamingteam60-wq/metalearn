@@ -16,7 +16,7 @@ export function NotificationComposer({onSent,onBusyChange}:{onSent:()=>void;onBu
   try {
    await notificationWrite('POST','',{title:title.trim(),message:message.trim()});
    setConfirm(false);setTitle('');setMessage('');showToast({fa:'اعلان ارسال شد.',en:'Notification sent.'},'success');onSent();
-  }catch (cause) {setConfirm(false);setError(cause instanceof AuthApiError&&cause.status===403?(fa?'مجوز ارسال تأیید نشد؛ دسترسی خود را برسی کن.':'Sending permission was denied. Check your access.'):(fa?'ارسال انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش دوباره فهرست اعلان‌ها را برسی کن.':'Sending failed or the result is uncertain. Check the notification list before retrying.'))}
+  }catch (cause) {setConfirm(false);setError(cause instanceof AuthApiError&&cause.status===403?(fa?'مجوز ارسال تأیید نشد؛ دسترسی خود را بررسی کن.':'Sending permission was denied. Check your access.'):(fa?'ارسال انجام نشد یا نتیجه نامشخص است؛ پیش از تلاش دوباره فهرست اعلان‌ها را بررسی کن.':'Sending failed or the result is uncertain. Check the notification list before retrying.'))}
   finally{lock.current=false;setBusy(false);onBusyChange?.(false)}
  }
  return <form className="notification-compose" onSubmit={prepare}>

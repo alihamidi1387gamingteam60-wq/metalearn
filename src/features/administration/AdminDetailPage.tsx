@@ -22,7 +22,7 @@ const permissionDescriptions: Record<string, {fa:string; en:string}> = {
   'comments:podcasts:moderate': {fa:'مشاهده صف و دیدگاه‌های منتشرشده پادکست و بررسی، ویرایش یا حذف آن‌ها؛ تأیید دیدگاه خود مجاز نیست و حذف، همه پاسخ‌های زیر آن را حذف می‌کند.', en:'View and moderate pending and published podcast comments; self-approval is prohibited and deletion includes all replies.'},
   'podcasts:update': {fa:'مشاهده پادکست‌ها، ارسال پادکست و مدیریت دیدگاه‌های پادکست‌های خود؛ تأیید دیدگاه خود مجاز نیست.', en:'View and submit podcasts and manage comments on your own podcasts; self-approval is prohibited.'},
   'podcasts:approve': {fa:'مشاهده و تأیید یا رد آثار ارسالی دیگران؛ رد باعث حذف نسخهٔ ارسالی می‌شود. بررسی اثر خود مجاز نیست.', en:'View, approve or reject others’ submissions; rejection removes the submitted revision. Self-review is forbidden.'},
-  'podcasts:edit-others': {fa:'ارسال ویرایش پادکست‌های دیگران برای برسی؛ انتشار مستقیم مجاز نیست.', en:'Submit edits to other authors’ podcasts for review; direct publication is not allowed.'},
+  'podcasts:edit-others': {fa:'ارسال ویرایش پادکست‌های دیگران برای بررسی؛ انتشار مستقیم مجاز نیست.', en:'Submit edits to other authors’ podcasts for review; direct publication is not allowed.'},
   'podcasts:delete': {fa:'حذف آثار منتشرشده دیگران؛ حذف اثر خود مجاز نیست.', en:'Delete others’ published podcasts, not your own.'}
 };
 const permissionGroups = [

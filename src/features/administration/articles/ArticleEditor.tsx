@@ -6,18 +6,18 @@ import type {JSONContent} from '@tiptap/core';
 import {useLocale} from '@/hooks/use-locale';
 import {articleEditorExtensions} from './ArticleEditorExtensions';
 import {ArticleEditorToolbar} from './ArticleEditorToolbar';
-import {articleEditorSnapshot,type ArticleEditorSnapshot} from './article-editor-snapshot';
+import {articleEditorSnapshot,hasArticleContent,type ArticleEditorSnapshot} from './article-editor-snapshot';
 import './article-editor.css';
 
 const MAX_IMAGE_BYTES=10*1024*1024,MAX_TOTAL_BYTES=40*1024*1024,MAX_IMAGES=20;
 /** Editor images remain local until explicitly saved or submitted. */
-export default function ArticleEditor({onSnapshotReady,initialContent,initialFiles}:{onSnapshotReady?:(read:(()=>ArticleEditorSnapshot)|null)=>void;initialContent?:JSONContent;initialFiles?:ReadonlyMap<string,File>}={}) {
+export default function ArticleEditor({onSnapshotReady,onContentChange,onEdit,initialContent,initialFiles}:{onEdit?:()=>void;onContentChange?:(hasContent:boolean)=>void;onSnapshotReady?:(read:(()=>ArticleEditorSnapshot)|null)=>void;initialContent?:JSONContent;initialFiles?:ReadonlyMap<string,File>}={}) {
  const {language}=useLocale(),fa=language==='fa';
  const input=useRef<HTMLInputElement>(null),urls=useRef<string[]>([]),totalBytes=useRef(Array.from(initialFiles?.values()??[]).reduce((sum,file)=>sum+file.size,0)),files=useRef(new Map<string,File>(initialFiles));
  const [imageError,setImageError]=useState('');
  useEffect(()=>{const imageUrls=urls.current;return()=>{for(const url of imageUrls)URL.revokeObjectURL(url);imageUrls.length=0}},[]);
- const editor=useEditor({extensions:articleEditorExtensions,immediatelyRender:false,shouldRerenderOnTransaction:false,editorProps:{attributes:{dir:'rtl',class:'article-editor__content','aria-label':fa?'متن مقاله':'Article body',role:'textbox','aria-multiline':'true'}},content:initialContent??{type:'doc',content:[{type:'heading',attrs:{level:1}}]}});
- useEffect(()=>{if(!editor||!onSnapshotReady)return;onSnapshotReady(()=>articleEditorSnapshot(editor,files.current));return()=>onSnapshotReady(null)},[editor,onSnapshotReady]);
+ const editor=useEditor({onUpdate:({editor})=>{onContentChange?.(hasArticleContent(editor.getJSON()));onEdit?.()},extensions:articleEditorExtensions,immediatelyRender:false,shouldRerenderOnTransaction:false,editorProps:{attributes:{dir:'rtl',class:'article-editor__content','aria-label':fa?'متن مقاله':'Article body',role:'textbox','aria-multiline':'true'}},content:initialContent??{type:'doc',content:[{type:'heading',attrs:{level:1}}]}});
+ useEffect(()=>{if(!editor||!onSnapshotReady)return;onSnapshotReady(()=>articleEditorSnapshot(editor,files.current));onContentChange?.(hasArticleContent(editor.getJSON()));return()=>onSnapshotReady(null)},[editor,onSnapshotReady,onContentChange]);
  function selectImage(event:ChangeEvent<HTMLInputElement>) {
   const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(!file||!editor)return;
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setImageError(fa?'فقط تصویر JPG، PNG یا WebP انتخاب کن.':'Choose a JPG, PNG or WebP image.');return}

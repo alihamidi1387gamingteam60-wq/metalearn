@@ -1,0 +1,12 @@
+'use client';
+import {useEffect,useRef} from 'react';
+
+export function ArticleLeaveDialog({fa,busy,onStay,onDiscard,onSave}:{fa:boolean;busy:boolean;onStay:()=>void;onDiscard:()=>void;onSave:()=>void}) {
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const el=ref.current;if(!el)return;el.showModal();return()=>{if(el.open)el.close()}},[]);
+ return <dialog ref={ref} className="users-confirm administration-confirm" aria-labelledby="article-leave-title" onCancel={event=>{event.preventDefault();if(!busy)onStay()}}>
+  <h3 id="article-leave-title">{fa?'خروج از مقاله؟':'Leave this article?'}</h3>
+  <p>{fa?'تغییرات ذخیره‌نشده با خروج از بین می‌روند. می‌خواهی ابتدا پیش‌نویس را ذخیره کنی؟':'Unsaved changes will be lost. Save a draft before leaving?'}</p>
+  <div><button type="button" disabled={busy} onClick={onStay}>{fa?'ماندن':'Stay'}</button><button type="button" disabled={busy} onClick={onDiscard}>{fa?'خروج بدون ذخیره':'Discard and leave'}</button><button type="button" disabled={busy} onClick={onSave}>{busy?(fa?'در حال ذخیره…':'Saving…'):(fa?'ذخیرهٔ پیش‌نویس و خروج':'Save draft and leave')}</button></div>
+ </dialog>;
+}
