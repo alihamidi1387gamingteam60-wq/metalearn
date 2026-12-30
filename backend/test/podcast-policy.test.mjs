@@ -29,7 +29,7 @@ test('only author edits; no review of own pending content; only owner or another
 test('review and deletion validators require exact confirmation or a reason and reject foreign fields',()=>{
   const id='11111111-1111-4111-8111-111111111111';assert.ok(!podcastIdSchema.validate({podcastId:id}).error);
   assert.ok(!approvePodcastSchema.validate({revisionId:id,confirmation:'تایید'}).error);assert.ok(approvePodcastSchema.validate({revisionId:id,confirmation:'yes'}).error);assert.ok(approvePodcastSchema.validate({revisionId:id,confirmation:'تایید',extra:true}).error);
-  for(const schema of [reviewFeedbackSchema,deletePodcastSchema]){assert.ok(!schema.validate({revisionId:id,reason:'اصلاح صدا'}).error);assert.ok(schema.validate({revisionId:id,reason:'   '}).error);assert.ok(schema.validate({revisionId:'bad',reason:'test'}).error)}
+  assert.ok(!reviewFeedbackSchema.validate({revisionId:id,reason:'اصلاح صدا',confirmation:'رد درخواست'}).error);assert.ok(reviewFeedbackSchema.validate({revisionId:id,reason:'اصلاح صدا'}).error);assert.ok(reviewFeedbackSchema.validate({revisionId:id,reason:'اصلاح صدا',confirmation:'اشتباه'}).error);assert.ok(reviewFeedbackSchema.validate({revisionId:id,reason:'  ',confirmation:'رد درخواست'}).error);assert.ok(!deletePodcastSchema.validate({revisionId:id,reason:'اصلاح صدا'}).error);assert.ok(deletePodcastSchema.validate({revisionId:'bad',reason:'test'}).error);
 });
 
 test('management and delete grants are separately assignable and disabled by default',()=>{

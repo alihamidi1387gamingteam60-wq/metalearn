@@ -26,10 +26,10 @@ test('rejection requires authentication, CSRF and a nonempty bounded reason',asy
  const calls=[];const auth=createAuthorization(async token=>token==='author'||token==='admin'?{user:{id:token},sessionId:'session',roles:['admin'],expiresAt:new Date(Date.now()+30000)}:null,false);
  const service={async reject(...args){calls.push(['reject',...args]);return {cleanupComplete:true}}};
  const server=createApp(['http://localhost:3000'],{authorization:auth,podcastOwner:service}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
- try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin`,path=`${root}/podcasts/review/${id}/reject`,body=JSON.stringify({revisionId:id,reason:'  دلیل  '});
+ try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin`,path=`${root}/podcasts/review/${id}/reject`,body=JSON.stringify({revisionId:id,reason:'  دلیل  ',confirmation:'رد درخواست'});
  assert.equal((await fetch(path,{method:'PUT',headers:{Cookie:'metalearn-access=admin','Content-Type':'application/json'},body})).status,403);
  const csrf=await fetch(`${root}/csrf`),token=(await csrf.json()).data.csrfToken,cookie=csrf.headers.get('set-cookie').split(';')[0],headers={Cookie:`metalearn-access=admin; ${cookie}`,Origin:'http://localhost:3000','X-CSRF-Token':token,'Content-Type':'application/json'};
- assert.equal((await fetch(path,{method:'PUT',headers,body:JSON.stringify({revisionId:id,reason:'   '})})).status,400);assert.equal((await fetch(path,{method:'PUT',headers,body})).status,200);assert.equal(calls[0][1].userId,'admin');assert.equal(calls[0][4],'دلیل');
+ assert.equal((await fetch(path,{method:'PUT',headers,body:JSON.stringify({revisionId:id,reason:'   ',confirmation:'رد درخواست'})})).status,400);assert.equal((await fetch(path,{method:'PUT',headers,body:JSON.stringify({revisionId:id,reason:'دلیل'})})).status,400);assert.equal((await fetch(path,{method:'PUT',headers,body:JSON.stringify({revisionId:id,reason:'دلیل',confirmation:'اشتباه'})})).status,400);assert.equal((await fetch(path,{method:'PUT',headers,body})).status,200);assert.equal(calls[0][1].userId,'admin');assert.equal(calls[0][4],'دلیل');
  assert.equal((await fetch(`${root}/podcasts/my-notifications`,{headers:{Cookie:'metalearn-access=author'}})).status,404);
  }finally{await new Promise(r=>server.close(r))}
 });

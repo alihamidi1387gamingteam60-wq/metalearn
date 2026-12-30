@@ -38,9 +38,9 @@ export function PodcastDetailPage({id}:{id:string}) {
     catch(error){setConfirmApprove(false);setApproveError(error instanceof Error&&'status' in error&&error.status===422?(fa?'فایل صوتی یا کاور این نسخه موجود یا قابل خواندن نیست، یا اندازهٔ صوت با اطلاعات ثبت‌شده تطابق ندارد؛ پادکست منتشر نشد. محل ذخیره‌سازی را بررسی کن.':'The audio or cover is missing or unreadable, or the audio size does not match; the podcast was not published. Check media storage.'):(fa?'تأیید انجام نشد یا نتیجه نامشخص است. پیش از تلاش دوباره وضعیت پادکست را در فهرست بررسی کن.':'Approval failed or the result is uncertain. Check the podcast list before retrying.'))}
     finally{submitLock.current=false;setApproving(false)}
   }
-  async function reject(reason:string){
+  async function reject(reason:string,confirmation:string){
     if(!item?.reviewRevisionId||submitLock.current)return;submitLock.current=true;setApproving(true);setApproveError('');
-    try{const result=await adminPut<{data:{cleanupComplete:boolean}}>(`podcasts/review/${encodeURIComponent(id)}/reject`,{revisionId:item.reviewRevisionId,reason});setConfirmReject(false);if(result.data.cleanupComplete){showToast({fa:'پادکست رد و پیام برای نویسنده ثبت شد.',en:'Podcast rejected and author notified.'},'success');guardedPush(router,'/admin/podcasts/queue');router.refresh()}else {setItem(current=>current?{...current,reviewRevisionId:null}:current);setApproveError(fa?'رد و اعلان ثبت شد، اما پاک‌سازی بعضی فایل‌ها کامل نشد؛ journal حذف را بررسی کن.':'Rejection and notification were saved, but some files were not removed; inspect the deletion journal.')}}
+    try{const result=await adminPut<{data:{cleanupComplete:boolean}}>(`podcasts/review/${encodeURIComponent(id)}/reject`,{revisionId:item.reviewRevisionId,reason,confirmation});setConfirmReject(false);if(result.data.cleanupComplete){showToast({fa:'پادکست رد و پیام برای نویسنده ثبت شد.',en:'Podcast rejected and author notified.'},'success');guardedPush(router,'/admin/podcasts/queue');router.refresh()}else {setItem(current=>current?{...current,reviewRevisionId:null}:current);setApproveError(fa?'رد و اعلان ثبت شد، اما پاک‌سازی بعضی فایل‌ها کامل نشد؛ journal حذف را بررسی کن.':'Rejection and notification were saved, but some files were not removed; inspect the deletion journal.')}}
     catch{setConfirmReject(false);setApproveError(fa?'رد انجام نشد یا نتیجه نامشخص است. پیش از تلاش دوباره صف و فایل‌ها را بررسی کن.':'Rejection failed or its outcome is uncertain. Check the queue and files before retrying.')}
     finally{submitLock.current=false;setApproving(false)}
   }
@@ -85,7 +85,7 @@ export function PodcastDetailPage({id}:{id:string}) {
         {item.feedback&&<section className="podcast-detail__section"><h2>{fa?'پیام بررسی':'Review feedback'}</h2><p dir="auto">{item.feedback}</p></section>}
       </div>
     </>}
-    {confirmReject&&<PodcastRejectDialog busy={approving} onCancel={()=>setConfirmReject(false)} onConfirm={reason=>void reject(reason)} />}
+    {confirmReject&&<PodcastRejectDialog busy={approving} onCancel={()=>setConfirmReject(false)} onConfirm={(reason,confirmation)=>void reject(reason,confirmation)} />}
     {confirmApprove&&<PodcastApproveDialog busy={approving} onCancel={()=>setConfirmApprove(false)} onConfirm={()=>void approve()} />}
   </section>;
 }

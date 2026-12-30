@@ -9,6 +9,7 @@ export const approvePodcastSchema = Joi.object({
   revisionId: Joi.string().guid({version:['uuidv4','uuidv5']}).required()
 }).unknown(false);
 export const reviewFeedbackSchema = Joi.object({
+  confirmation: Joi.string().valid('رد درخواست').required(),
   reason: Joi.string().trim().min(1).max(1000).required(),
   revisionId: Joi.string().guid({version:['uuidv4','uuidv5']}).required()
 }).unknown(false);
