@@ -54,6 +54,21 @@ test('published list enforces list scopes, excludes draft fields and uses escape
 });
 
 
+test('published edit state links to a pending revision only when the actor may view it',async()=>{
+ let owner=false,reviewGrant=false;const rows=[
+  {id:'mine',authorId:actor.userId,workingSubmitter:actor.userId,workingStatus:'pending',workingRevisionId:'work'},
+  {id:'other',authorId:'other',workingSubmitter:'other',workingStatus:'pending',workingRevisionId:'work'},
+  {id:'own-edited-by-other',authorId:actor.userId,workingSubmitter:'other',workingStatus:'pending',workingRevisionId:'work'},
+  {id:'draft',authorId:'other',workingSubmitter:'other',workingStatus:'draft',workingRevisionId:'work'},
+  {id:'own-draft',authorId:actor.userId,workingSubmitter:actor.userId,workingStatus:'draft',workingRevisionId:'work'},
+  {id:'clear',authorId:actor.userId,workingSubmitter:null,workingStatus:null,workingRevisionId:null}].map(item=>({...item,title:item.id,authorName:'Author',revisionId:'pub',sortPublished:'2026-12-20 09:20:00.000000'}));
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:owner?actor.userId:'other'}]];if(sql.includes('FROM users u JOIN auth_sessions')){assert.match(sql,/review_grant.permission='articles:approve'/);return [[{id:actor.userId,canReview:Number(reviewGrant)}]]}throw Error(sql)},async query(sql){return [sql.includes('COUNT(*)')?[{total:rows.length}]:rows]}};
+ const service=createArticleLookupService({async getConnection(){return conn}});
+ let items=(await service.list(actor,'all','',null)).items;assert.deepEqual(items.map(x=>x.pendingSource),['my-queue',null,null,null,null,null]);assert.deepEqual(items.map(x=>x.editLocked),[true,true,true,true,false,false]);
+ reviewGrant=true;items=(await service.list(actor,'all','',null)).items;assert.deepEqual(items.map(x=>x.pendingSource),['my-queue','queue',null,null,null,null]);
+ owner=true;items=(await service.list(actor,'all','',null)).items;assert.deepEqual(items.map(x=>x.pendingSource),['queue','queue','queue',null,null,null]);
+});
+
 test('review queue requires approve grant and excludes own author and submitter',async()=>{
  const calls=[];let grant=false;
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];return [grant?[{id:actor.userId}]:[]]},async query(sql,params=[]){calls.push({sql,params});if(sql.includes('COUNT(*)'))return [[{total:1}]];return [[{id:'a',title:'Pending',authorId:'other',authorName:'Author',isEdit:1,sortCreated:'2026-12-20 09:20:00.000000',contentJson:'PRIVATE'}]]}};

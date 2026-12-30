@@ -14,14 +14,14 @@ const ownPending="a.working_status='pending' AND (a.submitted_by=? OR (a.submitt
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
-  async function authorized<T>(actor:Actor,read:(conn:PoolConnection,isOwner:boolean)=>Promise<T>,scope:'create'|'edit'|'mine'|'all'|'queue'|'stats'='create'):Promise<T> {
+  async function authorized<T>(actor:Actor,read:(conn:PoolConnection,isOwner:boolean,canReview:boolean)=>Promise<T>,scope:'create'|'edit'|'mine'|'all'|'queue'|'stats'='create'):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
       try {
         const [ownerLock]=await conn.execute<RowDataPacket[]>('SELECT user_id FROM platform_owner WHERE singleton=1 FOR UPDATE');
         if(ownerLock.length!==1)throw new ArticleLookupForbidden();
-        const [allowed]=await conn.execute<RowDataPacket[]>(`SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id
+        const [allowed]=await conn.execute<RowDataPacket[]>(`SELECT u.id, EXISTS(SELECT 1 FROM admin_permission_grants review_grant WHERE review_grant.user_id=u.id AND review_grant.permission='articles:approve') AS canReview FROM users u JOIN auth_sessions s ON s.user_id=u.id
           WHERE u.id=? AND s.id=? AND u.account_status='active' AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
           AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
             OR (EXISTS(SELECT 1 FROM user_role_assignments r WHERE r.user_id=u.id AND r.role_id='admin')
@@ -29,7 +29,7 @@ export function createArticleLookupService(pool:Pool) {
               AND (? IN ('mine','edit') OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('create','all','stats') AND g.permission='articles:update') OR (? IN ('all','stats') AND g.permission IN ('articles:edit-others','articles:delete')) OR (? IN ('queue','stats') AND g.permission='articles:approve')))) )) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
         const isOwner=String(ownerLock[0].user_id).toLowerCase()===actor.userId.toLowerCase();
-        const value=await read(conn,isOwner);await conn.commit();return value;
+        const value=await read(conn,isOwner,isOwner||Number(allowed[0].canReview)===1);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}
     }finally{conn.release()}
   }
@@ -41,7 +41,7 @@ export function createArticleLookupService(pool:Pool) {
       if(view!=='mine'&&view!=='all')throw new TypeError('Invalid view');
       const cursor=after?parseDatetimeKeysetCursor(after):null;
       if(after&&!cursor)throw new TypeError('Invalid cursor');
-      return authorized(actor,async conn=>{
+      return authorized(actor,async (conn,isOwner,canReview)=>{
         const values:(string|number)[]=[];
         if(view==='mine')values.push(actor.userId);
         const escaped=query.replace(/[!%_]/g,value=>`!${value}`);
@@ -59,7 +59,13 @@ export function createArticleLookupService(pool:Pool) {
           ORDER BY a.published_at DESC,a.id DESC LIMIT ?`,values);
         const [counts]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM articles WHERE published_revision_id IS NOT NULL AND published_at IS NOT NULL');
         const page=rows.slice(0,7);
-        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId,revisionId:String(row.revisionId),workingRevisionId:row.workingRevisionId??null,workingStatus:row.workingStatus??null,editLocked:!!row.workingRevisionId&&(row.workingStatus==='pending'||(row.workingSubmitter?String(row.workingSubmitter).toLowerCase()!==actor.userId.toLowerCase():String(row.authorId).toLowerCase()!==actor.userId.toLowerCase()))})),
+        return {items:page.map(row=>{
+          const own=String(row.authorId).toLowerCase()===actor.userId.toLowerCase();
+          const submitted=row.workingSubmitter?String(row.workingSubmitter).toLowerCase()===actor.userId.toLowerCase():own;
+          const locked=!!row.workingRevisionId&&(row.workingStatus==='pending'||!submitted);
+          const pendingSource=row.workingStatus==='pending'?(isOwner?'queue':submitted?'my-queue':canReview&&!own?'queue':null):null;
+          return {id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:own,revisionId:String(row.revisionId),workingRevisionId:row.workingRevisionId??null,workingStatus:row.workingStatus??null,editLocked:locked,pendingSource};
+        }),
           nextCursor:rows.length>7?`${page[page.length-1].sortPublished}~${page[page.length-1].id}`:null,totalPublished:Number(counts[0].total)};
       },view);
     },

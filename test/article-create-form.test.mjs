@@ -23,6 +23,7 @@ test('article creation validates fields and sends an explicitly confirmed submis
  const file=async entry=>act(async()=>{const el=document.querySelector('input[type=file]');Object.defineProperty(el,'files',{configurable:true,value:[entry]});el.dispatchEvent(new Event('change',{bubbles:true}))});
  try {
   await act(async()=>root.render(React.createElement(mod.exports.ArticleCreateForm)));
+  const slugInput=document.querySelector('input[placeholder="my-article-title"]');await input(slugInput,'hHHH');assert.match(document.body.textContent,/حروف بزرگ انگلیسی/);assert.equal(slugInput.getAttribute('aria-invalid'),'true');await input(slugInput,'-invalid');assert.match(document.body.textContent,/فقط حروف کوچک/);await input(slugInput,'');
   assert.equal(document.querySelector('.article-create .podcast-notice'),null);assert.ok(document.querySelector('#article-slug-status'));
   await click([...document.querySelectorAll('button')].find(e=>e.textContent==='ذخیرهٔ پیش‌نویس'));assert.equal(uploads[0].draft,true);assert.equal(uploads[0].title,'');assert.equal(toasts.at(-1)[0].fa,'پیش‌نویس ذخیره شد.');
   assert.equal(document.querySelector('input[type=file]').accept,'image/jpeg,image/png,image/webp');
