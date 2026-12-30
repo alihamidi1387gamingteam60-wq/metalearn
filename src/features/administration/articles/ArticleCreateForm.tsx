@@ -24,6 +24,11 @@ const normalizeExistingTags=(tags:string[])=>{const seen=new Set<string>();retur
 
 export type ArticleInitialDraft={id:string;revisionId:string;status:string;feedback:string|null;title:string;description:string;slug:string;tags:string[];content:JSONContent;cover:File|null;coverUrl:string|null;files:ReadonlyMap<string,File>;related:RelatedArticle[]};
 export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;initialDraft?:ArticleInitialDraft}) {
+  const [generation,setGeneration]=useState(0);
+  return <ArticleCreateFormFields key={generation} owner={owner} initialDraft={generation===0?initialDraft:undefined} onSubmitted={()=>setGeneration(value=>value+1)} />;
+}
+
+function ArticleCreateFormFields({owner,initialDraft,onSubmitted}:{owner:boolean;initialDraft?:ArticleInitialDraft;onSubmitted:()=>void}) {
   const {language}=useLocale(),fa=language==='fa';
   const [cover,setCover]=useState<File|null>(initialDraft?.cover??null),[coverError,setCoverError]=useState(''),[preview,setPreview]=useState<string|null>(initialDraft?.coverUrl??null);
   const [title,setTitle]=useState(initialDraft?.title??''),[description,setDescription]=useState(initialDraft?.description??''),[slug,setSlug]=useState(initialDraft?.slug??'');
@@ -72,7 +77,7 @@ export function ArticleCreateForm({owner=false,initialDraft}:{owner?:boolean;ini
    if(!canSubmit||!cover||submitLock.current)return;let value:ArticleEditorSnapshot;
    try{const read=snapshot.current;if(!read)throw Error('EDITOR');value=read();if(!hasArticleContent(value.content))throw Error('EMPTY')}catch{setConfirm(false);reportError(fa?'متن یا تصاویر مقاله آماده نیستند.':'The article content is not ready.');return}
    submitLock.current=true;setConfirm(false);setBusy(true);
-   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی',content:value.content,cover,images:value.images,...(draftRef?{draftId:draftRef.id,revisionId:draftRef.revisionId}:{})});if(result.status==='draft')throw Error('INVALID_RESULT');setSubmission(result.status);showToast(result.status==='published'?{fa:'مقاله منتشر شد.',en:'Article published.'}:{fa:'مقاله برای بررسی ارسال شد.',en:'Article submitted for review.'},'success')}
+   try{const result=await submitArticle({title:title.trim(),description:description.trim(),slug,tags,related:related.map(item=>item.id),confirmation:owner?'تایید نهایی':'ارسال برای بررسی',content:value.content,cover,images:value.images,...(draftRef?{draftId:draftRef.id,revisionId:draftRef.revisionId}:{})});if(result.status==='draft')throw Error('INVALID_RESULT');setSubmission(result.status);showToast(result.status==='published'?{fa:'مقاله منتشر شد.',en:'Article published.'}:{fa:'مقاله برای بررسی ارسال شد.',en:'Article submitted for review.'},'success');onSubmitted()}
    catch(error){const code=error instanceof ArticleSubmitError?error.code:'OUTCOME_UNCERTAIN';if(code==='OUTCOME_UNCERTAIN')setSubmission('uncertain');reportError(code==='SLUG_TAKEN'?(fa?'این اسلاگ هم‌زمان استفاده شده؛ اسلاگ دیگری انتخاب کن.':'This slug was taken; choose another one.'):code==='RELATED_UNAVAILABLE'?(fa?'یکی از مقاله‌های مرتبط دیگر منتشرشده نیست.':'A related article is no longer published.'):code==='OUTCOME_UNCERTAIN'?(fa?'نتیجه ثبت نامشخص است؛ پیش از تلاش دوباره فهرست مقاله‌ها و صف خودت را بررسی کن.':'The result is uncertain; check your lists before retrying.'):code==='FORBIDDEN'?(fa?'نشست یا مجوز ثبت معتبر نیست.':'Your session or permission is invalid.'):(fa?'ثبت مقاله انجام نشد؛ اطلاعات و اتصال را بررسی کن.':'The article was not submitted; check your input and connection.'))}
    finally{submitLock.current=false;setBusy(false)}
   }
