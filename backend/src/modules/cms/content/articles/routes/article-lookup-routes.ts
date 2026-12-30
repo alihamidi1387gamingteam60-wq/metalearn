@@ -48,9 +48,9 @@ export function createArticleLookupRoutes(auth:Authorization,service:ArticleLook
     catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
   router.get('/related',auth.requireAuthenticated(),async(req,res,next)=>{
-    const query=req.query.q,after=req.query.after;
-    if(Object.keys(req.query).some(key=>!['q','after'].includes(key))||(query!==undefined&&(typeof query!=='string'||query.length>100||/[\u0000-\u001f\u007f]/u.test(query)))||(after!==undefined&&(typeof after!=='string'||!uuid.test(after))))return res.status(400).json({error:{code:'INVALID'}});
-    const p=principalFrom(res);try{return res.json({data:await service.related({userId:p.user.id,sessionId:p.sessionId},typeof query==='string'?query.trim():'',typeof after==='string'?after:null)})}
+    const query=req.query.q,after=req.query.after,exclude=req.query.exclude;
+    if(Object.keys(req.query).some(key=>!['q','after','exclude'].includes(key))||(query!==undefined&&(typeof query!=='string'||query.length>100||/[\u0000-\u001f\u007f]/u.test(query)))||(after!==undefined&&(typeof after!=='string'||!uuid.test(after)))||(exclude!==undefined&&(typeof exclude!=='string'||!uuid.test(exclude))))return res.status(400).json({error:{code:'INVALID'}});
+    const p=principalFrom(res);try{return res.json({data:await service.related({userId:p.user.id,sessionId:p.sessionId},typeof query==='string'?query.trim():'',typeof after==='string'?after:null,typeof exclude==='string'?exclude:null)})}
     catch(error){if(error instanceof ArticleLookupForbidden)return res.sendStatus(403);return next(error)}
   });
   return router;

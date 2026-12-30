@@ -152,7 +152,7 @@ export function createArticleLookupService(pool:Pool) {
         return {available:rows.length===0};
       });
     },
-    related(actor:Actor,query:string,after:string|null) {
+    related(actor:Actor,query:string,after:string|null,excludeId:string|null=null) {
       return authorized(actor,async conn=>{
         const safeQuery=query.replace(/[!%_]/g,value=>`!${value}`);
         const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.id,r.title,u.display_name AS authorName
@@ -160,8 +160,8 @@ export function createArticleLookupService(pool:Pool) {
           JOIN users u ON u.id=a.author_id
           WHERE a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
           AND (?='' OR r.title LIKE CONCAT('%',?,'%') ESCAPE '!' OR r.description LIKE CONCAT('%',?,'%') ESCAPE '!')
-          AND (? IS NULL OR a.id > ?) ORDER BY a.id ASC LIMIT 21`,[query,safeQuery,safeQuery,after,after]);
-        const more=rows.length>20,items=rows.slice(0,20).map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??'')}));
+          AND (? IS NULL OR a.id<>?) AND (? IS NULL OR a.id > ?) ORDER BY a.id ASC LIMIT 8`,[query,safeQuery,safeQuery,excludeId,excludeId,after,after]);
+        const more=rows.length>7,items=rows.slice(0,7).map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??'')}));
         return {items,nextCursor:more?items[items.length-1].id:null};
       });
     }
