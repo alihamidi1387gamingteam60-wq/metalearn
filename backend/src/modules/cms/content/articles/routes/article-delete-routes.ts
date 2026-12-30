@@ -13,8 +13,5 @@ export function createArticleDeleteRoutes(auth:Authorization,service:ArticleDele
   if(Object.keys(value).some(k=>!['revisionId','workingRevisionId','title'].includes(k))||typeof value.revisionId!=='string'||!uuid.test(value.revisionId)||!(value.workingRevisionId===null||(typeof value.workingRevisionId==='string'&&uuid.test(value.workingRevisionId)))||typeof value.title!=='string'||value.title.length<1||value.title.length>2000)return res.sendStatus(400);
   const p=principalFrom(res);try{return res.json({data:await service.remove({userId:p.user.id,sessionId:p.sessionId},id,value.revisionId,value.workingRevisionId as string|null,value.title)})}catch(error){return fail(error,res,next)}
  });
- router.get('/deletion-jobs/:id',auth.requireAuthenticated(),async(req,res,next)=>{
-  const id=req.params.id;if(typeof id!=='string'||!uuid.test(id)||Object.keys(req.query).length)return res.sendStatus(400);res.set('Cache-Control','private, no-store');const p=principalFrom(res);
-  try{return res.json({data:await service.status({userId:p.user.id,sessionId:p.sessionId},id)})}catch(error){return fail(error,res,next)}
- });return router;
+ return router;
 }

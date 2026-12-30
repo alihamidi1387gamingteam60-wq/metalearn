@@ -4,7 +4,6 @@ import {useLocale} from '@/hooks/use-locale';
 import {CursorPagination} from '@/components/ui/pagination/CursorPagination';
 import {AuthApiError} from '@/features/auth/auth-api';
 import {adminGet,adminDeleteResult} from '../admin-api';
-import {trackArticleCleanup} from './article-cleanup-tracking';
 import {showToast} from '@/components/ui/toast/toast';
 import {ArticleDeleteDialog} from './ArticleDeleteDialog';
 import {AdminContentSearch} from '../AdminContentSearch';
@@ -33,11 +32,11 @@ export function PublishedArticlesList({section,canDelete=false,onDeleted}:{secti
   const item=deleteItem;if(!item||!item.revisionId||!uuid.test(item.revisionId)||deleteLock.current)return;
   deleteLock.current=true;setDeleteBusy(true);setDeleteError('');
   try{
-   const response=await adminDeleteResult<{jobId:string;cleanupComplete:boolean}>(`articles/published/${encodeURIComponent(item.id)}`,{revisionId:item.revisionId,workingRevisionId:item.workingRevisionId??null,title:item.title});
-   if(!response?.data||typeof response.data.cleanupComplete!=='boolean'||typeof response.data.jobId!=='string'||!uuid.test(response.data.jobId))throw new Error('Invalid deletion response');
+   const response=await adminDeleteResult<{cleanupComplete:boolean}>(`articles/published/${encodeURIComponent(item.id)}`,{revisionId:item.revisionId,workingRevisionId:item.workingRevisionId??null,title:item.title});
+   if(!response?.data||typeof response.data.cleanupComplete!=='boolean')throw new Error('Invalid deletion response');
    setDeleteItem(null);setRetry(n=>n+1);onDeleted?.();
    if(response.data.cleanupComplete)showToast({fa:'مقاله و تصاویر آن حذف شدند.',en:'The article and its images were deleted.'},'success');
-   else {trackArticleCleanup(response.data.jobId);showToast({fa:'مقاله حذف شد؛ پاک‌سازی تصاویر ادامه دارد.',en:'The article was deleted; image cleanup is continuing.'},'success')}
+   else showToast({fa:'مقاله حذف شد، اما حذف کامل تصاویر تأیید نشد؛ لطفاً به مدیر فنی اطلاع بده.',en:'The article was deleted, but complete image cleanup could not be confirmed; please contact an administrator.'},'error')
   }catch(cause){
    setDeleteItem(null);
    if(cause instanceof AuthApiError&&[400,403,404,409].includes(cause.status)){setDeleteError(cause.status===409?(fa?'مقاله یا نسخه در انتظار تغییر کرده است؛ فهرست را دوباره بارگذاری کن.':'The article or working revision changed; reload the list.'):(fa?'حذف تأیید نشد؛ مجوز و وضعیت مقاله را بررسی کن.':'Deletion was rejected; check permissions and article status.'));setRetry(n=>n+1)}

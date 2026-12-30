@@ -51,11 +51,3 @@ export async function checkArticleMigrationHash(connection: Pick<Connection, 'qu
     throw new Error('Migration blocked: recorded 0025 differs from the corrected local migration. Back up and review this database; do not edit migration history manually.');
   }
 }
-
-/** A failed 0028 can create the outbox table without recording its migration. */
-export async function checkPartialArticleDeletionMigration(connection: Pick<Connection, 'query'>, tableNames: readonly string[], migrationTimestamp: number): Promise<void> {
-  if (!tableNames.includes('article_deletion_jobs')) return;
-  if (!Number.isSafeInteger(migrationTimestamp) || migrationTimestamp <= 0 || !tableNames.includes('__drizzle_migrations')) throw new Error('Migration blocked: article deletion outbox exists without valid migration history. Back up and inspect before retrying.');
-  const [rows] = await connection.query<RowDataPacket[]>('SELECT `created_at` FROM `__drizzle_migrations`');
-  if (!rows.some(row => String(row.created_at) === String(migrationTimestamp))) throw new Error('Migration blocked: article deletion outbox exists but migration 0028 is not recorded. Back up and inspect before retrying.');
-}

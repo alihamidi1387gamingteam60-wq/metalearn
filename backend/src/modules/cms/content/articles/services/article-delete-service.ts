@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {open} from 'node:fs/promises';
-import {errorLogger} from '../../../../../observability/error-logger.js';
+import {mkdir,open,unlink} from 'node:fs/promises';
+import {join} from 'node:path';
 import type {Pool,PoolConnection,RowDataPacket} from 'mysql2/promise';
 import {createArticleImageStorage,DEFAULT_ARTICLE_IMAGE_DIR} from './article-image-storage.js';
 
@@ -19,32 +19,12 @@ async function authorize(conn:PoolConnection,actor:Actor) {
    AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:delete'))) FOR UPDATE`,[actor.userId,actor.sessionId]);
  if(allowed.length!==1)throw new ArticleDeleteError('FORBIDDEN');
 }
-/** The durable DB outbox is written in the same transaction as deletion. */
+/** As with podcast deletion, record media before commit and clean it after a confirmed commit. */
 export function createArticleDeleteService(pool:Pool,directory=DEFAULT_ARTICLE_IMAGE_DIR) {
  const storage=createArticleImageStorage(directory);
- let nextCursor='';
- async function processJob(id:string):Promise<boolean> {
-  const conn=await pool.getConnection();
-  try {await conn.beginTransaction();try{
-   const [rows]=await conn.execute<RowDataPacket[]>('SELECT keys_json AS keysJson,completed_at AS completedAt FROM article_deletion_jobs WHERE id=? FOR UPDATE',[id]);
-   if(!rows.length){await conn.commit();return false}
-   if(rows[0].completedAt){await conn.commit();return true}
-   const keys:unknown=JSON.parse(String(rows[0].keysJson));
-   if(!Array.isArray(keys)||!keys.every(key=>typeof key==='string'&&uuid.test(key)))throw new Error('Invalid article deletion job');
-   for(const key of keys){
-    const [refs]=await conn.execute<RowDataPacket[]>('SELECT id FROM article_media WHERE storage_key=? LIMIT 1 FOR UPDATE',[key]);
-    if(refs.length)throw new Error('Article media is still referenced');
-    await storage.discard(key);
-   }
-   // Persist directory entry removals before marking the outbox job complete.
-   if(keys.length){const folder=await open(directory,'r');try{await folder.sync()}finally{await folder.close()}}
-   await conn.execute('UPDATE article_deletion_jobs SET completed_at=UTC_TIMESTAMP(3) WHERE id=?',[id]);
-   await conn.commit();return true;
-  }catch(error){await conn.rollback().catch(()=>{});throw error}}finally{conn.release()}
- }
  return {
   async remove(actor:Actor,id:string,revisionId:string,workingRevisionId:string|null,title:string) {
-   const conn=await pool.getConnection(),jobId=randomUUID();let committing=false;
+   const conn=await pool.getConnection();let committing=false,journal:string|undefined,keys:string[]=[];
    try{await conn.beginTransaction();try{
     await authorize(conn,actor);
     const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.published_revision_id AS revisionId,a.working_revision_id AS workingRevisionId,r.title
@@ -53,33 +33,32 @@ export function createArticleDeleteService(pool:Pool,directory=DEFAULT_ARTICLE_I
     if(rows.length!==1)throw new ArticleDeleteError('NOT_FOUND');
     const row=rows[0];if(row.revisionId!==revisionId||(row.workingRevisionId??null)!==workingRevisionId||row.title!==title)throw new ArticleDeleteError('CONFLICT');
     const [media]=await conn.execute<RowDataPacket[]>('SELECT storage_key AS storageKey FROM article_media WHERE article_id=? FOR UPDATE',[id]);
-    const keys=media.map(item=>String(item.storageKey));if(!keys.every(key=>uuid.test(key)))throw new Error('Invalid article media key');
-    await conn.execute('INSERT INTO article_deletion_jobs (id,article_id,keys_json) VALUES (?,?,?)',[jobId,id,JSON.stringify(keys)]);
+    keys=media.map(item=>String(item.storageKey));if(!keys.every(key=>uuid.test(key)))throw new Error('Invalid article media key');
     await conn.execute('UPDATE articles SET working_revision_id=NULL,working_status=NULL,feedback=NULL,reviewer_id=NULL,submitted_by=NULL,submitted_at=NULL,published_revision_id=NULL,published_at=NULL,published_by=NULL WHERE id=?',[id]);
     await conn.execute('DELETE FROM article_related WHERE article_id=? OR related_article_id=?',[id,id]);
     await conn.execute('DELETE FROM article_revision_media WHERE article_id=?',[id]);
     await conn.execute('DELETE FROM article_revisions WHERE article_id=?',[id]);
     await conn.execute('DELETE FROM article_media WHERE article_id=?',[id]);
     await conn.execute('DELETE FROM articles WHERE id=?',[id]);
+    if(keys.length){
+     const folder=join(directory,'deletion-journal');await mkdir(folder,{recursive:true,mode:0o700});journal=join(folder,`${randomUUID()}.json`);
+     const handle=await open(journal,'wx',0o600);try{await handle.writeFile(JSON.stringify({articleId:id,keys}));await handle.sync()}finally{await handle.close()}
+    }
     committing=true;await conn.commit();
-   }catch(error){if(committing)throw new ArticleDeleteError('OUTCOME_UNCERTAIN');try{await conn.rollback()}catch{throw new ArticleDeleteError('OUTCOME_UNCERTAIN')}throw error}}finally{conn.release()}
-   let cleanupComplete=false;try{cleanupComplete=await processJob(jobId)}catch{}
-   return {jobId,cleanupComplete};
-  },
-  async status(actor:Actor,id:string) {
-   const conn=await pool.getConnection();try{await conn.beginTransaction();try{
-    await authorize(conn,actor);const [rows]=await conn.execute<RowDataPacket[]>('SELECT completed_at AS completedAt FROM article_deletion_jobs WHERE id=?',[id]);
-    if(!rows.length)throw new ArticleDeleteError('NOT_FOUND');await conn.commit();return {cleanupComplete:!!rows[0].completedAt};
-   }catch(error){await conn.rollback();throw error}}finally{conn.release()}
-  },
-  async processJob(id:string){return processJob(id)},
-  async processPending() {
-   let after=nextCursor;for(let batch=0;batch<20;batch++){
-    const [rows]=await pool.execute<RowDataPacket[]>('SELECT id FROM article_deletion_jobs WHERE completed_at IS NULL AND id>? ORDER BY id LIMIT 50',[after]);
-    if(!rows.length){nextCursor='';break}
-    for(const row of rows){after=String(row.id);try{await processJob(after)}catch(error){errorLogger.background('article_media_cleanup',error)}}
-    nextCursor=after;if(rows.length<50){nextCursor='';break}
-   }
+   }catch(error){
+    // A lost commit or failed rollback may have committed: preserve both journal and files.
+    if(committing)throw new ArticleDeleteError('OUTCOME_UNCERTAIN');
+    try{await conn.rollback()}catch{throw new ArticleDeleteError('OUTCOME_UNCERTAIN')}
+    if(journal)await unlink(journal).catch(()=>{});throw error;
+   }}finally{conn.release()}
+   let cleanupComplete=true;
+   for(const key of keys)try{
+    const [refs]=await pool.execute<RowDataPacket[]>('SELECT id FROM article_media WHERE storage_key=? LIMIT 1',[key]);
+    if(refs.length){cleanupComplete=false;continue}
+    await storage.discard(key);
+   }catch{cleanupComplete=false}
+   if(cleanupComplete&&journal)try{await unlink(journal)}catch{cleanupComplete=false}
+   return {cleanupComplete};
   }
  };
 }

@@ -1,4 +1,3 @@
-import {ArticleCleanupMonitor} from '@/features/administration/articles/ArticleCleanupMonitor';
 import '@/components/ui/reveal/reveal.css';
 import type { CSSProperties, ReactNode } from 'react';
 import { preload } from 'react-dom';
@@ -66,7 +65,6 @@ export default function RootLayout({
           {modal}
         </AuthUIProvider></PodcastPlayerProvider>
         <ToastViewport />
-        <ArticleCleanupMonitor />
         <ThemeDialog />
         <CourseSearchDialog />
         <AppShellEffects />
