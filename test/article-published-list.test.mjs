@@ -11,7 +11,7 @@ test('published article list reads data, searches, paginates and links to shared
  for(const k of ['window','document','HTMLElement','HTMLInputElement','MouseEvent','Event']){originals[k]=globalThis[k];globalThis[k]=dom.window[k]}globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const {createRoot}=await import('react-dom/client'),calls=[],counts=[];let fail=false;
  class AuthApiError extends Error{constructor(status){super();this.status=status}}
- const mocks={'./ArticleReviewDialog':{ArticleReviewDialog:()=>null},'@/hooks/use-locale':{useLocale:()=>({language:'en'})},'@/features/auth/auth-api':{AuthApiError},
+ const mocks={'next/navigation':{useSearchParams:()=>({get:()=>null})},'@/components/ui/toast/toast':{showToast(){}},'./ArticleDeleteDialog':{ArticleDeleteDialog:()=>null},'./ArticleReviewDialog':{ArticleReviewDialog:()=>null},'@/hooks/use-locale':{useLocale:()=>({language:'en'})},'@/features/auth/auth-api':{AuthApiError},
   '@/components/ui/pagination/CursorPagination':{CursorPagination:({index,hasNext,onPrevious,onNext})=>React.createElement('nav',null,React.createElement('button',{disabled:index===0,onClick:onPrevious},'Previous'),React.createElement('button',{disabled:!hasNext,onClick:onNext},'Next'))},
   '../AdminContentSearch':{AdminContentSearch:({id,value,onChange})=>React.createElement('input',{id,value,onChange:e=>onChange(e.target.value)})},
   '../AdminContentEmpty':{AdminContentEmpty:({title,description,onRetry})=>React.createElement('div',{role:onRetry?'alert':undefined},title,description,onRetry&&React.createElement('button',{onClick:onRetry},'Retry'))},

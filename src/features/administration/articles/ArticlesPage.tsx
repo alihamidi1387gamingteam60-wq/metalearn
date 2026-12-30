@@ -24,8 +24,8 @@ export function ArticlesPage({section,staffPermissions,initialMineView='publishe
   const has=(p:string)=>staffPermissions===undefined||staffPermissions.includes(p);
   const visible=tabs.filter(t=>t.id==='mine'?has('articles:update'):(t.id==='all'?(has('articles:update')||has('articles:edit-others')||has('articles:delete')):has(t.id==='queue'?'articles:approve':'articles:update')));
   const {language}=useLocale(), fa=language==='fa';
-  const [count,setCount]=useState<number|null>(null);
-  useEffect(()=>{let active=true;void adminGet<{total:number}>('articles/stats').then(data=>{if(active)setCount(Number.isSafeInteger(data.total)&&data.total>=0?data.total:null)}).catch(()=>{if(active)setCount(null)});return()=>{active=false}},[]);
+  const [count,setCount]=useState<number|null>(null),[countRevision,setCountRevision]=useState(0);
+  useEffect(()=>{let active=true;void adminGet<{total:number}>('articles/stats').then(data=>{if(active)setCount(Number.isSafeInteger(data.total)&&data.total>=0?data.total:null)}).catch(()=>{if(active)setCount(null)});return()=>{active=false}},[countRevision]);
   const [mineView,setMineView]=useState<'published'|'pending'|'drafts'>(initialMineView);
   const active=tabs.find(tab=>tab.id===section)!;
   const description=section==='all'
@@ -40,6 +40,6 @@ export function ArticlesPage({section,staffPermissions,initialMineView='publishe
     <AdminContentTabs label={fa?'بخش‌های مقاله':'Article sections'} active={section} tabs={visible.map(tab=>({id:tab.id,href:tab.href,label:fa?tab.fa:tab.en}))} />
     <div className="admin-content-section-head"><div><h2>{fa?active.fa:active.en}</h2><p>{description}</p></div></div>
     {section==='mine'&&<div className="article-mine-filter" role="group" aria-label={fa?'وضعیت مقاله‌های من':'My article status'}><button type="button" aria-pressed={mineView==='published'} onClick={()=>setMineView('published')}>{fa?'منتشرشده':'Published'}</button><button type="button" aria-pressed={mineView==='pending'} onClick={()=>setMineView('pending')}>{fa?'در انتظار بررسی':'Awaiting review'}</button>{has('articles:update')&&<button type="button" aria-pressed={mineView==='drafts'} onClick={()=>setMineView('drafts')}>{fa?'پیش‌نویس و اصلاحات':'Drafts and changes'}</button>}</div>}
-    {section==='mine'&&mineView==='drafts'?<ArticleDrafts fa={fa} owner={staffPermissions===undefined}/>:section==='all'||section==='mine'||section==='queue'?<PublishedArticlesList key={section==='mine'?mineView:section} section={section==='mine'&&mineView==='pending'?'my-queue':section}/>:section==='upload'?<ArticleCreateForm owner={staffPermissions===undefined} />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
+    {section==='mine'&&mineView==='drafts'?<ArticleDrafts fa={fa} owner={staffPermissions===undefined}/>:section==='all'||section==='mine'||section==='queue'?<PublishedArticlesList key={section==='mine'?mineView:section} section={section==='mine'&&mineView==='pending'?'my-queue':section} canDelete={has('articles:delete')} onDeleted={()=>setCountRevision(value=>value+1)}/>:section==='upload'?<ArticleCreateForm owner={staffPermissions===undefined} />:<AdminContentEmpty icon="article" title={title} description={fa?'پس از آماده‌شدن بخش مدیریت مقاله، اطلاعات اینجا نمایش داده می‌شود.':'Content will appear here once article management is connected.'} />}
   </section>;
 }

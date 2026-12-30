@@ -42,7 +42,7 @@ export function createArticleLookupService(pool:Pool) {
         if(query)values.push(`%${escaped}%`,`%${escaped}%`);
         if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
         values.push(8);
-        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,r.title,u.display_name AS authorName,
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,a.published_revision_id AS revisionId,a.working_revision_id AS workingRevisionId,r.title,u.display_name AS authorName,
           DATE_FORMAT(a.published_at, '%Y-%m-%d %H:%i:%s.%f') AS sortPublished
           FROM articles a JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id
           JOIN users u ON u.id=a.author_id
@@ -53,7 +53,7 @@ export function createArticleLookupService(pool:Pool) {
           ORDER BY a.published_at DESC,a.id DESC LIMIT ?`,values);
         const [counts]=await conn.query<RowDataPacket[]>('SELECT COUNT(*) AS total FROM articles WHERE published_revision_id IS NOT NULL AND published_at IS NOT NULL');
         const page=rows.slice(0,7);
-        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId})),
+        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:row.authorId===actor.userId,revisionId:String(row.revisionId),workingRevisionId:row.workingRevisionId??null})),
           nextCursor:rows.length>7?`${page[page.length-1].sortPublished}~${page[page.length-1].id}`:null,totalPublished:Number(counts[0].total)};
       },view);
     },
