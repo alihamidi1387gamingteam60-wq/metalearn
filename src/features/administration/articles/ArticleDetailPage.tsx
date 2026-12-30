@@ -7,6 +7,7 @@ import type {JSONContent} from '@tiptap/core';
 import {useLocale} from '@/hooks/use-locale';
 import {adminGet,adminPost} from '../admin-api';
 import {AccountRow} from '../AccountRow';
+import {AdminContentEmpty} from '../AdminContentEmpty';
 import {showToast} from '@/components/ui/toast/toast';
 import '../podcasts/podcasts.css';
 import './article-review.css';
@@ -27,7 +28,7 @@ export function ArticleDetailPage({id}:{id:string}) {
  const media=`/api/v1/${published?'articles':'admin/articles'}/media`;
  return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail article-detail" dir={fa?'rtl':'ltr'}>
   <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات مقاله':'Article details'}</span><Link className="admin-detail-back" href={back}>{queue?(fa?'بازگشت به لیست انتظار':'Back to review queue'):(source==='mine'||ownPending)?(fa?'بازگشت به مقاله‌های من':'Back to my articles'):(fa?'بازگشت به مقاله‌ها':'Back to articles')}</Link></div>
-  {loading?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:error&&!data?<p role="alert">{error} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></p>:data&&<>
+  {loading?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:error&&!data?<AdminContentEmpty icon="article" title={fa?'دریافت مقاله ممکن نشد':'Article unavailable'} description={error} retryLabel={fa?'تلاش دوباره':'Retry'} onRetry={()=>void load()}/>:data&&<>
    <div className="podcast-detail__hero">{data.coverId&&
     // eslint-disable-next-line @next/next/no-img-element
     <img className="podcast-detail__cover" src={`${media}/${encodeURIComponent(data.coverId)}`} alt={fa?`کاور ${data.title}`:`Cover for ${data.title}`}/>}

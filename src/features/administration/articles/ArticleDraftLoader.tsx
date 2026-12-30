@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import type {JSONContent} from '@tiptap/core';
 import {useLocale} from '@/hooks/use-locale';
 import {adminGet} from '../admin-api';
+import {AdminContentEmpty} from '../AdminContentEmpty';
 import {ArticleCreateForm,type ArticleInitialDraft} from './ArticleCreateForm';
 import type {RelatedArticle} from './RelatedArticlePicker';
 
@@ -19,5 +20,5 @@ export function ArticleDraftLoader({id,owner}:{id:string;owner:boolean}) {
   }
   void load().catch(()=>{for(const url of urls)URL.revokeObjectURL(url);urls.length=0;if(live)setError(true)});return()=>{live=false;controller.abort();for(const url of urls)URL.revokeObjectURL(url)};
  },[id,attempt]);
- return error?<p role="alert">{fa?'دریافت پیش‌نویس یا تصاویر آن ممکن نشد.':'Could not load the draft or its images.'} <button type="button" onClick={()=>{setError(false);setDraft(null);setAttempt(n=>n+1)}}>{fa?'تلاش دوباره':'Try again'}</button></p>:draft?<ArticleCreateForm key={`${id}-${attempt}`} owner={owner} initialDraft={draft}/>:<p role="status">{fa?'در حال دریافت پیش‌نویس…':'Loading draft…'}</p>;
+ return error?<AdminContentEmpty icon="article" title={fa?'دریافت پیش‌نویس ممکن نشد':'Draft unavailable'} description={fa?'دریافت پیش‌نویس یا تصاویر آن ممکن نشد.':'Could not load the draft or its images.'} retryLabel={fa?'تلاش دوباره':'Try again'} onRetry={()=>{setError(false);setDraft(null);setAttempt(n=>n+1)}}/>:draft?<ArticleCreateForm key={`${id}-${attempt}`} owner={owner} initialDraft={draft}/>:<p role="status">{fa?'در حال دریافت پیش‌نویس…':'Loading draft…'}</p>;
 }

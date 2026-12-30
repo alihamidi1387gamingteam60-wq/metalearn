@@ -8,7 +8,7 @@ import ts from 'typescript';
 const require=createRequire(import.meta.url);
 test('podcast detail returns to the review queue only when opened as a working copy',()=>{
   let working=false,from=null;
-  const mocks={
+  const mocks={'../AdminContentEmpty':{AdminContentEmpty:({title,description,onRetry})=>React.createElement('div',{role:'alert'},title,description,onRetry&&React.createElement('button',{onClick:onRetry},'Retry'))},
     'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
     'next/image':{__esModule:true,default:()=>null},'next/navigation':{useRouter:()=>({push(){},refresh(){}}),useSearchParams:()=>({get:key=>key==='working'&&working?'1':key==='from'?from:null})},
     '@/hooks/use-locale':{useLocale:()=>({language:'fa'})},'@/components/ui/audio-player/AudioPlayer':{AudioPlayer:()=>null},
