@@ -52,7 +52,7 @@ export function createErrorLogger(sink:LogSink=stderrSink) {
    const method=/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(req.method)?req.method:'OTHER';
    write({timestamp:new Date().toISOString(),level:res.statusCode>=500||event!=='http.response_error'?'error':'warn',event,requestId:String(res.getHeader('X-Request-Id')??''),method,path:safePath(req),status:res.statusCode,...(extra?.operation?{operation:extra.operation}:{}),...(extra?.responseCode?{responseCode:extra.responseCode}:{}),...(extra?.durationMs!==undefined?{durationMs:extra.durationMs}:{}),...(error!==undefined?{error:describeError(error)}:{})});
   },
-  background(operation:'google_pending_cleanup'|'pending_contacts_cleanup',error:unknown){write({timestamp:new Date().toISOString(),level:'error',event:'background.exception',operation,error:describeError(error)})}
+  background(operation:'google_pending_cleanup'|'pending_contacts_cleanup'|'article_media_cleanup',error:unknown){write({timestamp:new Date().toISOString(),level:'error',event:'background.exception',operation,error:describeError(error)})}
  };
 }
 export type ErrorLogger=ReturnType<typeof createErrorLogger>;

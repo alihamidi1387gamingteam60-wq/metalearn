@@ -86,3 +86,11 @@ export const articleRelated = mysqlTable('article_related', {
   check('article_related_position_check', sql`${t.position} BETWEEN 1 AND 4`),
   check('article_related_not_self_check', sql`${t.articleId} <> ${t.relatedArticleId}`)
 ]);
+
+/** Durable outbox for article file deletion. No article FK: it survives the article. */
+export const articleDeletionJobs = mysqlTable('article_deletion_jobs', {
+  id: id('id').primaryKey(), articleId: id('article_id').notNull(),
+  keysJson: longtext('keys_json').notNull(), createdAt: timestamp('created_at'),
+  completedAt: datetime('completed_at', { fsp: 3 })
+}, t => [index('article_deletion_pending_idx').on(t.completedAt, t.createdAt),
+  check('article_deletion_keys_json_check', sql`JSON_VALID(${t.keysJson})`)]);

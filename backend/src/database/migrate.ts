@@ -5,7 +5,7 @@ import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { readFile } from 'node:fs/promises';
 import { readMigrationDatabaseConfig } from '../config/env.js';
 import { ensureDatabase } from './ensure-database.js';
-import { checkRetiredConsentTable, checkLegacyOwnerAssignments, checkLegacyAdminAssignments, checkPartialArticleMigration, checkArticleMigrationHash } from './migration-safety.js';
+import { checkRetiredConsentTable, checkLegacyOwnerAssignments, checkLegacyAdminAssignments, checkPartialArticleMigration, checkArticleMigrationHash, checkPartialArticleDeletionMigration } from './migration-safety.js';
 
 // Drizzle Kit rejects empty passwords; mysql2 and the ORM migrator support them.
 // DDL on MariaDB may partially commit. Always back up and inspect failures before retrying.
@@ -29,6 +29,9 @@ try {
   const articleMigration = journal.entries.find(entry => entry.tag === '0025_gifted_the_liberteens');
   if (!articleMigration) throw new Error('Migration blocked: article migration is missing from the local journal.');
   await checkPartialArticleMigration(connection, names, articleMigration.when);
+  const deletionMigration = journal.entries.find(entry => entry.tag === '0028_blushing_switch');
+  if (!deletionMigration) throw new Error('Migration blocked: article deletion migration is missing from the local journal.');
+  await checkPartialArticleDeletionMigration(connection, names, deletionMigration.when);
   const articleSql = await readFile('./drizzle/0025_gifted_the_liberteens.sql', 'utf8');
   await checkArticleMigrationHash(connection, names, articleMigration.when, articleSql);
   // Stop all writers and back up first; DDL is not transactional on MariaDB.
