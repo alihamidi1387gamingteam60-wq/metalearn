@@ -62,5 +62,5 @@ test('explicit play starts the selected episode and preserves playback across pa
 });
 
 test('public podcast player retains comfortably sized controls and a subtler waveform',()=>{
- const css=readFileSync('src/features/persistent-podcast/podcast-player.css','utf8');assert.match(css,/\.public-podcast-player__wave \{ height:60px/);assert.match(css,/\.public-podcast-player__bars span \{ flex:0 1 4px; width:4px/);assert.match(css,/\.public-podcast-player__action \{[^}]*min-height:54px; padding:10px 18px;[^}]*font-size:15px/);assert.match(css,/\.public-podcast-player__action svg \{ width:18px; height:18px/);assert.match(css,/@media\(max-width:680px\)[^\n]*\.public-podcast-player__wave \{ height:49px/);
+ const css=readFileSync('src/features/persistent-podcast/podcast-player.css','utf8');assert.match(css,/\.public-podcast-player__wave \{ height:60px/);assert.match(css,/\.public-podcast-player__bars span \{ flex:0 1 4px; width:4px/);assert.match(css,/\.public-podcast-player__action \{[^}]*min-height:48px; padding:8px 16px;[^}]*font-size:14px/);assert.match(css,/\.public-podcast-player__action svg \{ width:16px; height:16px/);assert.match(css,/@media\(max-width:680px\)[^\n]*\.public-podcast-player__wave \{ height:49px/);
 });

@@ -40,10 +40,10 @@ body.has-persistent-podcast { padding-bottom:105px; }
 .persistent-podcast__neighbor-error button { border:0; background:transparent; color:var(--accent); }
 @media(max-width:680px) { .persistent-podcast__track-nav { width:26px; }.persistent-podcast__controls input[type=range]:not(.persistent-podcast__volume) { flex:1 1 40px; min-width:30px; } }
 @media(prefers-reduced-motion:reduce) { .public-podcast-player__wave.is-playing .public-podcast-player__bars span { animation:none; } }
-.public-podcast-player__action { position:relative; isolation:isolate; overflow:hidden; display:flex; justify-content:center; align-items:center; gap:10px; width:100%; min-height:54px; padding:10px 18px; border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); border-radius:16px; background:color-mix(in srgb,var(--accent) 10%,var(--page-bg)); color:var(--accent); font:inherit; font-size:15px; font-weight:700; text-decoration:none; box-sizing:border-box; cursor:pointer; transition:background .2s,border-color .2s; }
+.public-podcast-player__action { position:relative; isolation:isolate; overflow:hidden; display:flex; justify-content:center; align-items:center; gap:8px; width:100%; min-height:48px; padding:8px 16px; border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); border-radius:16px; background:color-mix(in srgb,var(--accent) 10%,var(--page-bg)); color:var(--accent); font:inherit; font-size:14px; font-weight:700; text-decoration:none; box-sizing:border-box; cursor:pointer; transition:background .2s,border-color .2s; }
 .public-podcast-player__action:hover,.public-podcast-player__action:focus-visible { background:color-mix(in srgb,var(--accent) 18%,var(--page-bg)); border-color:var(--accent); }
 .public-podcast-player__action:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.public-podcast-player__action svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.public-podcast-player__action svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .persistent-podcast__speed-wrap { position:relative; flex:none; }
 .persistent-podcast__speed { width:38px; height:38px; border:0; border-radius:8px; background:transparent; color:var(--text); }
 .persistent-podcast__speed:hover,.persistent-podcast__speed[aria-expanded=true] { color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); }
