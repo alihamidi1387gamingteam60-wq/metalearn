@@ -42,7 +42,7 @@ export function ArticlesPage({section,staffPermissions,initialMineView='publishe
   const description=section==='all'
     ? (fa?'فقط نسخه‌های منتشرشده نمایش داده می‌شوند.':'Only published versions are shown.')
     : section==='mine' ? (mineView==='drafts'?(fa?'پیش‌نویس‌ها و مقاله‌های نیازمند اصلاح.':'Your drafts and articles requiring changes.'):mineView==='pending'?(fa?'درخواست‌های تو در انتظار بررسی.':'Your submissions awaiting review.'):(fa?'نسخه‌های منتشرشده متعلق به تو.':'Your published articles.'))
-    : section==='queue' ? (fa?'درخواست‌های دیگران برای بررسی نمایش داده می‌شوند؛ آثار خودت در صف نیستند.':'Submissions from others are shown; your own work is excluded.')
+    : section==='queue' ? (staffPermissions===undefined?(fa?'همه درخواست‌های در انتظار نمایش داده می‌شوند؛ بررسی درخواست خودت مجاز نیست.':'All pending submissions are shown; you cannot review your own.'):(fa?'درخواست‌های دیگران برای بررسی نمایش داده می‌شوند؛ آثار خودت در صف نیستند.':'Submissions from others are shown; your own work is excluded.'))
     : (fa?'مقاله خود را برای انتشار آماده کن.':'Prepare your article for publication.');
   const title=section==='upload' ? (fa?'بخش ثبت مقاله هنوز متصل نشده است':'Article creation is not connected yet')
     : (fa?'فهرست مقاله‌ها هنوز متصل نشده است':'Article list is not connected yet');

@@ -19,7 +19,7 @@ export function createArticleMediaService(pool:Pool,directory=DEFAULT_ARTICLE_IM
     JOIN users u ON u.id=? AND u.account_status='active' JOIN auth_sessions s ON s.user_id=u.id AND s.id=? AND s.status='active' AND s.expires_at>UTC_TIMESTAMP(3)
     WHERE m.id=? AND ${membership} AND (
       ((a.author_id=u.id OR a.submitted_by=u.id) AND
-        (a.working_status<>'pending' OR a.submitted_by=u.id OR (a.submitted_by IS NULL AND a.author_id=u.id)) AND
+        (a.working_status<>'pending' OR a.submitted_by=u.id OR (a.submitted_by IS NULL AND a.author_id=u.id) OR EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)) AND
         (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
          OR (EXISTS(SELECT 1 FROM user_role_assignments x WHERE x.user_id=u.id AND x.role_id='admin')
           AND EXISTS(SELECT 1 FROM admin_permission_grants access_grant WHERE access_grant.user_id=u.id AND access_grant.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete'))

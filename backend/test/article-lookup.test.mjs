@@ -66,6 +66,16 @@ test('review queue requires approve grant and excludes own author and submitter'
 });
 
 
+test('owner queue and badge include all pending submissions but ordinary reviewers only see reviewable ones',async()=>{
+ let owner=true,allowed=true;const calls=[];
+ const rows=[{id:'own-author',authorId:actor.userId,submitterId:'other',title:'Own article',authorName:'Me',sortCreated:'2026-12-20 09:20:00.000000'},{id:'own-submission',authorId:'other',submitterId:actor.userId,title:'Own submission',authorName:'Other',sortCreated:'2026-12-20 09:19:00.000000'},{id:'foreign',authorId:'other',submitterId:'other',title:'Other',authorName:'Other',sortCreated:'2026-12-20 09:18:00.000000'}];
+ const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql){if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:owner?actor.userId:'other-owner'}]];return [allowed?[{id:actor.userId}]:[]]},async query(sql,params){calls.push({sql,params});const filtered=sql.includes('a.author_id<>?')?rows.filter(row=>row.authorId!==actor.userId&&row.submitterId!==actor.userId):rows;return [sql.includes('COUNT(*)')?[{total:filtered.length}]:filtered]}};
+ const service=createArticleLookupService({async getConnection(){return conn}});
+ let page=await service.queue(actor,null);assert.deepEqual(page.items.map(item=>item.isOwn),[true,true,false]);assert.equal(page.totalQueue,3);assert.deepEqual(await service.countQueue(actor),{count:3});assert.doesNotMatch(calls[0].sql,/a.author_id<>\?/);assert.deepEqual(calls[0].params,[8]);assert.equal(calls[1].sql,calls[2].sql);
+ calls.length=0;owner=false;page=await service.queue(actor,null);assert.deepEqual(page.items.map(item=>item.id),['foreign']);assert.equal(page.totalQueue,1);assert.deepEqual(await service.countQueue(actor),{count:1});assert.match(calls[0].sql,/a.author_id<>\?/);assert.deepEqual(calls[0].params,[actor.userId,actor.userId,8]);assert.equal(calls[1].sql,calls[2].sql);
+ allowed=false;await assert.rejects(service.queue(actor,null),ArticleLookupForbidden);await assert.rejects(service.countQueue(actor),ArticleLookupForbidden);
+});
+
 test('own pending list scopes to the submitter, falling back to author only for legacy submissions',async()=>{
  const calls=[];let allowed=true;
  const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){calls.push({sql,params});if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];return [allowed?[{id:actor.userId}]:[]]},async query(sql,params=[]){calls.push({sql,params});return [[{id:'a',title:'Pending',authorId:actor.userId,authorName:'Writer',isEdit:0,sortCreated:'2026-12-20 09:20:00.000000',contentJson:'PRIVATE'}]]}};

@@ -14,7 +14,7 @@ const ownPending="a.working_status='pending' AND (a.submitted_by=? OR (a.submitt
 /** Read-only article lists and lookups, with session, membership and grants checked inside the transaction.
  * Availability is advisory; future writes must reserve the exact same slug key via a unique index. */
 export function createArticleLookupService(pool:Pool) {
-  async function authorized<T>(actor:Actor,read:(conn:PoolConnection)=>Promise<T>,scope:'create'|'edit'|'mine'|'all'|'queue'|'stats'='create'):Promise<T> {
+  async function authorized<T>(actor:Actor,read:(conn:PoolConnection,isOwner:boolean)=>Promise<T>,scope:'create'|'edit'|'mine'|'all'|'queue'|'stats'='create'):Promise<T> {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -28,7 +28,8 @@ export function createArticleLookupService(pool:Pool) {
               AND EXISTS(SELECT 1 FROM admin_permission_grants access_grant WHERE access_grant.user_id=u.id AND access_grant.permission IN ('articles:update','articles:approve','articles:edit-others','articles:delete'))
               AND (? IN ('mine','edit') OR EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND ((? IN ('create','all','stats') AND g.permission='articles:update') OR (? IN ('all','stats') AND g.permission IN ('articles:edit-others','articles:delete')) OR (? IN ('queue','stats') AND g.permission='articles:approve')))) )) FOR UPDATE`,[actor.userId,actor.sessionId,scope,scope,scope,scope]);
         if(!allowed.length)throw new ArticleLookupForbidden();
-        const value=await read(conn);await conn.commit();return value;
+        const isOwner=String(ownerLock[0].user_id).toLowerCase()===actor.userId.toLowerCase();
+        const value=await read(conn,isOwner);await conn.commit();return value;
       }catch(error){await conn.rollback();throw error}
     }finally{conn.release()}
   }
@@ -85,31 +86,31 @@ export function createArticleLookupService(pool:Pool) {
     queue(actor:Actor,after:string|null) {
       const cursor=after?parseDatetimeKeysetCursor(after):null;
       if(after&&!cursor)throw new TypeError('Invalid cursor');
-      return authorized(actor,async conn=>{
-        const values:(string|number)[]=[actor.userId,actor.userId];
+      return authorized(actor,async (conn,isOwner)=>{
+        const values:(string|number)[]=isOwner?[]:[actor.userId,actor.userId];
         if(cursor)values.push(cursor.createdAt,cursor.createdAt,cursor.id);
         values.push(8);
-        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,r.title,u.display_name AS authorName,
+        const [rows]=await conn.query<RowDataPacket[]>(`SELECT a.id,a.author_id AS authorId,a.submitted_by AS submitterId,r.title,u.display_name AS authorName,
           DATE_FORMAT(r.created_at, '%Y-%m-%d %H:%i:%s.%f') AS sortCreated,
           (a.published_revision_id IS NOT NULL) AS isEdit
           FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
           JOIN users u ON u.id=a.author_id
-          WHERE ${reviewablePending}
+          WHERE ${isOwner?"a.working_status='pending'":reviewablePending}
           ${cursor?'AND (r.created_at < ? OR (r.created_at = ? AND a.id < ?))':''}
           ORDER BY r.created_at DESC,a.id DESC LIMIT ?`,values);
         const [counts]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM articles a
           JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
-          WHERE ${reviewablePending}`,[actor.userId,actor.userId]);
+          WHERE ${isOwner?"a.working_status='pending'":reviewablePending}`,isOwner?[]:[actor.userId,actor.userId]);
         const page=rows.slice(0,7);
-        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:false,isEdit:!!row.isEdit})),
+        return {items:page.map(row=>({id:String(row.id),title:String(row.title??''),authorName:String(row.authorName??''),isOwn:String(row.authorId).toLowerCase()===actor.userId.toLowerCase()||String(row.submitterId??'').toLowerCase()===actor.userId.toLowerCase(),isEdit:!!row.isEdit})),
           nextCursor:rows.length>7?`${page[page.length-1].sortCreated}~${page[page.length-1].id}`:null,totalQueue:Number(counts[0].total)};
       },'queue');
     },
     countQueue(actor:Actor) {
-      return authorized(actor,async conn=>{
+      return authorized(actor,async (conn,isOwner)=>{
         const [rows]=await conn.query<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM articles a
           JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id
-          WHERE ${reviewablePending}`,[actor.userId,actor.userId]);
+          WHERE ${isOwner?"a.working_status='pending'":reviewablePending}`,isOwner?[]:[actor.userId,actor.userId]);
         const count=Number(rows[0]?.total);if(!Number.isSafeInteger(count)||count<0)throw new Error('Invalid article queue count');return {count};
       },'queue');
     },

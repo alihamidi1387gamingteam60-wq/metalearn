@@ -16,14 +16,16 @@ async function authorize(conn:PoolConnection,actor:Actor) {
   AND (EXISTS(SELECT 1 FROM platform_owner o WHERE o.singleton=1 AND o.user_id=u.id)
    OR (EXISTS(SELECT 1 FROM user_role_assignments x WHERE x.user_id=u.id AND x.role_id='admin') AND EXISTS(SELECT 1 FROM admin_permission_grants g WHERE g.user_id=u.id AND g.permission='articles:approve'))) FOR UPDATE`,[actor.userId,actor.sessionId]);
  if(rows.length!==1)throw new ArticleReviewError('FORBIDDEN');
+ return String(owner[0].user_id).toLowerCase()===actor.userId.toLowerCase();
 }
-async function target(conn:PoolConnection,actor:Actor,id:string) {
- await authorize(conn,actor);
+async function target(conn:PoolConnection,actor:Actor,id:string,ownerMayViewOwn=false) {
+ const isOwner=await authorize(conn,actor);
  const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.id,a.slug,a.author_id AS authorId,a.submitted_by AS submitterId,a.working_revision_id AS revisionId,a.working_status AS status,a.published_revision_id AS publishedId,
   r.title,r.description,r.content_json AS contentJson,r.tags_json AS tagsJson,r.cover_media_id AS coverId,u.display_name AS authorName
   FROM articles a JOIN article_revisions r ON r.id=a.working_revision_id AND r.article_id=a.id JOIN users u ON u.id=a.author_id WHERE a.id=? FOR UPDATE`,[id]);
  if(!rows.length)throw new ArticleReviewError('NOT_FOUND');const row=rows[0];
- if(String(row.authorId).toLowerCase()===actor.userId.toLowerCase()||String(row.submitterId??'').toLowerCase()===actor.userId.toLowerCase())throw new ArticleReviewError('FORBIDDEN');
+ const isSelf=String(row.authorId).toLowerCase()===actor.userId.toLowerCase()||String(row.submitterId??'').toLowerCase()===actor.userId.toLowerCase();
+ if(isSelf&&!(ownerMayViewOwn&&isOwner))throw new ArticleReviewError('FORBIDDEN');
  if(row.status!=='pending')throw new ArticleReviewError('CONFLICT');return row;
 }
 export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_IMAGE_DIR) {
@@ -54,7 +56,7 @@ export function createArticleReviewService(pool:Pool,directory=DEFAULT_ARTICLE_I
  }
  return {
   async detail(actor:Actor,id:string) {
-   const conn=await pool.getConnection();try{await conn.beginTransaction();try{const row=await target(conn,actor,id),body=await inspect(conn,row);await conn.commit();return {id:String(row.id),revisionId:String(row.revisionId),title:String(row.title),description:String(row.description),slug:String(body.proposedSlug??row.slug),authorName:String(row.authorName),coverId:String(row.coverId),content:body.content,tags:body.tags,related:body.related}}catch(error){await conn.rollback();throw error}}finally{conn.release()}
+   const conn=await pool.getConnection();try{await conn.beginTransaction();try{const row=await target(conn,actor,id,true),body=await inspect(conn,row);await conn.commit();return {canReview:String(row.authorId).toLowerCase()!==actor.userId.toLowerCase()&&String(row.submitterId??'').toLowerCase()!==actor.userId.toLowerCase(),id:String(row.id),revisionId:String(row.revisionId),title:String(row.title),description:String(row.description),slug:String(body.proposedSlug??row.slug),authorName:String(row.authorName),coverId:String(row.coverId),content:body.content,tags:body.tags,related:body.related}}catch(error){await conn.rollback();throw error}}finally{conn.release()}
   },
   async decide(actor:Actor,id:string,expected:string,action:'approve'|'reject',reason:string) {
    const conn=await pool.getConnection();let committing=false,journal:string|undefined;let removedKeys:string[]=[];
