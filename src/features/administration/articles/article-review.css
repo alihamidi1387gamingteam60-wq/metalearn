@@ -1,9 +1,1 @@
 .article-detail .article-editor__content { margin-top:14px; border:1px solid var(--line); border-radius:12px; }
-.article-review__confirm { border-top:1px solid var(--line); margin-top:18px; padding-top:12px; }
-.article-review__confirm label { display:grid; gap:8px; margin-top:12px; }
-.article-review__confirm input,.article-review__confirm textarea { width:100%; border:1px solid var(--line); border-radius:8px; padding:10px; background:transparent; color:var(--text); font:inherit; }
-.article-review__confirm .admin-review-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
-.article-review__confirm .admin-review-actions button { border:1px solid var(--line); border-radius:9px; padding:9px 16px; color:var(--text); background:transparent; font:inherit; cursor:pointer; }
-.article-review__confirm .admin-review-actions button:last-child { border-color:var(--accent); color:var(--accent); }
-.article-review__confirm .admin-review-actions button:disabled { opacity:.5; cursor:not-allowed; }
-.article-review__confirm .admin-review-actions button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

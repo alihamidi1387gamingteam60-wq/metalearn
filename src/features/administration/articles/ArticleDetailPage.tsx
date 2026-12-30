@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import {useRouter,useSearchParams} from 'next/navigation';
 import type {JSONContent} from '@tiptap/core';
 import {useLocale} from '@/hooks/use-locale';
+import {useBackdropDismiss} from '@/hooks/use-backdrop-dismiss';
 import {adminGet,adminPost} from '../admin-api';
 import {AuthApiError} from '@/features/auth/auth-api';
 import {AccountRow} from '../AccountRow';
@@ -14,6 +15,18 @@ import '../podcasts/podcasts.css';
 import './article-review.css';
 const Body=dynamic(()=>import('./ArticleReviewBody'),{ssr:false});
 type Detail={id:string;revisionId:string;workingRevisionId:string|null;title:string;description:string;slug:string;authorName:string;coverId:string|null;publishedAt?:string|null;tags:string[];related:{id:string;title:string|null;authorName:string|null}[];content:JSONContent};
+function ArticleReviewConfirm({action,fa,busy,reason,phrase,onReason,onPhrase,onCancel,onConfirm}:{action:'approve'|'reject';fa:boolean;busy:boolean;reason:string;phrase:string;onReason:(value:string)=>void;onPhrase:(value:string)=>void;onCancel:()=>void;onConfirm:()=>void}) {
+ const dialog=useRef<HTMLDialogElement>(null),input=useRef<HTMLInputElement>(null),expected=action==='approve'?'تایید نهایی':'رد درخواست';
+ const backdrop=useBackdropDismiss<HTMLDialogElement>(onCancel,busy);
+ useEffect(()=>{const el=dialog.current;if(!el)return;el.showModal();input.current?.focus();return()=>{if(el.open)el.close()}},[]);
+ return <dialog ref={dialog} {...backdrop} className="users-confirm administration-confirm" aria-labelledby="article-review-confirm-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel()}}>
+  <h3 id="article-review-confirm-title">{action==='approve'?(fa?'تأیید و انتشار مقاله':'Approve and publish article'):(fa?'رد و حذف درخواست':'Reject and delete submission')}</h3>
+  <p>{action==='approve'?(fa?'این نسخه پس از تأیید منتشر و از لیست انتظار خارج می‌شود.':'This revision will be published and removed from the review queue.'):(fa?'نسخه ارسالی و فایل‌های اختصاصی آن حذف می‌شوند. اگر نسخه‌ای قبلاً منتشر شده باشد، آن نسخه باقی می‌ماند. دلیل رد به نویسنده ارسال می‌شود.':'The submitted revision and its exclusive files will be deleted. Any previously published version remains. The reason will be sent to the author.')}</p>
+  {action==='reject'&&<><label htmlFor="article-review-reason">{fa?'دلیل رد':'Reason'}</label><textarea id="article-review-reason" value={reason} maxLength={2000} disabled={busy} onChange={event=>onReason(event.target.value)}/></>}
+  <p>{fa?'برای ادامه بنویس:':'Type to continue:'} <strong>{expected}</strong></p><input ref={input} value={phrase} disabled={busy} aria-label={fa?'عبارت تأیید':'Confirmation phrase'} onChange={event=>onPhrase(event.target.value)}/>
+  <div><button type="button" disabled={busy} onClick={onCancel}>{fa?'انصراف':'Cancel'}</button><button type="button" disabled={busy||phrase!==expected||(action==='reject'&&!reason.trim())} onClick={onConfirm}>{fa?'ثبت':'Confirm'}</button></div>
+ </dialog>;
+}
 export function ArticleDetailPage({id}:{id:string}) {
  const {language}=useLocale(),fa=language==='fa',params=useSearchParams(),router=useRouter();
  const source=params.get('from'),queue=source==='queue',ownPending=source==='my-queue',published=!queue&&!ownPending;
@@ -41,7 +54,7 @@ export function ArticleDetailPage({id}:{id:string}) {
     <section className="podcast-detail__section podcast-detail__related"><h2>{fa?'مقاله‌های مرتبط':'Related articles'}</h2>{data.related.length?<div className="users-list">{data.related.map(item=><AccountRow key={item.id} name={item.title??(fa?'دیگر منتشر نیست':'No longer published')} subtitle={<small>{item.authorName??''}</small>} icon="article" label={fa?'مقاله مرتبط':'Related article'}/>)}</div>:<p>{fa?'مقاله مرتبطی انتخاب نشده است.':'No related articles selected.'}</p>}</section>
     <section className="podcast-detail__section"><h2>{fa?'متن مقاله':'Article content'}</h2><Body content={data.content} published={published}/></section>
     {queue&&!action&&!uncertain&&<div className="admin-review-actions podcast-review-actions"><button type="button" className="users-action users-action--edit" onClick={()=>setAction('approve')}>{fa?'تأیید و انتشار':'Approve and publish'}</button><button type="button" className="users-action users-action--delete" onClick={()=>setAction('reject')}>{fa?'رد و حذف':'Reject and delete'}</button></div>}
-    {queue&&action&&!uncertain&&<section className="article-review__confirm"><h3>{action==='approve'?(fa?'تأیید انتشار':'Confirm publication'):(fa?'رد درخواست':'Reject submission')}</h3>{action==='reject'&&<p>{fa?'نسخه ارسالی و فایل‌های اختصاصی آن حذف می‌شوند. اگر نسخه‌ای قبلاً منتشر شده باشد، آن نسخه باقی می‌ماند. دلیل رد به نویسنده ارسال می‌شود.':'The submitted revision and its exclusive files will be deleted. Any previously published version remains. The reason will be sent to the author.'}</p>}{action==='reject'&&<label>{fa?'دلیل رد':'Reason'}<textarea value={reason} maxLength={2000} onChange={event=>setReason(event.target.value)}/></label>}<label>{fa?'برای ادامه بنویس:':'Type to continue:'} <strong>{action==='approve'?'تایید نهایی':'رد درخواست'}</strong><input value={phrase} onChange={event=>setPhrase(event.target.value)}/></label><div className="admin-review-actions"><button type="button" disabled={busy} onClick={()=>{setAction(null);setPhrase('')}}>{fa?'انصراف':'Cancel'}</button><button type="button" disabled={busy||phrase!==(action==='approve'?'تایید نهایی':'رد درخواست')||(action==='reject'&&!reason.trim())} onClick={()=>void decide()}>{fa?'ثبت':'Confirm'}</button></div></section>}
+    {queue&&action&&!uncertain&&<ArticleReviewConfirm action={action} fa={fa} busy={busy} reason={reason} phrase={phrase} onReason={setReason} onPhrase={setPhrase} onCancel={()=>{setAction(null);setPhrase('');setReason('')}} onConfirm={()=>void decide()}/> }
     {error&&<p role="alert" className="podcast-input-error">{error}</p>}
    </div>
   </>}
