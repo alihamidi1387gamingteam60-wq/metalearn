@@ -1,0 +1,47 @@
+'use client';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import {useRouter,useSearchParams} from 'next/navigation';
+import type {JSONContent} from '@tiptap/core';
+import {useLocale} from '@/hooks/use-locale';
+import {adminGet,adminPost} from '../admin-api';
+import {AccountRow} from '../AccountRow';
+import {showToast} from '@/components/ui/toast/toast';
+import '../podcasts/podcasts.css';
+import './article-review.css';
+const Body=dynamic(()=>import('./ArticleReviewBody'),{ssr:false});
+type Detail={id:string;revisionId:string;title:string;description:string;slug:string;authorName:string;coverId:string|null;publishedAt?:string|null;tags:string[];related:{id:string;title:string|null;authorName:string|null}[];content:JSONContent};
+export function ArticleDetailPage({id}:{id:string}) {
+ const {language}=useLocale(),fa=language==='fa',params=useSearchParams(),router=useRouter();
+ const source=params.get('from'),queue=source==='queue',ownPending=source==='my-queue',published=!queue&&!ownPending;
+ const back=queue?'/admin/articles/queue':ownPending?'/admin/articles/mine?view=pending':source==='mine'?'/admin/articles/mine':'/admin/articles';
+ const [data,setData]=useState<Detail|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[action,setAction]=useState<'approve'|'reject'|null>(null),[reason,setReason]=useState(''),[phrase,setPhrase]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false);const lock=useRef(false),sequence=useRef(0);
+ const load=useCallback(async()=>{const token=++sequence.current;setLoading(true);setError('');try{const value=await adminGet<Detail>(queue?`articles/review/${encodeURIComponent(id)}`:`articles/detail/${ownPending?'own-pending':'published'}/${encodeURIComponent(id)}`);if(token===sequence.current)setData(value)}catch{if(token===sequence.current){setData(null);setError(fa?'دریافت مقاله ممکن نشد؛ مجوز یا وضعیت مقاله را بررسی کن.':'Could not load the article; check access and its status.')}}finally{if(token===sequence.current)setLoading(false)}},[id,queue,ownPending,fa]);
+ useEffect(()=>{let live=true;const counter=sequence;void Promise.resolve().then(()=>{if(live)void load()});return()=>{live=false;++counter.current}},[load]);
+ async function decide(){if(!action||!data||lock.current||uncertain)return;const expected=action==='approve'?'تایید نهایی':'رد درخواست';if(phrase!==expected||(action==='reject'&&!reason.trim()))return;
+  lock.current=true;setBusy(true);setError('');try{await adminPost(`articles/review/${encodeURIComponent(id)}/${action}`,{revisionId:data.revisionId,reason:action==='reject'?reason.trim():'',confirmation:expected});showToast(action==='approve'?{fa:'مقاله تأیید و منتشر شد.',en:'Article approved and published.'}:{fa:'مقاله برای اصلاح برگشت داده شد.',en:'Article returned for changes.'},'success');router.push(back);router.refresh()}
+  catch{setUncertain(true);setError(fa?'عملیات انجام نشد یا نتیجه نامشخص است؛ صف را دوباره بارگذاری کن.':'The operation failed or its result is uncertain; reload the queue.')}
+  finally{lock.current=false;setBusy(false)}
+ }
+ const media=`/api/v1/${published?'articles':'admin/articles'}/media`;
+ return <section className="administration-card admin-card-rings admin-detail-profile podcast-management podcast-detail article-detail" dir={fa?'rtl':'ltr'}>
+  <div className="podcast-detail__top"><span className="podcast-detail__eyebrow">{fa?'جزئیات مقاله':'Article details'}</span><Link className="admin-detail-back" href={back}>{fa?'بازگشت به مقاله‌ها':'Back to articles'}</Link></div>
+  {loading?<p role="status">{fa?'در حال دریافت…':'Loading…'}</p>:error&&!data?<p role="alert">{error} <button type="button" onClick={()=>void load()}>{fa?'تلاش دوباره':'Retry'}</button></p>:data&&<>
+   <div className="podcast-detail__hero">{data.coverId&&
+    // eslint-disable-next-line @next/next/no-img-element
+    <img className="podcast-detail__cover" src={`${media}/${encodeURIComponent(data.coverId)}`} alt={fa?`کاور ${data.title}`:`Cover for ${data.title}`}/>}
+    <div className="podcast-detail__summary"><div className="podcast-detail__intro"><h1 dir="auto">{data.title}</h1><span className="podcast-status">{published?(fa?'منتشرشده':'Published'):(fa?'در انتظار بررسی':'Awaiting review')}</span></div>
+     <div className="admin-detail-meta"><div className="admin-detail-field"><span>{fa?'نویسنده':'Author'}</span><strong>{data.authorName}</strong></div><div className="admin-detail-field"><span>{fa?'اسلاگ':'Slug'}</span><strong><bdi>{data.slug}</bdi></strong></div>{data.publishedAt&&!Number.isNaN(Date.parse(data.publishedAt))&&<div className="admin-detail-field"><span>{fa?'زمان انتشار':'Published'}</span><strong>{new Intl.DateTimeFormat(fa?'fa-IR':'en-US',{dateStyle:'medium',timeStyle:'short'}).format(new Date(data.publishedAt))}</strong></div>}</div>
+    </div></div>
+   <div className="podcast-detail__content"><section className="podcast-detail__section"><h2>{fa?'توضیحات':'Description'}</h2><p className="podcast-detail__description" dir="auto">{data.description}</p></section>
+    <section className="podcast-detail__section"><h2>{fa?'تگ‌ها':'Tags'}</h2><div className="podcast-tag-list">{data.tags.length?data.tags.map(tag=><span className="podcast-tag" key={tag}><bdi>{tag}</bdi></span>):'—'}</div></section>
+    <section className="podcast-detail__section podcast-detail__related"><h2>{fa?'مقاله‌های مرتبط':'Related articles'}</h2>{data.related.length?<div className="users-list">{data.related.map(item=><AccountRow key={item.id} name={item.title??(fa?'دیگر منتشر نیست':'No longer published')} subtitle={<small>{item.authorName??''}</small>} icon="article" label={fa?'مقاله مرتبط':'Related article'}/>)}</div>:<p>{fa?'مقاله مرتبطی انتخاب نشده است.':'No related articles selected.'}</p>}</section>
+    <section className="podcast-detail__section"><h2>{fa?'متن مقاله':'Article content'}</h2><Body content={data.content} published={published}/></section>
+    {queue&&!action&&!uncertain&&<div className="admin-review-actions podcast-review-actions"><button type="button" className="users-action users-action--delete" onClick={()=>setAction('reject')}>{fa?'رد و بازگشت برای اصلاح':'Reject'}</button><button type="button" className="users-action users-action--edit" onClick={()=>setAction('approve')}>{fa?'تأیید و انتشار':'Approve and publish'}</button></div>}
+    {queue&&action&&!uncertain&&<section className="article-review__confirm"><h3>{action==='approve'?(fa?'تأیید انتشار':'Confirm publication'):(fa?'رد درخواست':'Reject submission')}</h3>{action==='reject'&&<label>{fa?'دلیل رد':'Reason'}<textarea value={reason} maxLength={2000} onChange={event=>setReason(event.target.value)}/></label>}<label>{fa?'برای ادامه بنویس:':'Type to continue:'} <strong>{action==='approve'?'تایید نهایی':'رد درخواست'}</strong><input value={phrase} onChange={event=>setPhrase(event.target.value)}/></label><div className="admin-review-actions"><button type="button" disabled={busy} onClick={()=>{setAction(null);setPhrase('')}}>{fa?'انصراف':'Cancel'}</button><button type="button" disabled={busy||phrase!==(action==='approve'?'تایید نهایی':'رد درخواست')||(action==='reject'&&!reason.trim())} onClick={()=>void decide()}>{fa?'ثبت':'Confirm'}</button></div></section>}
+    {error&&<p role="alert" className="podcast-input-error">{error}</p>}
+   </div>
+  </>}
+ </section>;
+}

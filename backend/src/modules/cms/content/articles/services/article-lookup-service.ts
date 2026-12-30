@@ -54,6 +54,25 @@ export function createArticleLookupService(pool:Pool) {
           nextCursor:rows.length>7?`${page[page.length-1].sortPublished}~${page[page.length-1].id}`:null,totalPublished:Number(counts[0].total)};
       },view);
     },
+    /** One scoped revision for the shared details screen; never return working data as published. */
+    detail(actor:Actor,id:string,view:'published'|'own-pending') {
+      return authorized(actor,async conn=>{
+        const pending=view==='own-pending';
+        const [rows]=await conn.execute<RowDataPacket[]>(`SELECT a.id,a.slug,a.author_id AS authorId,u.display_name AS authorName,
+          r.id AS revisionId,r.title,r.description,r.content_json AS contentJson,r.tags_json AS tagsJson,r.cover_media_id AS coverId,
+          DATE_FORMAT(a.published_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS publishedAt
+          FROM articles a JOIN article_revisions r ON r.article_id=a.id AND r.id=${pending?'a.working_revision_id':'a.published_revision_id'}
+          JOIN users u ON u.id=a.author_id WHERE a.id=? AND ${pending?"a.working_status='pending' AND (a.author_id=? OR a.submitted_by=?)":"a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL"}`,
+          pending?[id,actor.userId,actor.userId]:[id]);
+        if(rows.length!==1)return null;const row=rows[0];
+        if(typeof row.contentJson!=='string'||row.contentJson.length>1024*1024||typeof row.tagsJson!=='string'||row.tagsJson.length>20000)throw new Error('Invalid article data');
+        const [related]=await conn.execute<RowDataPacket[]>(`SELECT ar.related_article_id AS id,r.title,u.display_name AS authorName FROM article_related ar
+          LEFT JOIN articles a ON a.id=ar.related_article_id AND a.published_revision_id IS NOT NULL AND a.published_at IS NOT NULL
+          LEFT JOIN article_revisions r ON r.id=a.published_revision_id AND r.article_id=a.id LEFT JOIN users u ON u.id=a.author_id
+          WHERE ar.revision_id=? AND ar.article_id=? ORDER BY ar.position`,[row.revisionId,id]);
+        return {id:String(row.id),revisionId:String(row.revisionId),title:String(row.title??''),description:String(row.description??''),slug:String(row.slug??''),authorName:String(row.authorName??''),coverId:row.coverId??null,publishedAt:row.publishedAt??null,tags:JSON.parse(row.tagsJson),content:JSON.parse(row.contentJson),related:related.map(item=>({id:String(item.id),title:item.title??null,authorName:item.authorName??null}))};
+      },view==='own-pending'?'mine':'all');
+    },
     queue(actor:Actor,after:string|null) {
       const cursor=after?parseDatetimeKeysetCursor(after):null;
       if(after&&!cursor)throw new TypeError('Invalid cursor');

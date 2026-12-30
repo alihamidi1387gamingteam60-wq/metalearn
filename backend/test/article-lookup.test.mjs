@@ -21,14 +21,14 @@ test('related lookup uses published revisions, escapes LIKE and paginates',async
 });
 test('article read routes require session, validate inputs and call authorization service',async()=>{
  const auth=createAuthorization(async token=>token==='yes'?{user:{id:actor.userId},sessionId:actor.sessionId,roles:['admin'],expiresAt:new Date(Date.now()+10000)}:null,false);let calls=[];
- const service={async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}},async list(a,v,q,c){calls.push([a,v,q,c]);return {items:[],nextCursor:null,totalPublished:0}},async queue(a,c){calls.push([a,c]);return {items:[],nextCursor:null,totalQueue:0}},async ownQueue(a,c){calls.push([a,c]);return {items:[],nextCursor:null}}};
+ const service={async detail(a,id,view){calls.push([a,id,view]);return {id}},async slugAvailable(a,s){calls.push([a,s]);return {available:true}},async related(a,q,c){calls.push([a,q,c]);return {items:[],nextCursor:null}},async list(a,v,q,c){calls.push([a,v,q,c]);return {items:[],nextCursor:null,totalPublished:0}},async queue(a,c){calls.push([a,c]);return {items:[],nextCursor:null,totalQueue:0}},async ownQueue(a,c){calls.push([a,c]);return {items:[],nextCursor:null}}};
  const server=createApp(['http://localhost:3000'],{authorization:auth,articleLookup:service}).listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  try{const root=`http://127.0.0.1:${server.address().port}/api/v1/admin/articles`;const headers={Cookie:'metalearn-access=yes'};
   assert.equal((await fetch(`${root}/slug-availability?slug=example`)).status,401);
   assert.equal((await fetch(`${root}/slug-availability?slug=UPPER`,{headers})).status,400);
   assert.equal((await fetch(`${root}/related?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/list/queue`,{headers})).status,400);assert.equal((await fetch(`${root}/list/mine?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/queue?after=bad`,{headers})).status,400);assert.equal((await fetch(`${root}/my-queue?after=bad`,{headers})).status,400);assert.equal(calls.length,0);
   const slug=await fetch(`${root}/slug-availability?slug=example`,{headers});assert.equal(slug.status,200);assert.match(slug.headers.get('cache-control'),/no-store/);assert.deepEqual(await slug.json(),{data:{available:true}});
-  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);assert.equal((await fetch(`${root}/list/mine`,{headers})).status,200);assert.deepEqual(calls[2],[actor,'mine','',null]);assert.equal((await fetch(`${root}/queue`,{headers})).status,200);assert.deepEqual(calls[3],[actor,null]);assert.equal((await fetch(`${root}/my-queue`,{headers})).status,200);assert.deepEqual(calls[4],[actor,null]);
+  assert.equal((await fetch(`${root}/related?q=hello`,{headers})).status,200);assert.deepEqual(calls[1],[actor,'hello',null]);assert.equal((await fetch(`${root}/list/mine`,{headers})).status,200);assert.deepEqual(calls[2],[actor,'mine','',null]);assert.equal((await fetch(`${root}/queue`,{headers})).status,200);assert.deepEqual(calls[3],[actor,null]);assert.equal((await fetch(`${root}/my-queue`,{headers})).status,200);assert.deepEqual(calls[4],[actor,null]);assert.equal((await fetch(`${root}/detail/published/${actor.userId}`,{headers})).status,200);assert.deepEqual(calls[5],[actor,actor.userId,'published']);assert.equal((await fetch(`${root}/detail/own-pending/${actor.userId}`,{headers})).status,200);assert.deepEqual(calls[6],[actor,actor.userId,'own-pending']);assert.equal((await fetch(`${root}/detail/published/bad`,{headers})).status,400);assert.equal((await fetch(`${root}/detail/other/${actor.userId}`,{headers})).status,400);
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });
 
@@ -72,4 +72,17 @@ test('own pending list scopes to authenticated author or submitter without leaki
  const sql=calls.find(item=>item.sql.includes('DATE_FORMAT(r.created_at'));assert.match(sql.sql,/working_status='pending'/);assert.match(sql.sql,/a.author_id=\? OR a.submitted_by=\?/);assert.deepEqual(sql.params.slice(0,2),[actor.userId,actor.userId]);
  assert.deepEqual(calls.find(item=>item.sql.includes('FROM users u JOIN auth_sessions')).params.slice(2),['mine','mine','mine']);
  allowed=false;await assert.rejects(service.ownQueue(actor,null),ArticleLookupForbidden);assert.throws(()=>service.ownQueue(actor,'bad'),TypeError);
+});
+
+test('shared detail reads published or own pending revision under current permissions without exposing foreign drafts',async()=>{
+ let allowed=true,hasRow=true;const calls=[];const conn={async beginTransaction(){},async commit(){},async rollback(){},release(){},async execute(sql,params=[]){calls.push({sql,params});
+  if(sql.includes('FROM platform_owner WHERE singleton=1'))return [[{user_id:'owner'}]];
+  if(sql.includes('FROM users u JOIN auth_sessions'))return [allowed?[{id:actor.userId}]:[]];
+  if(sql.includes('FROM articles a JOIN article_revisions'))return [hasRow?[{id:'article',revisionId:'revision',title:'Title',description:'Text',slug:'article',authorName:'Writer',contentJson:'{"type":"doc"}',tagsJson:'["#tag"]',coverId:'cover'}]:[]];
+  if(sql.includes('FROM article_related ar'))return [[{id:'related',title:'Related',authorName:'Writer'}]];throw Error(sql)
+ }};const service=createArticleLookupService({async getConnection(){return conn}});
+ const published=await service.detail(actor,'article','published');assert.equal(published.content.type,'doc');assert.deepEqual(published.tags,['#tag']);assert.equal(published.related[0].title,'Related');
+ let access=calls.find(x=>x.sql.includes('FROM users u JOIN auth_sessions'));assert.deepEqual(access.params.slice(2),['all','all','all']);let query=calls.find(x=>x.sql.includes('FROM articles a JOIN article_revisions'));assert.match(query.sql,/r.id=a.published_revision_id/);assert.match(query.sql,/a.published_at IS NOT NULL/);assert.deepEqual(query.params,['article']);
+ calls.length=0;await service.detail(actor,'article','own-pending');access=calls.find(x=>x.sql.includes('FROM users u JOIN auth_sessions'));assert.deepEqual(access.params.slice(2),['mine','mine','mine']);query=calls.find(x=>x.sql.includes('FROM articles a JOIN article_revisions'));assert.match(query.sql,/r.id=a.working_revision_id/);assert.match(query.sql,/a.working_status='pending'/);assert.match(query.sql,/a.author_id=\? OR a.submitted_by=\?/);assert.deepEqual(query.params,['article',actor.userId,actor.userId]);
+ hasRow=false;assert.equal(await service.detail(actor,'foreign','own-pending'),null);allowed=false;await assert.rejects(service.detail(actor,'article','own-pending'),ArticleLookupForbidden);
 });
